@@ -1,0 +1,529 @@
+id: c-arrays
+title: Arrays and strings
+level: intermediate
+summary: Fixed-size arrays, looping over arrays, passing arrays to functions, C strings and the string.h library.
+lessons:
+  - id: c-arrays-basics
+    kind: lesson
+    title: Arrays
+    objective: Store many values of the same type in an array and loop over them.
+    minutes: 14
+    body: |
+      An **array** stores a fixed number of values of the same type, side by side in memory:
+
+      ```c
+      int scores[5] = {90, 72, 85, 64, 99};
+      printf("%d\n", scores[0]);   // first element: 90
+      scores[4] = 100;              // last element is index 4
+      ```
+
+      - Indexes start at **0**, so an array of size 5 has indexes 0 to 4.
+      - The size is fixed when the array is declared.
+      - C does **not** check indexes. Reading `scores[5]` doesn't give an error — it reads whatever memory happens to be next to the array. This is one of the most common sources of C bugs (and security holes), so always keep loops inside the bounds.
+
+      Loop over an array with `for`:
+
+      ```c
+      int n = sizeof(scores) / sizeof(scores[0]);   // number of elements: 5
+      for (int i = 0; i < n; i++) total += scores[i];
+      ```
+
+      `sizeof` gives a size in bytes; dividing the whole array's size by one element's size gives the length. (This only works on the actual array, not after it's passed to a function — more on that next.)
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            double temps[] = {12.5, 15.0, 9.5, 18.25, 14.0};   // size worked out from the values
+            int n = sizeof(temps) / sizeof(temps[0]);
+            double sum = 0, hottest = temps[0];
+            for (int i = 0; i < n; i++) {
+                sum += temps[i];
+                if (temps[i] > hottest) hottest = temps[i];
+            }
+            printf("%d days, average %.2f, hottest %.2f\n", n, sum / n, hottest);
+            return 0;
+        }
+    mistakes:
+      - { mistake: "Looping with i <= n", fix: "The last valid index is n - 1. Use i < n." }
+      - { mistake: "Copying an array with b = a;", fix: "Arrays can't be assigned. Copy element by element in a loop (or use memcpy)." }
+    exercise:
+      prompt: |
+        Read a count `n` (1–100), then `n` integers. Print them **in reverse order** on one line separated by spaces, and then the number of values that are above the average:
+
+        For input `5` then `3 9 4 10 1`:
+
+        ```
+        1 10 4 9 3
+        Above average: 2
+        ```
+
+        (The average is 5.4, and 9 and 10 are above it.)
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int n;
+            int values[100];
+            scanf("%d", &n);
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: Five values, stdin: "5\n3 9 4 10 1\n", expect: "1 10 4 9 3\nAbove average: 2" }
+        - { type: output, name: One value, stdin: "1\n7\n", expect: "7\nAbove average: 0" }
+        - { type: output, name: Negative values, stdin: "4\n-2 -8 6 0\n", expect: "0 6 -8 -2\nAbove average: 2" }
+        - { type: output, name: Fractional average, stdin: "2\n-1 -2\n", expect: "-2 -1\nAbove average: 1" }
+      hints:
+        - "Read into the array with `for (int i = 0; i < n; i++) scanf(\"%d\", &values[i]);`, adding to a sum as you go."
+        - "Loop backwards with `for (int i = n - 1; i >= 0; i--)`. For the average, compare as doubles: `values[i] > (double)sum / n`."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int n;
+            int values[100];
+            scanf("%d", &n);
+            int sum = 0;
+            for (int i = 0; i < n; i++) {
+                scanf("%d", &values[i]);
+                sum += values[i];
+            }
+            for (int i = n - 1; i >= 0; i--) {
+                printf("%d", values[i]);
+                if (i > 0) printf(" ");
+            }
+            printf("\n");
+            double avg = (double)sum / n;
+            int above = 0;
+            for (int i = 0; i < n; i++) if (values[i] > avg) above++;
+            printf("Above average: %d\n", above);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int n, values[100], sum = 0;
+              scanf("%d", &n);
+              for (int i = 0; i < n; i++) { scanf("%d", &values[i]); sum += values[i]; }
+              for (int i = n - 1; i >= 0; i--) { printf("%d", values[i]); if (i > 0) printf(" "); }
+              printf("\n");
+              int above = 0;
+              for (int i = 0; i < n; i++) if (values[i] > sum / n) above++;
+              printf("Above average: %d\n", above);
+              return 0;
+          }
+
+  - id: c-array-functions
+    kind: lesson
+    title: Arrays and functions
+    objective: Pass arrays to functions together with their length.
+    minutes: 14
+    body: |
+      When you pass an array to a function, C passes the **address of its first element**, not a copy. Two consequences:
+
+      1. The function can't find out the array's length — `sizeof` inside the function gives the size of an address, not the array. So **always pass the length** as a separate parameter.
+      2. The function works on the **original** array, so it can change its elements.
+
+      ```c
+      int sum(const int arr[], int n) {   // const: promises not to modify it
+          int total = 0;
+          for (int i = 0; i < n; i++) total += arr[i];
+          return total;
+      }
+
+      void double_all(int arr[], int n) {
+          for (int i = 0; i < n; i++) arr[i] *= 2;   // changes the caller's array
+      }
+      ```
+
+      Mark array parameters `const` when the function only reads them — the compiler will stop you from changing them by accident.
+    example:
+      code: |
+        #include <stdio.h>
+
+        void print_array(const int a[], int n) {
+            for (int i = 0; i < n; i++) printf("%d%s", a[i], i < n - 1 ? ", " : "\n");
+        }
+
+        void reverse(int a[], int n) {
+            for (int i = 0; i < n / 2; i++) {
+                int tmp = a[i];
+                a[i] = a[n - 1 - i];
+                a[n - 1 - i] = tmp;
+            }
+        }
+
+        int main(void) {
+            int data[] = {1, 2, 3, 4, 5, 6};
+            int n = sizeof(data) / sizeof(data[0]);
+            print_array(data, n);
+            reverse(data, n);
+            print_array(data, n);
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Write these functions:
+
+        - `int find_index(const int a[], int n, int target)` — returns the index of the **first** element equal to `target`, or `-1` if it isn't there
+        - `int count_greater(const int a[], int n, int limit)` — how many elements are greater than `limit`
+        - `void clamp_all(int a[], int n, int low, int high)` — changes every element below `low` to `low` and above `high` to `high`
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int a[] = {5, -3, 12, 7, 20};
+            return 0;
+        }
+      checks:
+        - type: test
+          name: find_index
+          code: |
+            int a[] = {4, 8, 15, 16, 23, 42, 8};
+            verify(find_index(a, 7, 15) == 2, "find_index for 15 should be 2");
+            verify(find_index(a, 7, 8) == 1, "it should return the FIRST matching index");
+            verify(find_index(a, 7, 99) == -1, "a missing value should give -1");
+            verify(find_index(a, 0, 4) == -1, "an empty array should give -1");
+        - type: test
+          name: count_greater
+          code: |
+            int a[] = {5, -3, 12, 7, 20};
+            verify(count_greater(a, 5, 6) == 3, "3 values are greater than 6");
+            verify(count_greater(a, 5, 100) == 0, "nothing is greater than 100");
+        - type: test
+          name: clamp_all changes the array
+          code: |
+            int a[] = {5, -3, 12, 7, 20};
+            clamp_all(a, 5, 0, 10);
+            int want[] = {5, 0, 10, 7, 10};
+            int ok = 1;
+            for (int i = 0; i < 5; i++) if (a[i] != want[i]) ok = 0;
+            verify(ok, "clamp_all(a, 5, 0, 10) should change {5,-3,12,7,20} into {5,0,10,7,10}");
+      hints:
+        - "find_index: loop over the array and `return i;` as soon as `a[i] == target`; after the loop, `return -1;`"
+        - "clamp_all: `if (a[i] < low) a[i] = low; else if (a[i] > high) a[i] = high;`"
+      solution: |
+        #include <stdio.h>
+
+        int find_index(const int a[], int n, int target) {
+            for (int i = 0; i < n; i++) {
+                if (a[i] == target) return i;
+            }
+            return -1;
+        }
+
+        int count_greater(const int a[], int n, int limit) {
+            int count = 0;
+            for (int i = 0; i < n; i++) if (a[i] > limit) count++;
+            return count;
+        }
+
+        void clamp_all(int a[], int n, int low, int high) {
+            for (int i = 0; i < n; i++) {
+                if (a[i] < low) a[i] = low;
+                else if (a[i] > high) a[i] = high;
+            }
+        }
+
+        int main(void) {
+            int a[] = {5, -3, 12, 7, 20};
+            clamp_all(a, 5, 0, 10);
+            printf("%d %d\n", find_index(a, 5, 10), count_greater(a, 5, 6));
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int find_index(const int a[], int n, int target) {
+              int found = -1;
+              for (int i = 0; i < n; i++) if (a[i] == target) found = i;
+              return found;
+          }
+          int count_greater(const int a[], int n, int limit) { int c = 0; for (int i = 0; i < n; i++) if (a[i] > limit) c++; return c; }
+          void clamp_all(int a[], int n, int low, int high) { for (int i = 0; i < n; i++) { if (a[i] < low) a[i] = low; else if (a[i] > high) a[i] = high; } }
+          int main(void) { return 0; }
+
+  - id: c-strings
+    kind: lesson
+    title: Strings are char arrays
+    objective: Work with C strings, the null terminator and string.h functions.
+    minutes: 16
+    body: |
+      C has no built-in string type. A **string** is an array of `char` that ends with a special **null character** `'\0'` (the number 0). That terminator is how every string function knows where the text stops.
+
+      ```c
+      char word[] = "cat";      // 4 chars: 'c' 'a' 't' '\0'
+      char name[20] = "Ada";    // room for 19 characters + '\0'
+      ```
+
+      Useful functions from `<string.h>`:
+
+      | Function | Does |
+      |---|---|
+      | `strlen(s)` | length, not counting `'\0'` |
+      | `strcmp(a, b)` | 0 if equal, negative if a sorts first, positive if b does |
+      | `strcpy(dst, src)` | copies `src` into `dst` (dst must be big enough!) |
+      | `strncpy(dst, src, n)` | copies at most `n` chars (may not add `'\0'`) |
+      | `strcat(dst, src)` | appends `src` to `dst` |
+      | `strchr(s, c)` | finds a character (returns a pointer, or `NULL`) |
+
+      And from `<ctype.h>`: `toupper`, `tolower`, `isdigit`, `isalpha`, `isspace` work on single characters.
+
+      You **can't** compare strings with `==` (that compares addresses) or copy with `=`. Use `strcmp` and `strcpy`.
+
+      To read a whole line including spaces, use `fgets(buf, sizeof buf, stdin)`. It keeps the `'\n'` at the end, which you usually want to remove:
+
+      ```c
+      char line[100];
+      fgets(line, sizeof line, stdin);
+      line[strcspn(line, "\n")] = '\0';   // cut at the newline
+      ```
+    example:
+      code: |
+        #include <stdio.h>
+        #include <string.h>
+        #include <ctype.h>
+
+        int main(void) {
+            char greeting[50] = "hello";
+            strcat(greeting, ", world");
+            printf("%s has %zu characters\n", greeting, strlen(greeting));
+
+            for (int i = 0; greeting[i] != '\0'; i++) greeting[i] = toupper(greeting[i]);
+            printf("%s\n", greeting);
+
+            printf("strcmp(\"apple\", \"banana\") < 0? %s\n", strcmp("apple", "banana") < 0 ? "yes" : "no");
+            return 0;
+        }
+    mistakes:
+      - { mistake: "Comparing strings with ==", fix: "== compares where the arrays are in memory. Use strcmp(a, b) == 0." }
+      - { mistake: "Forgetting room for '\\0'", fix: "A 5-letter word needs char buf[6]. Without room for the terminator, string functions run off the end." }
+    exercise:
+      prompt: |
+        Write these string functions (don't use `strlen` or other `string.h` helpers for the first two — walk the characters yourself until `'\0'`):
+
+        - `int my_strlen(const char *s)` — length of `s`
+        - `int count_vowels(const char *s)` — number of vowels (`a e i o u`, upper or lower case)
+        - `void capitalise_words(char *s)` — makes the first letter of every word uppercase (a word starts at the beginning of the string or after a space)
+
+        (`const char *s` is how a string parameter is usually written — it's the same as `const char s[]`.)
+      starter: |
+        #include <stdio.h>
+        #include <ctype.h>
+
+        int main(void) {
+            char text[] = "the quick brown fox";
+            return 0;
+        }
+      checks:
+        - type: test
+          name: my_strlen
+          code: |
+            verify(my_strlen("hello") == 5, "my_strlen(\"hello\") should be 5");
+            verify(my_strlen("") == 0, "the empty string has length 0");
+        - type: test
+          name: count_vowels
+          code: |
+            verify(count_vowels("Programming in C") == 4, "\"Programming in C\" has 4 vowels");
+            verify(count_vowels("AEIOU xyz") == 5, "count upper-case vowels too");
+            verify(count_vowels("rhythm") == 0, "\"rhythm\" has no vowels");
+        - type: test
+          name: capitalise_words
+          code: |
+            char t[] = "the quick brown fox";
+            capitalise_words(t);
+            verify(strcmp(t, "The Quick Brown Fox") == 0, "\"the quick brown fox\" should become \"The Quick Brown Fox\"");
+            char u[] = "a  b";
+            capitalise_words(u);
+            verify(strcmp(u, "A  B") == 0, "words after several spaces should also be capitalised");
+      hints:
+        - "Walk a string with `for (int i = 0; s[i] != '\\0'; i++)`."
+        - "For vowels, compare `tolower(s[i])` with each vowel. For capitalising: `if (isalpha(s[i]) && (i == 0 || s[i - 1] == ' ')) s[i] = toupper(s[i]);`"
+      solution: |
+        #include <stdio.h>
+        #include <ctype.h>
+
+        int my_strlen(const char *s) {
+            int n = 0;
+            while (s[n] != '\0') n++;
+            return n;
+        }
+
+        int count_vowels(const char *s) {
+            int count = 0;
+            for (int i = 0; s[i] != '\0'; i++) {
+                char c = tolower(s[i]);
+                if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') count++;
+            }
+            return count;
+        }
+
+        void capitalise_words(char *s) {
+            for (int i = 0; s[i] != '\0'; i++) {
+                if (i == 0 || s[i - 1] == ' ') s[i] = toupper(s[i]);
+            }
+        }
+
+        int main(void) {
+            char text[] = "the quick brown fox";
+            capitalise_words(text);
+            printf("%s (%d chars, %d vowels)\n", text, my_strlen(text), count_vowels(text));
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+          #include <ctype.h>
+
+          int my_strlen(const char *s) { int n = 0; while (s[n] != '\0') n++; return n; }
+          int count_vowels(const char *s) {
+              int count = 0;
+              for (int i = 0; s[i] != '\0'; i++) if (s[i] == 'a' || s[i] == 'e' || s[i] == 'i' || s[i] == 'o' || s[i] == 'u') count++;
+              return count;
+          }
+          void capitalise_words(char *s) { s[0] = toupper(s[0]); }
+          int main(void) { return 0; }
+
+  - id: c-predict-strings
+    kind: predict
+    title: "Predict: strings and sizes"
+    objective: Reason about the null terminator, sizeof and strlen.
+    minutes: 6
+    body: Predict each line. Pay attention to the difference between `sizeof` and `strlen`.
+    predict:
+      code: |
+        #include <stdio.h>
+        #include <string.h>
+
+        int main(void) {
+            char a[] = "code";
+            char b[10] = "code";
+            printf("%zu %zu\n", sizeof(a), strlen(a));
+            printf("%zu %zu\n", sizeof(b), strlen(b));
+            a[2] = '\0';
+            printf("%s %zu\n", a, strlen(a));
+            printf("%d\n", strcmp("cat", "car") > 0);
+            return 0;
+        }
+      explain: |
+        - `a` is sized from the literal: 4 letters + `'\0'` = **5** bytes; `strlen` counts **4**.
+        - `b` was declared with 10 bytes, so `sizeof` is **10**; the text is still 4 characters.
+        - Writing `'\0'` at index 2 ends the string early: `a` now reads **co**, length **2**.
+        - `strcmp` compares character by character: `'t'` comes after `'r'`, so the result is positive and the comparison prints **1**.
+
+  - id: c-palindrome
+    kind: challenge
+    title: "Challenge: palindromes"
+    objective: Process a line of text character by character.
+    minutes: 15
+    body: A palindrome reads the same forwards and backwards, like "Never odd or even" if you ignore spaces, punctuation and capitals.
+    exercise:
+      prompt: |
+        Write `int is_palindrome(const char *s)` that returns 1 if `s` is a palindrome when you **ignore everything except letters and digits** and ignore case, otherwise 0.
+
+        Then `main` reads one line with `fgets` and prints either `"<line>" is a palindrome` or `"<line>" is not a palindrome` (the line without its newline):
+
+        ```
+        "Never odd or even" is a palindrome
+        ```
+      starter: |
+        #include <stdio.h>
+        #include <string.h>
+        #include <ctype.h>
+
+        int main(void) {
+            char line[200];
+            fgets(line, sizeof line, stdin);
+            line[strcspn(line, "\n")] = '\0';
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: A palindrome sentence, stdin: "Never odd or even\n", expect: "\"Never odd or even\" is a palindrome" }
+        - { type: output, name: Not a palindrome, stdin: "Hello there\n", expect: "\"Hello there\" is not a palindrome" }
+        - type: test
+          name: is_palindrome
+          code: |
+            verify(is_palindrome("racecar"), "racecar is a palindrome");
+            verify(is_palindrome("A man, a plan, a canal: Panama!"), "punctuation and case should be ignored");
+            verify(is_palindrome("12321"), "digits count too");
+            verify(!is_palindrome("abca"), "abca is not a palindrome");
+            verify(is_palindrome(""), "the empty string counts as a palindrome");
+      hints:
+        - "Use two positions, `i` from the start and `j` from the end. Skip characters that aren't `isalnum` on either side."
+        - "While `i < j`: if `tolower(s[i]) != tolower(s[j])` return 0, otherwise move both inwards. If the loop finishes, return 1."
+      solution: |
+        #include <stdio.h>
+        #include <string.h>
+        #include <ctype.h>
+
+        int is_palindrome(const char *s) {
+            int i = 0, j = (int)strlen(s) - 1;
+            while (i < j) {
+                if (!isalnum((unsigned char)s[i])) { i++; continue; }
+                if (!isalnum((unsigned char)s[j])) { j--; continue; }
+                if (tolower((unsigned char)s[i]) != tolower((unsigned char)s[j])) return 0;
+                i++;
+                j--;
+            }
+            return 1;
+        }
+
+        int main(void) {
+            char line[200];
+            fgets(line, sizeof line, stdin);
+            line[strcspn(line, "\n")] = '\0';
+            printf("\"%s\" is %sa palindrome\n", line, is_palindrome(line) ? "" : "not ");
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+          #include <string.h>
+          #include <ctype.h>
+
+          int is_palindrome(const char *s) {
+              int i = 0, j = (int)strlen(s) - 1;
+              while (i < j) { if (s[i] != s[j]) return 0; i++; j--; }
+              return 1;
+          }
+
+          int main(void) {
+              char line[200];
+              fgets(line, sizeof line, stdin);
+              line[strcspn(line, "\n")] = '\0';
+              printf("\"%s\" is %sa palindrome\n", line, is_palindrome(line) ? "" : "not ");
+              return 0;
+          }
+
+  - id: c-quiz-arrays
+    kind: quiz
+    title: "Quiz: arrays and strings"
+    objective: Check your understanding of arrays and C strings.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What are the valid indexes of `int a[8];`?"
+        choices: ["1 to 8", "0 to 8", "0 to 7", "1 to 7"]
+        answer: 2
+        explain: "Indexes start at 0, so the last one is 7."
+      - q: "What happens if you read `a[8]` from `int a[8];`?"
+        choices: ["A compile error", "A guaranteed crash", "Undefined behaviour — it reads whatever memory is there", "It returns 0"]
+        answer: 2
+        explain: "C doesn't check bounds. The result is undefined behaviour, a classic source of bugs."
+      - q: "Why should you pass an array's length to a function?"
+        choices: ["Arrays are copied and need the size", "Inside the function the array is just an address, so its length is unknown", "It's faster", "Because of const"]
+        answer: 1
+        explain: "An array parameter is really a pointer to its first element."
+      - q: "How many bytes does `char s[] = \"hi\";` occupy?"
+        choices: ["2", "3", "4", "1"]
+        answer: 1
+        explain: "'h', 'i' and the terminating '\\0'."
+      - q: "How do you check whether two C strings a and b are equal?"
+        choices: ["a == b", "strcmp(a, b) == 0", "strcpy(a, b)", "a.equals(b)"]
+        answer: 1
+        explain: "strcmp returns 0 for equal strings."

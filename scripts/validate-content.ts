@@ -161,8 +161,9 @@ async function main() {
   const langs = loadLanguages(contentDir);
   const ids = new Set<string>();
   for (const lang of langs) {
-    if (lang.status === 'development') {
-      if (!lang.plannedOutline?.length) fail(lang.id, 'development language needs a planned outline');
+    // A course still being written can be validated by naming it: npm run validate -- <courseId>
+    if (lang.status === 'development' && !(only && lang.courseId === only)) {
+      if (!lang.plannedOutline?.length && !lang.courseId) fail(lang.id, 'development language needs a planned outline');
       continue;
     }
     if (!lang.courseId) { fail(lang.id, 'runnable language without courseId'); continue; }

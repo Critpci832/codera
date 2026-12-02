@@ -1,3 +1,4 @@
+import { LANGUAGE_RUNTIME } from '../../shared/types';
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../lib/store';
 import type { Course } from '../../shared/types';
@@ -46,7 +47,7 @@ export function CourseView({ courseId }: { courseId: string }) {
     app.toast({ title: 'Course reset', body: 'Your progress and saved code for this course were cleared.' });
   };
   const startOrContinue = async () => {
-    if (lang.runtime === 'python') await app.ensureRuntime('python');
+    { const rt = lang.runtime && LANGUAGE_RUNTIME[lang.runtime]; if (rt) await app.ensureRuntime(rt); }
     if (next) app.go({ name: 'lesson', courseId: course.id, lessonId: next });
   };
 

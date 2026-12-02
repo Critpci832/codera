@@ -8,7 +8,7 @@ import { ContentStore } from './content';
 import { StateStore } from './store';
 import { startRun, runChecks, RuntimeMissingError, type EngineConfig } from './runner/engine';
 import { killAll, sweepOldWorkspaces } from './runner/process';
-import { RuntimeManager, type Fetcher } from './runtimes/manager';
+import { RuntimeManager, setBundledToolsDir, type Fetcher } from './runtimes/manager';
 import { UpdateGate } from './updater';
 import type { AppState, CheckRequest, RunRequest } from '../src/shared/types';
 
@@ -16,6 +16,8 @@ const isDev = !app.isPackaged;
 const resources = isDev ? path.resolve(__dirname, '..') : process.resourcesPath;
 const contentDir = process.env.CODERA_CONTENT_DIR || path.join(resources, 'content');
 const harnessDir = path.join(resources, isDev ? 'resources/harness' : 'harness');
+const toolsDir = path.join(resources, isDev ? 'resources/tools' : 'tools');
+setBundledToolsDir(toolsDir);
 
 if (process.env.CODERA_USER_DATA) app.setPath('userData', process.env.CODERA_USER_DATA);
 const userData = app.getPath('userData');
@@ -55,6 +57,8 @@ function engineConfig(): EngineConfig {
     nodeExe: process.execPath,
     nodeEnv: { ELECTRON_RUN_AS_NODE: '1', ELECTRON_NO_ATTACH_CONSOLE: '1' },
     tsLibDir: isDev ? undefined : path.join(resources, 'tslib'),
+    toolDir: (id: string) => process.env[`CODERA_TOOLDIR_${id.toUpperCase()}`] || runtimes.toolDir(id),
+    bundledToolsDir: toolsDir,
   };
 }
 

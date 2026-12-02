@@ -107,22 +107,16 @@
 
 - id: c
   name: C
-  status: development
-  runtime: null
-  editor: text
   color: "#555555"
   abbr: C
   tagline: The foundation of operating systems and embedded devices
-  description: C shows how computers really work — memory, pointers and compilation. The course will build careful habits for manual memory management.
   goodFor: [apps]
-  plannedRuntime: A bundled MinGW-w64 GCC toolchain (downloaded on first use, ~70 MB) compiling with warnings enabled and AddressSanitizer where available.
-  plannedOutline:
-    - { level: beginner, title: Compiling your first programs, topics: [main, printf, compiling vs running, int/double/char, scanf safely] }
-    - { level: beginner, title: Control flow and functions, topics: [if/switch, loops, function prototypes, header files] }
-    - { level: intermediate, title: Pointers and arrays, topics: [addresses, dereferencing, pointer arithmetic, arrays decay, strings as char arrays] }
-    - { level: intermediate, title: Memory, topics: [malloc/free, leaks, dangling pointers, structs, typedef] }
-    - { level: advanced, title: Files and the preprocessor, topics: [fopen/fgets, error handling with errno, macros, multi-file builds] }
-    - { level: advanced, title: "Project: text adventure engine", topics: [data structures, linked lists, Makefile-style builds] }
+  runtime: c
+  editor: c
+  courseId: c
+  status: full
+  runtimeNote: Real C compiler (Clang via Zig 0.13), downloaded once (~76 MB) the first time you run C or C++ code
+  description: C shows how computers really work — memory, pointers and compilation. Write real programs, manage memory yourself and build multi-file projects, all compiled with a real C compiler.
 
 - id: cpp
   name: C++

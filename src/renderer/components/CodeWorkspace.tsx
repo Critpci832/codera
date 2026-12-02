@@ -260,7 +260,7 @@ export function CodeWorkspace(p: WorkspaceProps) {
               {lines.map((l, i) => <span key={i} className={l.stream}>{l.text}</span>)}
               {friendly && <div className="friendly" style={{ marginTop: 10, fontFamily: 'Inter, sans-serif', whiteSpace: 'normal' }}><b>{friendly.title}{friendly.line ? ` (line ${friendly.line})` : ''}</b><div>{friendly.explanation}</div>{friendly.suggestion && <div style={{ marginTop: 4 }}>💡 {friendly.suggestion}</div>}<div className="muted small" style={{ marginTop: 4 }}>The original error message is shown above.</div></div>}
             </div>
-            {(runtime === 'python' || runtime === 'node' || runtime === 'typescript') && (
+            {runtime !== 'sqljs' && runtime !== 'browser' && (
               <form className="console-input" onSubmit={(e) => { e.preventDefault(); sendInput(); }}>
                 <input ref={inputRef} className="input" placeholder={running ? 'Type input for your program and press Enter' : 'Input is enabled while your program runs'} value={stdinText} onChange={e => setStdinText(e.target.value)} disabled={!running} aria-label="Program input" />
                 <button className="btn sm" disabled={!running}>Send</button>

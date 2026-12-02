@@ -1,0 +1,817 @@
+id: c-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete multi-file programs — a grade book and a linked-list task queue — and a final assessment.
+lessons:
+  - id: c-project-gradebook
+    kind: project
+    title: "Project: grade book"
+    objective: Build a multi-file program with structs, validation, statistics and a command interface.
+    minutes: 75
+    project:
+      entry: main.c
+      brief: |
+        You'll build a small grade book for a class, split into three files:
+
+        - `gradebook.h` — the types and function prototypes (provided)
+        - `gradebook.c` — the logic: adding students and scores, statistics
+        - `main.c` — reads commands and prints a report
+
+        Keep the layers separate: nothing in `gradebook.c` prints anything.
+      files:
+        gradebook.h: |
+          #ifndef GRADEBOOK_H
+          #define GRADEBOOK_H
+
+          #define MAX_STUDENTS 50
+          #define MAX_SCORES 5
+          #define NAME_LEN 32
+
+          typedef struct {
+              char name[NAME_LEN];
+              int scores[MAX_SCORES];
+              int count;
+          } Student;
+
+          typedef struct {
+              Student students[MAX_STUDENTS];
+              int count;
+          } GradeBook;
+
+          void gb_init(GradeBook *gb);
+          int gb_add_student(GradeBook *gb, const char *name);
+          Student *gb_find(GradeBook *gb, const char *name);
+          int gb_add_score(GradeBook *gb, const char *name, int score);
+          double student_average(const Student *s);
+          const Student *gb_top_student(const GradeBook *gb);
+          double gb_class_average(const GradeBook *gb);
+
+          #endif
+        gradebook.c: |
+          #include <string.h>
+          #include "gradebook.h"
+
+          // Milestones 1 and 2: implement the functions declared in gradebook.h
+        main.c: |
+          #include <stdio.h>
+          #include <string.h>
+          #include "gradebook.h"
+
+          int main(void) {
+              // Milestone 3: the command loop
+              return 0;
+          }
+      steps:
+        - title: Students and scores
+          instructions: |
+            In `gradebook.c`, implement:
+
+            - `gb_init` — an empty grade book (count 0)
+            - `gb_add_student(gb, name)` — adds a student with no scores and returns their index. Return `-1` if the name is empty, too long (`NAME_LEN - 1` characters is the maximum), already present, or the book is full.
+            - `gb_find(gb, name)` — pointer to the student with that name, or `NULL`
+            - `gb_add_score(gb, name, score)` — adds a score (0–100) to that student and returns 1. Return 0 if the student doesn't exist, the score is out of range, or they already have `MAX_SCORES` scores.
+          checks:
+            - type: test
+              name: Adding students
+              code: |
+                GradeBook gb;
+                gb_init(&gb);
+                verify(gb.count == 0, "gb_init should give an empty book");
+                verify(gb_add_student(&gb, "Ada") == 0, "the first student gets index 0");
+                verify(gb_add_student(&gb, "Linus") == 1, "the second student gets index 1");
+                verify(gb_add_student(&gb, "Ada") == -1, "a duplicate name returns -1");
+                verify(gb_add_student(&gb, "") == -1, "an empty name returns -1");
+                verify(gb_add_student(&gb, "A name that is far too long to fit in") == -1, "a name of NAME_LEN or more characters returns -1");
+                verify(gb.count == 2, "only the two valid students are stored");
+            - type: test
+              name: Finding students and adding scores
+              code: |
+                GradeBook gb;
+                gb_init(&gb);
+                gb_add_student(&gb, "Grace");
+                verify(gb_find(&gb, "Grace") == &gb.students[0], "gb_find should return a pointer to the stored student");
+                verify(gb_find(&gb, "Nobody") == NULL, "gb_find returns NULL for unknown names");
+                verify(gb_add_score(&gb, "Grace", 90) == 1 && gb_add_score(&gb, "Grace", 70) == 1, "valid scores are added");
+                verify(gb.students[0].count == 2 && gb.students[0].scores[1] == 70, "scores are stored in order");
+                verify(gb_add_score(&gb, "Grace", 101) == 0 && gb_add_score(&gb, "Grace", -1) == 0, "scores outside 0-100 are rejected");
+                verify(gb_add_score(&gb, "Nobody", 50) == 0, "scores for unknown students are rejected");
+                for (int i = 0; i < 3; i++) gb_add_score(&gb, "Grace", 50);
+                verify(gb_add_score(&gb, "Grace", 60) == 0, "a sixth score is rejected");
+            - type: test
+              name: The book can fill up
+              code: |
+                GradeBook gb;
+                gb_init(&gb);
+                char name[16];
+                for (int i = 0; i < MAX_STUDENTS; i++) { sprintf(name, "s%d", i); gb_add_student(&gb, name); }
+                verify(gb_add_student(&gb, "extra") == -1, "adding to a full book returns -1");
+          hints:
+            - "Check a name's length with `strlen(name) == 0 || strlen(name) >= NAME_LEN`. Use `gb_find` to detect duplicates."
+            - "To add a student: `Student *s = &gb->students[gb->count]; strcpy(s->name, name); s->count = 0; return gb->count++;`"
+          solution:
+            gradebook.c: |
+              #include <string.h>
+              #include "gradebook.h"
+
+              void gb_init(GradeBook *gb) {
+                  gb->count = 0;
+              }
+
+              Student *gb_find(GradeBook *gb, const char *name) {
+                  for (int i = 0; i < gb->count; i++) {
+                      if (strcmp(gb->students[i].name, name) == 0) return &gb->students[i];
+                  }
+                  return NULL;
+              }
+
+              int gb_add_student(GradeBook *gb, const char *name) {
+                  size_t len = strlen(name);
+                  if (len == 0 || len >= NAME_LEN) return -1;
+                  if (gb->count >= MAX_STUDENTS) return -1;
+                  if (gb_find(gb, name) != NULL) return -1;
+                  Student *s = &gb->students[gb->count];
+                  strcpy(s->name, name);
+                  s->count = 0;
+                  return gb->count++;
+              }
+
+              int gb_add_score(GradeBook *gb, const char *name, int score) {
+                  Student *s = gb_find(gb, name);
+                  if (s == NULL || score < 0 || score > 100 || s->count >= MAX_SCORES) return 0;
+                  s->scores[s->count++] = score;
+                  return 1;
+              }
+        - title: Statistics
+          instructions: |
+            Still in `gradebook.c`, add:
+
+            - `student_average(s)` — the average of the student's scores, or `0.0` if they have none
+            - `gb_top_student(gb)` — the student with the highest average (the first one wins a tie), or `NULL` if the book is empty. Students with no scores still count (their average is 0).
+            - `gb_class_average(gb)` — the average of **all scores** of all students together (not the average of averages), or `0.0` if there are no scores
+          checks:
+            - type: test
+              name: Averages
+              code: |
+                GradeBook gb;
+                gb_init(&gb);
+                gb_add_student(&gb, "Ada");
+                gb_add_student(&gb, "Bob");
+                verify(student_average(gb_find(&gb, "Ada")) == 0.0, "a student without scores has average 0");
+                gb_add_score(&gb, "Ada", 90);
+                gb_add_score(&gb, "Ada", 81);
+                gb_add_score(&gb, "Bob", 60);
+                verify(student_average(gb_find(&gb, "Ada")) == 85.5, "Ada's average should be 85.5");
+                verify(gb_class_average(&gb) == 77.0, "class average is the average of all scores: (90 + 81 + 60) / 3 = 77");
+            - type: test
+              name: Top student
+              code: |
+                GradeBook gb;
+                gb_init(&gb);
+                verify(gb_top_student(&gb) == NULL, "an empty book has no top student");
+                verify(gb_class_average(&gb) == 0.0, "an empty book has class average 0");
+                gb_add_student(&gb, "Ada");
+                gb_add_student(&gb, "Bob");
+                gb_add_student(&gb, "Cy");
+                gb_add_score(&gb, "Ada", 70);
+                gb_add_score(&gb, "Bob", 95);
+                gb_add_score(&gb, "Cy", 95);
+                verify(gb_top_student(&gb) == &gb.students[1], "Bob is first with the highest average (ties go to the earlier student)");
+          hints:
+            - "student_average: sum `s->scores[0..count-1]` and divide by `(double)s->count`, but return 0.0 first when count is 0."
+            - "gb_class_average: keep two running totals over every student — the sum of scores and the number of scores."
+          solution:
+            gradebook.c: |
+              #include <string.h>
+              #include "gradebook.h"
+
+              void gb_init(GradeBook *gb) {
+                  gb->count = 0;
+              }
+
+              Student *gb_find(GradeBook *gb, const char *name) {
+                  for (int i = 0; i < gb->count; i++) {
+                      if (strcmp(gb->students[i].name, name) == 0) return &gb->students[i];
+                  }
+                  return NULL;
+              }
+
+              int gb_add_student(GradeBook *gb, const char *name) {
+                  size_t len = strlen(name);
+                  if (len == 0 || len >= NAME_LEN) return -1;
+                  if (gb->count >= MAX_STUDENTS) return -1;
+                  if (gb_find(gb, name) != NULL) return -1;
+                  Student *s = &gb->students[gb->count];
+                  strcpy(s->name, name);
+                  s->count = 0;
+                  return gb->count++;
+              }
+
+              int gb_add_score(GradeBook *gb, const char *name, int score) {
+                  Student *s = gb_find(gb, name);
+                  if (s == NULL || score < 0 || score > 100 || s->count >= MAX_SCORES) return 0;
+                  s->scores[s->count++] = score;
+                  return 1;
+              }
+
+              double student_average(const Student *s) {
+                  if (s->count == 0) return 0.0;
+                  int sum = 0;
+                  for (int i = 0; i < s->count; i++) sum += s->scores[i];
+                  return (double)sum / s->count;
+              }
+
+              const Student *gb_top_student(const GradeBook *gb) {
+                  const Student *best = NULL;
+                  for (int i = 0; i < gb->count; i++) {
+                      if (best == NULL || student_average(&gb->students[i]) > student_average(best)) best = &gb->students[i];
+                  }
+                  return best;
+              }
+
+              double gb_class_average(const GradeBook *gb) {
+                  int sum = 0, n = 0;
+                  for (int i = 0; i < gb->count; i++) {
+                      for (int j = 0; j < gb->students[i].count; j++) {
+                          sum += gb->students[i].scores[j];
+                          n++;
+                      }
+                  }
+                  return n == 0 ? 0.0 : (double)sum / n;
+              }
+        - title: The command loop
+          instructions: |
+            Now write `main.c`. Read commands one per line until end of input (`fgets` returns `NULL`):
+
+            - `add NAME` — add a student. Print `Added NAME`, or `Could not add NAME` if it failed.
+            - `score NAME N` — add a score. Print `Recorded N for NAME`, or `Could not record N for NAME`.
+            - `report` — print one line per student in the order they were added: name, then their average with 1 decimal place, separated by `: ` — then `Class average: X` (1 decimal) and `Top: NAME`. If there are no students, print only `No students`.
+            - anything else — print `Unknown command`
+
+            Example input:
+
+            ```
+            add Ada
+            add Bob
+            score Ada 90
+            score Bob 75
+            score Ada 80
+            score Bob 120
+            report
+            ```
+
+            Output:
+
+            ```
+            Added Ada
+            Added Bob
+            Recorded 90 for Ada
+            Recorded 75 for Bob
+            Recorded 80 for Ada
+            Could not record 120 for Bob
+            Ada: 85.0
+            Bob: 75.0
+            Class average: 81.7
+            Top: Ada
+            ```
+          checks:
+            - type: output
+              name: The example session
+              stdin: "add Ada\nadd Bob\nscore Ada 90\nscore Bob 75\nscore Ada 80\nscore Bob 120\nreport\n"
+              expect: "Added Ada\nAdded Bob\nRecorded 90 for Ada\nRecorded 75 for Bob\nRecorded 80 for Ada\nCould not record 120 for Bob\nAda: 85.0\nBob: 75.0\nClass average: 81.7\nTop: Ada"
+            - type: output
+              name: Errors and an empty report
+              stdin: "report\nadd Cy\nadd Cy\nscore Zed 50\nhello\nreport\n"
+              expect: "No students\nAdded Cy\nCould not add Cy\nCould not record 50 for Zed\nUnknown command\nCy: 0.0\nClass average: 0.0\nTop: Cy"
+          hints:
+            - "Read with `while (fgets(line, sizeof line, stdin))`, strip the newline, then try `sscanf(line, \"add %31s\", name) == 1`, `sscanf(line, \"score %31s %d\", name, &n) == 2` and `strcmp(line, \"report\") == 0` in turn."
+            - "For the report, loop over `gb.students` and print `student_average(&gb.students[i])` with `%.1f`."
+          solution:
+            main.c: |
+              #include <stdio.h>
+              #include <string.h>
+              #include "gradebook.h"
+
+              static void report(const GradeBook *gb) {
+                  if (gb->count == 0) {
+                      printf("No students\n");
+                      return;
+                  }
+                  for (int i = 0; i < gb->count; i++) {
+                      printf("%s: %.1f\n", gb->students[i].name, student_average(&gb->students[i]));
+                  }
+                  printf("Class average: %.1f\n", gb_class_average(gb));
+                  printf("Top: %s\n", gb_top_student(gb)->name);
+              }
+
+              int main(void) {
+                  GradeBook gb;
+                  gb_init(&gb);
+                  char line[128], name[NAME_LEN];
+                  int n;
+                  while (fgets(line, sizeof line, stdin) != NULL) {
+                      line[strcspn(line, "\r\n")] = '\0';
+                      if (sscanf(line, "add %31s", name) == 1) {
+                          if (gb_add_student(&gb, name) >= 0) printf("Added %s\n", name);
+                          else printf("Could not add %s\n", name);
+                      } else if (sscanf(line, "score %31s %d", name, &n) == 2) {
+                          if (gb_add_score(&gb, name, n)) printf("Recorded %d for %s\n", n, name);
+                          else printf("Could not record %d for %s\n", n, name);
+                      } else if (strcmp(line, "report") == 0) {
+                          report(&gb);
+                      } else {
+                          printf("Unknown command\n");
+                      }
+                  }
+                  return 0;
+              }
+
+  - id: c-project-queue
+    kind: project
+    title: "Project: linked-list task queue"
+    objective: Implement a priority task queue as a singly linked list with malloc and free.
+    minutes: 80
+    project:
+      entry: main.c
+      brief: |
+        A **linked list** stores each item in its own heap-allocated node, and each node points to the next. Unlike an array it can grow one node at a time and insert in the middle without shifting anything.
+
+        You'll build a task queue where higher-priority tasks come first:
+
+        - `queue.h` — the types and prototypes (provided)
+        - `queue.c` — the linked-list code
+        - `main.c` — a small demo (not checked until the last milestone)
+
+        Every node you `malloc` must eventually be `free`d.
+      files:
+        queue.h: |
+          #ifndef QUEUE_H
+          #define QUEUE_H
+
+          #define TITLE_LEN 64
+
+          typedef struct Task {
+              int id;
+              int priority;
+              char title[TITLE_LEN];
+              struct Task *next;
+          } Task;
+
+          typedef struct {
+              Task *head;
+              int size;
+              int next_id;
+          } Queue;
+
+          void q_init(Queue *q);
+          int q_add(Queue *q, const char *title, int priority);
+          int q_pop(Queue *q, char *title_out);
+          int q_remove(Queue *q, int id);
+          void q_free(Queue *q);
+
+          #endif
+        queue.c: |
+          #include <stdlib.h>
+          #include <string.h>
+          #include "queue.h"
+
+          // Implement the queue here
+        main.c: |
+          #include <stdio.h>
+          #include "queue.h"
+
+          int main(void) {
+              return 0;
+          }
+      steps:
+        - title: Adding in priority order
+          instructions: |
+            Implement in `queue.c`:
+
+            - `q_init` — empty queue: `head` is `NULL`, `size` 0, and ids start at 1
+            - `q_add(q, title, priority)` — allocates a new task with the next id, copies the title (truncate to `TITLE_LEN - 1` characters) and inserts it so the list stays sorted by **priority, highest first**. Tasks with equal priority keep the order they were added in. Returns the new id, or `-1` if `malloc` fails.
+
+            Inserting into a sorted linked list: if the list is empty or the new task beats the head, it becomes the new head. Otherwise walk forward while the *next* node's priority is greater than or equal to the new one, then link it in after the current node.
+          checks:
+            - type: test
+              name: Ids and size
+              code: |
+                Queue q;
+                q_init(&q);
+                verify(q.head == NULL && q.size == 0, "q_init should make an empty queue");
+                verify(q_add(&q, "write report", 1) == 1, "the first task gets id 1");
+                verify(q_add(&q, "fix bug", 5) == 2, "the second task gets id 2");
+                verify(q.size == 2, "size should be 2");
+            - type: test
+              name: Sorted by priority, stable for ties
+              code: |
+                Queue q;
+                q_init(&q);
+                q_add(&q, "low", 1);
+                q_add(&q, "high", 9);
+                q_add(&q, "mid-a", 5);
+                q_add(&q, "mid-b", 5);
+                q_add(&q, "top", 10);
+                const char *want[] = {"top", "high", "mid-a", "mid-b", "low"};
+                Task *t = q.head;
+                int ok = 1;
+                for (int i = 0; i < 5; i++) { if (t == NULL || strcmp(t->title, want[i]) != 0) ok = 0; if (t) t = t->next; }
+                verify(ok && t == NULL, "order should be: top, high, mid-a, mid-b, low");
+            - type: test
+              name: Long titles are truncated safely
+              code: |
+                Queue q;
+                q_init(&q);
+                char longt[200];
+                memset(longt, 'x', 199);
+                longt[199] = '\0';
+                q_add(&q, longt, 1);
+                verify(strlen(q.head->title) == TITLE_LEN - 1, "a long title should be cut to TITLE_LEN - 1 characters");
+          hints:
+            - "Allocate with `Task *t = malloc(sizeof(Task));`, then `strncpy(t->title, title, TITLE_LEN - 1); t->title[TITLE_LEN - 1] = '\\0';`"
+            - "Insertion: `if (q->head == NULL || priority > q->head->priority) { t->next = q->head; q->head = t; } else { Task *cur = q->head; while (cur->next && cur->next->priority >= priority) cur = cur->next; t->next = cur->next; cur->next = t; }`"
+          solution:
+            queue.c: |
+              #include <stdlib.h>
+              #include <string.h>
+              #include "queue.h"
+
+              void q_init(Queue *q) {
+                  q->head = NULL;
+                  q->size = 0;
+                  q->next_id = 1;
+              }
+
+              int q_add(Queue *q, const char *title, int priority) {
+                  Task *t = malloc(sizeof(Task));
+                  if (t == NULL) return -1;
+                  t->id = q->next_id++;
+                  t->priority = priority;
+                  strncpy(t->title, title, TITLE_LEN - 1);
+                  t->title[TITLE_LEN - 1] = '\0';
+                  if (q->head == NULL || priority > q->head->priority) {
+                      t->next = q->head;
+                      q->head = t;
+                  } else {
+                      Task *cur = q->head;
+                      while (cur->next != NULL && cur->next->priority >= priority) cur = cur->next;
+                      t->next = cur->next;
+                      cur->next = t;
+                  }
+                  q->size++;
+                  return t->id;
+              }
+        - title: Removing and freeing
+          instructions: |
+            Add:
+
+            - `q_pop(q, title_out)` — removes the **first** task, copies its title into `title_out` (assume it has room for `TITLE_LEN` chars), frees the node and returns its id. Returns 0 if the queue is empty.
+            - `q_remove(q, id)` — removes and frees the task with that id wherever it is; returns 1 if found, 0 if not
+            - `q_free(q)` — frees every node and leaves the queue empty (so it can be reused)
+          checks:
+            - type: test
+              name: pop
+              code: |
+                Queue q;
+                q_init(&q);
+                char title[TITLE_LEN];
+                verify(q_pop(&q, title) == 0, "popping an empty queue returns 0");
+                q_add(&q, "b", 1);
+                q_add(&q, "a", 2);
+                verify(q_pop(&q, title) == 2 && strcmp(title, "a") == 0, "pop returns the highest-priority task first (id 2, \"a\")");
+                verify(q.size == 1, "size goes down after a pop");
+                verify(q_pop(&q, title) == 1 && strcmp(title, "b") == 0, "then \"b\"");
+                verify(q.head == NULL && q.size == 0, "the queue is empty again");
+            - type: test
+              name: remove from anywhere
+              code: |
+                Queue q;
+                q_init(&q);
+                q_add(&q, "one", 3);
+                q_add(&q, "two", 2);
+                q_add(&q, "three", 1);
+                verify(q_remove(&q, 2) == 1, "removing an existing id returns 1");
+                verify(q.size == 2 && strcmp(q.head->next->title, "three") == 0, "the middle task is unlinked");
+                verify(q_remove(&q, 1) == 1 && strcmp(q.head->title, "three") == 0, "removing the head works");
+                verify(q_remove(&q, 3) == 1 && q.head == NULL, "removing the last task empties the queue");
+                verify(q_remove(&q, 42) == 0, "removing a missing id returns 0");
+            - type: test
+              name: free resets the queue
+              code: |
+                Queue q;
+                q_init(&q);
+                for (int i = 0; i < 100; i++) q_add(&q, "t", i % 7);
+                q_free(&q);
+                verify(q.head == NULL && q.size == 0, "q_free should leave an empty queue");
+                verify(q_add(&q, "again", 1) > 0 && q.size == 1, "the queue can be used again after q_free");
+                q_free(&q);
+          hints:
+            - "q_pop: `Task *first = q->head; q->head = first->next;` copy the title and id out *before* `free(first)`."
+            - "q_remove: keep a `prev` pointer as you walk. If the match is the head, move the head; otherwise set `prev->next = cur->next`. Then free it."
+          solution:
+            queue.c: |
+              #include <stdlib.h>
+              #include <string.h>
+              #include "queue.h"
+
+              void q_init(Queue *q) {
+                  q->head = NULL;
+                  q->size = 0;
+                  q->next_id = 1;
+              }
+
+              int q_add(Queue *q, const char *title, int priority) {
+                  Task *t = malloc(sizeof(Task));
+                  if (t == NULL) return -1;
+                  t->id = q->next_id++;
+                  t->priority = priority;
+                  strncpy(t->title, title, TITLE_LEN - 1);
+                  t->title[TITLE_LEN - 1] = '\0';
+                  if (q->head == NULL || priority > q->head->priority) {
+                      t->next = q->head;
+                      q->head = t;
+                  } else {
+                      Task *cur = q->head;
+                      while (cur->next != NULL && cur->next->priority >= priority) cur = cur->next;
+                      t->next = cur->next;
+                      cur->next = t;
+                  }
+                  q->size++;
+                  return t->id;
+              }
+
+              int q_pop(Queue *q, char *title_out) {
+                  if (q->head == NULL) return 0;
+                  Task *first = q->head;
+                  int id = first->id;
+                  strcpy(title_out, first->title);
+                  q->head = first->next;
+                  free(first);
+                  q->size--;
+                  return id;
+              }
+
+              int q_remove(Queue *q, int id) {
+                  Task *prev = NULL, *cur = q->head;
+                  while (cur != NULL && cur->id != id) {
+                      prev = cur;
+                      cur = cur->next;
+                  }
+                  if (cur == NULL) return 0;
+                  if (prev == NULL) q->head = cur->next;
+                  else prev->next = cur->next;
+                  free(cur);
+                  q->size--;
+                  return 1;
+              }
+
+              void q_free(Queue *q) {
+                  Task *cur = q->head;
+                  while (cur != NULL) {
+                      Task *next = cur->next;
+                      free(cur);
+                      cur = next;
+                  }
+                  q->head = NULL;
+                  q->size = 0;
+              }
+        - title: The demo program
+          instructions: |
+            Write `main.c` to read commands until the end of input:
+
+            - `add PRIORITY TITLE` — the title is the rest of the line and may contain spaces. Print `#ID TITLE (pPRIORITY)`.
+            - `next` — pop the first task and print `Doing #ID: TITLE`, or `Nothing to do` if the queue is empty.
+            - `drop ID` — print `Dropped #ID` or `No task #ID`.
+            - `list` — print each task as `#ID [pPRIORITY] TITLE` in queue order, or `(empty)`.
+
+            At the end, call `q_free`.
+
+            Example: `add 2 write tests` prints `#1 write tests (p2)`.
+          checks:
+            - type: output
+              name: A full session
+              stdin: "add 2 write tests\nadd 5 fix login bug\nadd 2 update docs\nlist\nnext\ndrop 3\ndrop 9\nlist\nnext\nnext\nlist\n"
+              expect: "#1 write tests (p2)\n#2 fix login bug (p5)\n#3 update docs (p2)\n#2 [p5] fix login bug\n#1 [p2] write tests\n#3 [p2] update docs\nDoing #2: fix login bug\nDropped #3\nNo task #9\n#1 [p2] write tests\nDoing #1: write tests\nNothing to do\n(empty)"
+          hints:
+            - "For `add`, use `sscanf(line, \"add %d %n\", &priority, &offset) == 1` — `%n` stores how many characters were read, so `line + offset` is the rest of the line (the title)."
+            - "For `list`, walk `for (Task *t = q.head; t != NULL; t = t->next)`."
+          solution:
+            main.c: |
+              #include <stdio.h>
+              #include <string.h>
+              #include "queue.h"
+
+              int main(void) {
+                  Queue q;
+                  q_init(&q);
+                  char line[256], title[TITLE_LEN];
+                  int priority, id, offset;
+                  while (fgets(line, sizeof line, stdin) != NULL) {
+                      line[strcspn(line, "\r\n")] = '\0';
+                      if (sscanf(line, "add %d %n", &priority, &offset) == 1) {
+                          int new_id = q_add(&q, line + offset, priority);
+                          printf("#%d %s (p%d)\n", new_id, line + offset, priority);
+                      } else if (strcmp(line, "next") == 0) {
+                          id = q_pop(&q, title);
+                          if (id) printf("Doing #%d: %s\n", id, title);
+                          else printf("Nothing to do\n");
+                      } else if (sscanf(line, "drop %d", &id) == 1) {
+                          if (q_remove(&q, id)) printf("Dropped #%d\n", id);
+                          else printf("No task #%d\n", id);
+                      } else if (strcmp(line, "list") == 0) {
+                          if (q.head == NULL) printf("(empty)\n");
+                          for (Task *t = q.head; t != NULL; t = t->next) printf("#%d [p%d] %s\n", t->id, t->priority, t->title);
+                      }
+                  }
+                  q_free(&q);
+                  return 0;
+              }
+
+  - id: c-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 45
+    passMark: 70
+    body: |
+      This assessment has a short quiz and three coding tasks covering the whole course. Take your time — you can run your code as often as you like.
+    quiz:
+      - q: "Which statement about C strings is true?"
+        choices: ["They store their length in the first byte", "They end with a '\\0' character", "They can be compared with ==", "They grow automatically"]
+        answer: 1
+        explain: "The null terminator marks the end of every C string."
+      - q: "What does `int *p = malloc(10 * sizeof(int));` give you?"
+        choices: ["An array of 10 ints on the stack", "A pointer to heap memory for 10 ints, which you must free", "10 pointers", "A zero-filled array that frees itself"]
+        answer: 1
+        explain: "malloc returns uninitialised heap memory that you must free."
+      - q: "What is `7 / 2 * 2` in C?"
+        choices: ["7", "6", "7.0", "8"]
+        answer: 1
+        explain: "7 / 2 is 3 (integer division), then 3 * 2 = 6."
+      - q: "Given `void f(int a[])`, what does `sizeof(a)` inside f measure?"
+        choices: ["The whole array", "The size of a pointer", "The number of elements", "It doesn't compile"]
+        answer: 1
+        explain: "Array parameters are pointers, so sizeof gives the pointer size."
+      - q: "Which is the correct way to read a whole line of text safely?"
+        choices: ["gets(buf)", "scanf(\"%s\", buf)", "fgets(buf, sizeof buf, stdin)", "read(buf)"]
+        answer: 2
+        explain: "fgets limits how much it writes; gets has no limit and was removed from C."
+      - q: "What is the main job of a header (.h) file?"
+        choices: ["Holding main()", "Declaring types and functions that other files use", "Speeding up the program", "Storing data"]
+        answer: 1
+        explain: "Headers declare an interface; .c files define it."
+      - q: "What does `p->next` mean?"
+        choices: ["(*p).next", "*p.next", "&p.next", "p.next"]
+        answer: 0
+        explain: "The arrow operator dereferences the pointer, then accesses the member."
+      - q: "After `free(p);`, what should you avoid?"
+        choices: ["Setting p to NULL", "Using *p", "Calling malloc again", "Declaring new variables"]
+        answer: 1
+        explain: "The memory no longer belongs to you; using it is undefined behaviour."
+    tasks:
+      - title: Character statistics
+        prompt: |
+          Write `void char_stats(const char *s, int *letters, int *digits, int *others)` that counts how many characters of `s` are letters, digits and anything else.
+        starter: |
+          #include <stdio.h>
+          #include <ctype.h>
+
+          int main(void) {
+              return 0;
+          }
+        checks:
+          - type: test
+            name: Counts each kind
+            code: |
+              int l = -1, d = -1, o = -1;
+              char_stats("Room 101, floor 3!", &l, &d, &o);
+              verify(l == 9 && d == 4 && o == 5, "\"Room 101, floor 3!\" has 9 letters, 4 digits and 5 other characters");
+              char_stats("", &l, &d, &o);
+              verify(l == 0 && d == 0 && o == 0, "the empty string has no characters");
+        hints:
+          - "Start all three counters at 0 through the pointers: `*letters = *digits = *others = 0;`"
+          - "Use `isalpha` and `isdigit` from ctype.h on each character."
+        solution: |
+          #include <stdio.h>
+          #include <ctype.h>
+
+          void char_stats(const char *s, int *letters, int *digits, int *others) {
+              *letters = *digits = *others = 0;
+              for (int i = 0; s[i] != '\0'; i++) {
+                  unsigned char c = (unsigned char)s[i];
+                  if (isalpha(c)) (*letters)++;
+                  else if (isdigit(c)) (*digits)++;
+                  else (*others)++;
+              }
+          }
+
+          int main(void) {
+              return 0;
+          }
+      - title: Sort the products
+        prompt: |
+          Given:
+
+          ```c
+          typedef struct {
+              char name[20];
+              double price;
+          } Product;
+          ```
+
+          write `void sort_by_price(Product *items, int n)` that sorts the array from cheapest to most expensive. Products with the same price keep their original order (a simple bubble sort or insertion sort does this naturally).
+        starter: |
+          #include <stdio.h>
+
+          typedef struct {
+              char name[20];
+              double price;
+          } Product;
+
+          int main(void) {
+              return 0;
+          }
+        checks:
+          - type: test
+            name: Sorted by price
+            code: |
+              Product p[] = {{"lamp", 30.0}, {"pen", 1.5}, {"desk", 120.0}, {"mug", 8.0}, {"cup", 8.0}};
+              sort_by_price(p, 5);
+              verify(strcmp(p[0].name, "pen") == 0 && strcmp(p[4].name, "desk") == 0, "cheapest first and most expensive last");
+              verify(strcmp(p[1].name, "mug") == 0 && strcmp(p[2].name, "cup") == 0, "equal prices keep their original order (mug before cup)");
+        hints:
+          - "Bubble sort: repeat n - 1 times; in each pass compare neighbours `items[j]` and `items[j + 1]` and swap whole structs when the first is more expensive."
+          - "Swap structs with a temporary: `Product tmp = items[j]; items[j] = items[j + 1]; items[j + 1] = tmp;` — only swap when strictly greater, to keep ties stable."
+        solution: |
+          #include <stdio.h>
+
+          typedef struct {
+              char name[20];
+              double price;
+          } Product;
+
+          void sort_by_price(Product *items, int n) {
+              for (int pass = 0; pass < n - 1; pass++) {
+                  for (int j = 0; j < n - 1 - pass; j++) {
+                      if (items[j].price > items[j + 1].price) {
+                          Product tmp = items[j];
+                          items[j] = items[j + 1];
+                          items[j + 1] = tmp;
+                      }
+                  }
+              }
+          }
+
+          int main(void) {
+              return 0;
+          }
+      - title: Run-length encoding
+        prompt: |
+          Write `char *rle_encode(const char *s)` that returns a **newly allocated** string where each run of repeated characters is replaced by the character followed by the run length: `"aaabccdddd"` → `"a3b1c2d4"`. The empty string encodes to `""`. The caller frees the result.
+        starter: |
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+
+          int main(void) {
+              return 0;
+          }
+        checks:
+          - type: test
+            name: Encodes runs
+            code: |
+              char *a = rle_encode("aaabccdddd");
+              verify(a && strcmp(a, "a3b1c2d4") == 0, "\"aaabccdddd\" should encode to \"a3b1c2d4\"");
+              free(a);
+              char *b = rle_encode("zzzzzzzzzzzz");
+              verify(b && strcmp(b, "z12") == 0, "runs of 10 or more use all their digits: \"z12\"");
+              free(b);
+              char *c = rle_encode("");
+              verify(c && strcmp(c, "") == 0, "the empty string encodes to \"\"");
+              free(c);
+        hints:
+          - "The result is never longer than `2 * strlen(s) + 1`... except for long runs of 10+, but those shrink the string, so `strlen(s) * 2 + 1` is always enough."
+          - "Walk the string; count how long the current run is, then `sprintf(out + used, \"%c%d\", ch, count)` and add the returned length to `used`."
+        solution: |
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+
+          char *rle_encode(const char *s) {
+              size_t len = strlen(s);
+              char *out = malloc(len * 2 + 1);
+              if (out == NULL) return NULL;
+              size_t used = 0;
+              out[0] = '\0';
+              size_t i = 0;
+              while (i < len) {
+                  size_t j = i;
+                  while (j < len && s[j] == s[i]) j++;
+                  used += sprintf(out + used, "%c%zu", s[i], j - i);
+                  i = j;
+              }
+              return out;
+          }
+
+          int main(void) {
+              return 0;
+          }

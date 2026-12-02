@@ -1,0 +1,516 @@
+id: c-files
+title: Files, headers and the preprocessor
+level: advanced
+summary: Macros and include guards, splitting programs across .c and .h files, reading and writing files, and handling errors.
+lessons:
+  - id: c-preprocessor
+    kind: lesson
+    title: The preprocessor and constants
+    objective: Use #define, const and conditional compilation sensibly.
+    minutes: 12
+    body: |
+      Before compiling, C runs the **preprocessor**, which handles every line starting with `#`. It works on text, not on C itself.
+
+      - `#include <stdio.h>` pastes in a system header; `#include "mine.h"` pastes in one of your own files.
+      - `#define MAX_PLAYERS 8` replaces the word `MAX_PLAYERS` with `8` everywhere after it.
+
+      Macros can take arguments, but because they're plain text substitution, they're full of traps:
+
+      ```c
+      #define SQUARE(x) x * x
+      SQUARE(1 + 2)       // becomes 1 + 2 * 1 + 2 = 5, not 9!
+
+      #define SQUARE_OK(x) ((x) * (x))   // brackets everywhere fix it
+      ```
+
+      Modern advice: prefer `const` variables and real functions; use `#define` for things the preprocessor genuinely needs, like array sizes in older code and include guards.
+
+      ```c
+      const double TAX_RATE = 0.2;   // a typed constant the compiler understands
+      enum { GRID_SIZE = 10 };       // an integer constant usable as an array size
+      ```
+
+      `#ifdef` / `#ifndef` / `#endif` include code only if a name is defined — the basis of include guards, which you'll write next.
+    example:
+      code: |
+        #include <stdio.h>
+
+        #define BAD_SQUARE(x) x * x
+        #define SQUARE(x) ((x) * (x))
+        enum { SIZE = 5 };
+
+        int main(void) {
+            printf("BAD_SQUARE(1 + 2) = %d\n", BAD_SQUARE(1 + 2));
+            printf("SQUARE(1 + 2) = %d\n", SQUARE(1 + 2));
+            int grid[SIZE];
+            for (int i = 0; i < SIZE; i++) grid[i] = SQUARE(i);
+            printf("last: %d\n", grid[SIZE - 1]);
+        #ifdef DEBUG
+            printf("debug build\n");
+        #endif
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Fix the two macros so they work for **any** argument expressions, then complete `main`:
+
+        - `MAX(a, b)` — the larger of two values
+        - `PERCENT(part, whole)` — `part` as a percentage of `whole`, as a double
+
+        `main` should print:
+
+        ```
+        MAX(3 + 4, 2 * 5) = 10
+        PERCENT(1 + 2, 4) = 75.0
+        ```
+      starter: |
+        #include <stdio.h>
+
+        #define MAX(a, b) a > b ? a : b
+        #define PERCENT(part, whole) part * 100.0 / whole
+
+        int main(void) {
+            printf("MAX(3 + 4, 2 * 5) = %d\n", MAX(3 + 4, 2 * 5));
+            printf("PERCENT(1 + 2, 4) = %.1f\n", PERCENT(1 + 2, 4));
+            return 0;
+        }
+      checks:
+        - { type: output, name: Prints correct results, expect: "MAX(3 + 4, 2 * 5) = 10\nPERCENT(1 + 2, 4) = 75.0" }
+        - type: test
+          name: Macros are safe in bigger expressions
+          code: |
+            verify(MAX(1, 2) * 10 == 20, "MAX(1, 2) * 10 should be 20 — wrap the whole macro in brackets");
+            verify(MAX(5 - 1, 3) == 4, "MAX(5 - 1, 3) should be 4");
+            verify(PERCENT(1 + 1, 2 + 2) == 50.0, "PERCENT(1 + 1, 2 + 2) should be 50 — bracket each argument");
+      hints:
+        - "Put brackets around every use of each argument, and around the whole expansion."
+        - "`#define MAX(a, b) ((a) > (b) ? (a) : (b))`"
+      solution: |
+        #include <stdio.h>
+
+        #define MAX(a, b) ((a) > (b) ? (a) : (b))
+        #define PERCENT(part, whole) ((part) * 100.0 / (whole))
+
+        int main(void) {
+            printf("MAX(3 + 4, 2 * 5) = %d\n", MAX(3 + 4, 2 * 5));
+            printf("PERCENT(1 + 2, 4) = %.1f\n", PERCENT(1 + 2, 4));
+            return 0;
+        }
+
+  - id: c-headers
+    kind: lesson
+    title: Multi-file programs and headers
+    objective: Split a program into .c and .h files with include guards.
+    minutes: 15
+    body: |
+      Real programs are split across files. The convention:
+
+      - A **header** (`stats.h`) declares what a module offers: prototypes, `typedef`s and constants.
+      - A **source file** (`stats.c`) defines those functions.
+      - Other files `#include "stats.h"` to use them.
+
+      ```c
+      // stats.h
+      #ifndef STATS_H
+      #define STATS_H
+
+      double mean(const int *a, int n);
+      int maximum(const int *a, int n);
+
+      #endif
+      ```
+
+      The `#ifndef / #define / #endif` lines are an **include guard**: if the header gets included twice, the second copy is skipped, avoiding "redefinition" errors.
+
+      CODERA compiles every `.c` file in your project and links them together, exactly like `cc main.c stats.c -o program`. Use the **+** button above the editor to add files.
+
+      Functions only used inside one file should be marked `static` — that hides them from other files, like making them private.
+    example:
+      code: |
+        #include <stdio.h>
+
+        /* In a real project the next three lines would live in "greet.h",
+           and greet() in "greet.c". This example keeps it in one file
+           so it runs on its own. */
+        #ifndef GREET_H
+        #define GREET_H
+        void greet(const char *name);
+        #endif
+
+        int main(void) {
+            greet("multi-file world");
+            return 0;
+        }
+
+        void greet(const char *name) {
+            printf("Hello, %s!\n", name);
+        }
+    exercise:
+      prompt: |
+        This project has three files. `main.c` is finished. Complete:
+
+        - **`stats.h`** — an include guard, and prototypes for `double mean(const int *a, int n);` and `int maximum(const int *a, int n);`
+        - **`stats.c`** — `#include "stats.h"` and define both functions
+
+        The program should print:
+
+        ```
+        mean = 6.40
+        max = 15
+        ```
+      files:
+        main.c: |
+          #include <stdio.h>
+          #include "stats.h"
+
+          int main(void) {
+              int data[] = {3, 15, 1, 9, 4};
+              printf("mean = %.2f\n", mean(data, 5));
+              printf("max = %d\n", maximum(data, 5));
+              return 0;
+          }
+        stats.h: |
+          // Add an include guard and the two prototypes
+        stats.c: |
+          // Include stats.h and define mean() and maximum()
+      entry: main.c
+      checks:
+        - { type: output, name: Program prints mean and max, expect: "mean = 6.40\nmax = 15" }
+        - { type: source, name: stats.h has an include guard, file: stats.h, pattern: "#ifndef\\s+\\w+[\\s\\S]*#define\\s+\\w+[\\s\\S]*#endif", message: "Wrap stats.h in #ifndef STATS_H / #define STATS_H / #endif." }
+        - { type: source, name: stats.h declares mean, file: stats.h, pattern: "double\\s+mean\\s*\\(", message: "Declare the prototype for mean in stats.h." }
+        - { type: source, name: stats.c includes the header, file: stats.c, pattern: "#include\\s+\"stats\\.h\"", message: "Start stats.c with #include \"stats.h\"." }
+      hints:
+        - "stats.h:\n```c\n#ifndef STATS_H\n#define STATS_H\ndouble mean(const int *a, int n);\nint maximum(const int *a, int n);\n#endif\n```"
+        - "In stats.c, define the functions with exactly the same signatures. Remember mean must divide as a double."
+      solution:
+        stats.h: |
+          #ifndef STATS_H
+          #define STATS_H
+
+          double mean(const int *a, int n);
+          int maximum(const int *a, int n);
+
+          #endif
+        stats.c: |
+          #include "stats.h"
+
+          double mean(const int *a, int n) {
+              int sum = 0;
+              for (int i = 0; i < n; i++) sum += a[i];
+              return (double)sum / n;
+          }
+
+          int maximum(const int *a, int n) {
+              int best = a[0];
+              for (int i = 1; i < n; i++) if (a[i] > best) best = a[i];
+              return best;
+          }
+
+  - id: c-file-io
+    kind: lesson
+    title: Reading and writing files
+    objective: Open, write, read and close text files, handling errors.
+    minutes: 16
+    body: |
+      Files are accessed through a `FILE *` from `<stdio.h>`:
+
+      ```c
+      FILE *f = fopen("notes.txt", "w");    // "w" write (replaces), "a" append, "r" read
+      if (f == NULL) {
+          perror("notes.txt");               // prints the reason, e.g. "No such file or directory"
+          return 1;
+      }
+      fprintf(f, "Score: %d\n", 42);         // like printf, but into the file
+      fclose(f);                              // always close — this also flushes the data
+      ```
+
+      Reading line by line with `fgets` is the safe, standard approach:
+
+      ```c
+      FILE *in = fopen("notes.txt", "r");
+      char line[256];
+      while (fgets(line, sizeof line, in) != NULL) {
+          line[strcspn(line, "\n")] = '\0';
+          printf("read: %s\n", line);
+      }
+      fclose(in);
+      ```
+
+      `fgets` returns `NULL` at the end of the file. To pull numbers out of a line, use `sscanf` — `scanf` that reads from a string — and check how many values it matched:
+
+      ```c
+      char name[50]; int score;
+      if (sscanf(line, "%49[^,],%d", name, &score) == 2) { ... }
+      ```
+
+      `%49[^,]` means "up to 49 characters that aren't a comma". When `fopen` fails, the global `errno` holds the reason and `perror`/`strerror(errno)` turn it into text.
+
+      In CODERA your program runs in a private, temporary folder, so it can create and read files freely.
+    example:
+      code: |
+        #include <stdio.h>
+        #include <string.h>
+
+        int main(void) {
+            FILE *f = fopen("scores.csv", "w");
+            if (!f) { perror("scores.csv"); return 1; }
+            fprintf(f, "Ada,92\nLinus,78\nGrace,88\n");
+            fclose(f);
+
+            f = fopen("scores.csv", "r");
+            if (!f) { perror("scores.csv"); return 1; }
+            char line[100], name[50];
+            int score, total = 0, rows = 0;
+            while (fgets(line, sizeof line, f)) {
+                if (sscanf(line, "%49[^,],%d", name, &score) == 2) {
+                    printf("%-6s %3d\n", name, score);
+                    total += score;
+                    rows++;
+                }
+            }
+            fclose(f);
+            printf("average %.1f\n", (double)total / rows);
+
+            if (fopen("missing.txt", "r") == NULL) perror("missing.txt");
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Write two functions:
+
+        - `int save_numbers(const char *path, const int *a, int n)` — writes the numbers to the file, **one per line**. Returns 1 on success, 0 if the file couldn't be opened.
+        - `int sum_file(const char *path, int *ok)` — reads a file of one integer per line and returns their sum. Lines that aren't numbers are skipped. If the file can't be opened, set `*ok` to 0 and return 0; otherwise set `*ok` to 1.
+      starter: |
+        #include <stdio.h>
+        #include <string.h>
+
+        int main(void) {
+            return 0;
+        }
+      checks:
+        - type: test
+          name: Round trip
+          code: |
+            int a[] = {10, -4, 25, 7};
+            verify(save_numbers("nums.txt", a, 4) == 1, "save_numbers should return 1");
+            int ok = -1;
+            int s = sum_file("nums.txt", &ok);
+            verify(ok == 1, "sum_file should set *ok to 1 for an existing file");
+            verify(s == 38, "the sum of 10, -4, 25, 7 is 38");
+        - type: test
+          name: One number per line
+          code: |
+            int a[] = {1, 2, 3};
+            save_numbers("three.txt", a, 3);
+            FILE *f = fopen("three.txt", "r");
+            char buf[100] = "";
+            size_t len = fread(buf, 1, sizeof buf - 1, f);
+            buf[len] = '\0';
+            fclose(f);
+            verify(strcmp(buf, "1\n2\n3\n") == 0, "the file should contain \"1\\n2\\n3\\n\"");
+        - type: test
+          name: Missing file and bad lines
+          code: |
+            int ok = -1;
+            verify(sum_file("does-not-exist.txt", &ok) == 0 && ok == 0, "a missing file should give 0 with *ok = 0");
+            FILE *f = fopen("mixed.txt", "w");
+            fprintf(f, "5\nhello\n7\n\n-2\n");
+            fclose(f);
+            verify(sum_file("mixed.txt", &ok) == 10 && ok == 1, "lines that aren't numbers should be skipped (5 + 7 - 2 = 10)");
+      hints:
+        - "save_numbers: `FILE *f = fopen(path, \"w\"); if (!f) return 0;` then `fprintf(f, \"%d\\n\", a[i]);` in a loop and `fclose(f);`"
+        - "sum_file: read lines with fgets and use `if (sscanf(line, \"%d\", &v) == 1) total += v;`"
+      solution: |
+        #include <stdio.h>
+        #include <string.h>
+
+        int save_numbers(const char *path, const int *a, int n) {
+            FILE *f = fopen(path, "w");
+            if (f == NULL) return 0;
+            for (int i = 0; i < n; i++) fprintf(f, "%d\n", a[i]);
+            fclose(f);
+            return 1;
+        }
+
+        int sum_file(const char *path, int *ok) {
+            FILE *f = fopen(path, "r");
+            if (f == NULL) { *ok = 0; return 0; }
+            char line[128];
+            int total = 0, v;
+            while (fgets(line, sizeof line, f) != NULL) {
+                if (sscanf(line, "%d", &v) == 1) total += v;
+            }
+            fclose(f);
+            *ok = 1;
+            return total;
+        }
+
+        int main(void) {
+            int a[] = {1, 2, 3};
+            int ok;
+            save_numbers("demo.txt", a, 3);
+            printf("%d\n", sum_file("demo.txt", &ok));
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+          #include <string.h>
+
+          int save_numbers(const char *path, const int *a, int n) {
+              FILE *f = fopen(path, "w");
+              if (f == NULL) return 0;
+              for (int i = 0; i < n; i++) fprintf(f, "%d ", a[i]);
+              fclose(f);
+              return 1;
+          }
+          int sum_file(const char *path, int *ok) {
+              FILE *f = fopen(path, "r");
+              if (f == NULL) { *ok = 0; return 0; }
+              int total = 0, v;
+              while (fscanf(f, "%d", &v) == 1) total += v;
+              fclose(f);
+              *ok = 1;
+              return total;
+          }
+          int main(void) { return 0; }
+
+  - id: c-word-count
+    kind: challenge
+    title: "Challenge: word counter"
+    objective: Combine file I/O, string handling and counting.
+    minutes: 18
+    body: Like the Unix `wc` tool, count the lines, words and characters of a file.
+    exercise:
+      prompt: |
+        Write `int count_file(const char *path, int *lines, int *words, int *chars)`:
+
+        - returns 0 (and leaves the outputs alone) if the file can't be opened, otherwise 1
+        - `*chars` — every character in the file, including newlines
+        - `*lines` — the number of `'\n'` characters
+        - `*words` — the number of words, where a word is a run of characters that aren't spaces, tabs or newlines
+
+        Read the file one character at a time with `fgetc(f)`, which returns `EOF` at the end.
+
+        `main` should write a small file, call `count_file` on it and print the counts — that part isn't checked.
+      starter: |
+        #include <stdio.h>
+        #include <ctype.h>
+
+        int main(void) {
+            return 0;
+        }
+      checks:
+        - type: test
+          name: Counts a simple file
+          code: |
+            FILE *f = fopen("t1.txt", "w");
+            fprintf(f, "the cat sat\non the mat\n");
+            fclose(f);
+            int l = -1, w = -1, c = -1;
+            verify(count_file("t1.txt", &l, &w, &c) == 1, "count_file should return 1");
+            verify(l == 2, "the file has 2 lines");
+            verify(w == 6, "the file has 6 words");
+            verify(c == 23, "the file has 23 characters");
+        - type: test
+          name: Extra whitespace
+          code: |
+            FILE *f = fopen("t2.txt", "w");
+            fprintf(f, "  spaced   out\t\twords  \n\n end");
+            fclose(f);
+            int l, w, c;
+            count_file("t2.txt", &l, &w, &c);
+            verify(w == 4, "runs of spaces and tabs separate words: expected 4 words");
+            verify(l == 2, "expected 2 lines (2 newlines)");
+            verify(c == 29, "expected 29 characters");
+        - type: test
+          name: Missing and empty files
+          code: |
+            int l = 7, w = 7, c = 7;
+            verify(count_file("nope.txt", &l, &w, &c) == 0 && l == 7, "a missing file returns 0 and leaves outputs unchanged");
+            FILE *f = fopen("empty.txt", "w");
+            fclose(f);
+            verify(count_file("empty.txt", &l, &w, &c) == 1 && l == 0 && w == 0 && c == 0, "an empty file has 0 lines, words and characters");
+      hints:
+        - "Keep a flag `in_word`. For each character: count it; if it's `'\\n'` count a line; if it's whitespace set `in_word = 0`, otherwise if `!in_word` count a word and set `in_word = 1`."
+        - "Declare the character as `int ch` (not char) so you can compare it with `EOF`: `while ((ch = fgetc(f)) != EOF)`."
+      solution: |
+        #include <stdio.h>
+        #include <ctype.h>
+
+        int count_file(const char *path, int *lines, int *words, int *chars) {
+            FILE *f = fopen(path, "r");
+            if (f == NULL) return 0;
+            int l = 0, w = 0, c = 0, in_word = 0, ch;
+            while ((ch = fgetc(f)) != EOF) {
+                c++;
+                if (ch == '\n') l++;
+                if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') {
+                    in_word = 0;
+                } else if (!in_word) {
+                    w++;
+                    in_word = 1;
+                }
+            }
+            fclose(f);
+            *lines = l;
+            *words = w;
+            *chars = c;
+            return 1;
+        }
+
+        int main(void) {
+            FILE *f = fopen("sample.txt", "w");
+            fprintf(f, "Hello C\nfiles are fun\n");
+            fclose(f);
+            int l, w, c;
+            if (count_file("sample.txt", &l, &w, &c)) printf("%d %d %d\n", l, w, c);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+          #include <ctype.h>
+
+          int count_file(const char *path, int *lines, int *words, int *chars) {
+              FILE *f = fopen(path, "r");
+              if (f == NULL) return 0;
+              int l = 0, w = 0, c = 0, ch;
+              while ((ch = fgetc(f)) != EOF) {
+                  c++;
+                  if (ch == '\n') l++;
+                  if (ch == ' ' || ch == '\n') w++;
+              }
+              fclose(f);
+              *lines = l; *words = w; *chars = c;
+              return 1;
+          }
+          int main(void) { return 0; }
+
+  - id: c-quiz-files
+    kind: quiz
+    title: "Quiz: files and the preprocessor"
+    objective: Check your understanding of files, headers and macros.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `fopen` return if the file can't be opened?"
+        choices: ["0 bytes", "NULL", "EOF", "-1"]
+        answer: 1
+        explain: "Always check for NULL before using the FILE pointer."
+      - q: "What is an include guard for?"
+        choices: ["Hiding functions from other files", "Preventing a header from being included twice in the same file", "Speeding up compilation", "Encrypting headers"]
+        answer: 1
+        explain: "#ifndef/#define/#endif makes repeated inclusions harmless."
+      - q: "`#define DOUBLE(x) x + x` — what is `DOUBLE(3) * 2`?"
+        choices: ["12", "9", "6", "Compile error"]
+        answer: 1
+        explain: "It expands to 3 + 3 * 2 = 9. Wrap macros in brackets."
+      - q: "Why is the result of fgetc stored in an int, not a char?"
+        choices: ["chars can't hold letters", "EOF is a value outside the char range, so a char can't tell it apart from real data", "fgetc returns a pointer", "For speed"]
+        answer: 1
+        explain: "EOF must be distinguishable from every possible byte."
+      - q: "Which mode opens a file for adding to the end without erasing it?"
+        choices: ["\"r\"", "\"w\"", "\"a\"", "\"x\""]
+        answer: 2
+        explain: "\"a\" appends; \"w\" truncates the file first."

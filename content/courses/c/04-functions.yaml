@@ -1,0 +1,550 @@
+id: c-functions
+title: Functions
+level: beginner
+summary: Defining and calling functions, parameters and return values, prototypes, scope, static variables and recursion.
+lessons:
+  - id: c-func-basics
+    kind: lesson
+    title: Writing functions
+    objective: Define functions with parameters and return values, and call them from main.
+    minutes: 14
+    body: |
+      A **function** is a named, reusable piece of code. In C every function declares the type it returns and the types of its parameters:
+
+      ```c
+      int square(int x) {
+          return x * x;
+      }
+
+      void greet(void) {        // void: returns nothing / takes nothing
+          printf("Hi!\n");
+      }
+
+      int main(void) {
+          int s = square(7);    // 49
+          greet();
+          return 0;
+      }
+      ```
+
+      - The **return type** comes first (`int`, `double`, `char`, or `void` for nothing).
+      - **Parameters** are like local variables that receive copies of the arguments.
+      - `return` sends a value back and ends the function immediately.
+
+      C reads files top to bottom, so a function must be **declared before it's used**. Either define it above `main`, or put a **prototype** — the first line followed by `;` — near the top:
+
+      ```c
+      double average(int a, int b);   // prototype
+
+      int main(void) { printf("%.1f\n", average(3, 4)); return 0; }
+
+      double average(int a, int b) { return (a + b) / 2.0; }
+      ```
+    example:
+      code: |
+        #include <stdio.h>
+
+        int max_of(int a, int b);
+
+        int main(void) {
+            printf("max(3, 9) = %d\n", max_of(3, 9));
+            printf("max(-2, -8) = %d\n", max_of(-2, -8));
+            return 0;
+        }
+
+        int max_of(int a, int b) {
+            if (a > b) return a;
+            return b;
+        }
+    terms:
+      - { term: parameter, meaning: "A variable in the function definition that receives a value." }
+      - { term: argument, meaning: "The actual value passed in a call." }
+      - { term: prototype, meaning: "A declaration of a function's name, return type and parameters, ending with ;." }
+    mistakes:
+      - { mistake: "Calling a function defined below main without a prototype", fix: "Clang reports \"call to undeclared function\". Add a prototype above main, or move the function above it." }
+      - { mistake: "Forgetting return in a non-void function", fix: "The caller gets a garbage value. Clang warns: \"non-void function does not return a value\"." }
+    exercise:
+      prompt: |
+        Write two functions:
+
+        - `int cube(int n)` — returns `n * n * n`
+        - `double circle_area(double r)` — returns the area of a circle with radius `r` (use `3.14159265358979`)
+
+        Then make `main` print, using your functions:
+
+        ```
+        cube(3) = 27
+        area(2.0) = 12.57
+        ```
+      starter: |
+        #include <stdio.h>
+
+        // Write cube and circle_area here
+
+        int main(void) {
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: main prints both lines, expect: "cube(3) = 27\narea(2.0) = 12.57" }
+        - type: test
+          name: cube works
+          code: |
+            verify(cube(3) == 27, "cube(3) should be 27");
+            verify(cube(-2) == -8, "cube(-2) should be -8");
+            verify(cube(0) == 0, "cube(0) should be 0");
+        - type: test
+          name: circle_area works
+          code: |
+            verify(fabs(circle_area(1.0) - 3.14159) < 0.001, "circle_area(1.0) should be about 3.14159");
+            verify(fabs(circle_area(10.0) - 314.159) < 0.01, "circle_area(10.0) should be about 314.159");
+      hints:
+        - "`int cube(int n) { return n * n * n; }`"
+        - "In main: `printf(\"area(2.0) = %.2f\\n\", circle_area(2.0));`"
+      solution: |
+        #include <stdio.h>
+
+        int cube(int n) {
+            return n * n * n;
+        }
+
+        double circle_area(double r) {
+            return 3.14159265358979 * r * r;
+        }
+
+        int main(void) {
+            printf("cube(3) = %d\n", cube(3));
+            printf("area(2.0) = %.2f\n", circle_area(2.0));
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int cube(int n) { return n * 3; }
+          double circle_area(double r) { return 3.14159265358979 * r * r; }
+
+          int main(void) {
+              printf("cube(3) = %d\n", 27);
+              printf("area(2.0) = %.2f\n", circle_area(2.0));
+              return 0;
+          }
+
+  - id: c-scope
+    kind: lesson
+    title: Scope, pass-by-value and static
+    objective: Understand where variables live and why functions receive copies.
+    minutes: 12
+    body: |
+      **Scope** is where a name can be used. A variable declared inside `{ }` exists only inside those braces. Each function call gets its own fresh local variables.
+
+      C passes arguments **by value**: the function receives a *copy*. Changing a parameter inside a function does **not** change the caller's variable:
+
+      ```c
+      void add_ten(int x) { x = x + 10; }   // changes only the copy
+
+      int n = 5;
+      add_ten(n);
+      printf("%d\n", n);   // still 5
+      ```
+
+      To get a result out, `return` it. (Later, pointers will let functions change the caller's variables.)
+
+      A **`static` local variable** is the exception to "fresh every call": it's created once and keeps its value between calls.
+
+      ```c
+      int next_id(void) {
+          static int id = 0;   // initialised only once
+          id++;
+          return id;           // 1, then 2, then 3...
+      }
+      ```
+
+      Variables declared outside every function are **global**. They're visible everywhere — which makes programs hard to reason about, so use them sparingly.
+    example:
+      code: |
+        #include <stdio.h>
+
+        void try_to_change(int x) {
+            x = 999;
+            printf("inside: %d\n", x);
+        }
+
+        int counter(void) {
+            static int calls = 0;
+            calls++;
+            return calls;
+        }
+
+        int main(void) {
+            int n = 1;
+            try_to_change(n);
+            printf("outside: %d\n", n);
+            counter(); counter();
+            printf("counter called %d times\n", counter());
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Write `int next_ticket(void)` that returns `100` the first time it's called, `101` the second time, `102` the third, and so on. Use a `static` local variable — no globals.
+
+        Then make `main` call it three times, printing:
+
+        ```
+        Ticket 100
+        Ticket 101
+        Ticket 102
+        ```
+      starter: |
+        #include <stdio.h>
+
+        int next_ticket(void) {
+
+        }
+
+        int main(void) {
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: Three tickets, expect: "Ticket 100\nTicket 101\nTicket 102" }
+        - type: test
+          name: Counts up on every call
+          code: |
+            int a = next_ticket();
+            int b = next_ticket();
+            int c = next_ticket();
+            verify(a == 100, "the first call should return 100");
+            verify(b == 101 && c == 102, "each later call should return one more than the last");
+        - { type: source, name: Uses a static local, pattern: "static\\s+int", message: "Keep the counter in a static local variable inside next_ticket." }
+      hints:
+        - "`static int next = 100;` inside the function is initialised only once."
+        - "Return the current value, then increase it: `return next++;`"
+      solution: |
+        #include <stdio.h>
+
+        int next_ticket(void) {
+            static int next = 100;
+            return next++;
+        }
+
+        int main(void) {
+            for (int i = 0; i < 3; i++) printf("Ticket %d\n", next_ticket());
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int next_ticket(void) {
+              int next = 100;
+              return next++;
+          }
+
+          int main(void) {
+              printf("Ticket 100\nTicket 101\nTicket 102\n");
+              return 0;
+          }
+
+  - id: c-recursion
+    kind: lesson
+    title: Recursion
+    objective: Solve problems with functions that call themselves.
+    minutes: 14
+    body: |
+      A **recursive** function calls itself on a smaller version of the problem. Every recursive function needs:
+
+      1. a **base case** that answers directly without recursing, and
+      2. a **recursive case** that moves towards the base case.
+
+      ```c
+      int factorial(int n) {
+          if (n <= 1) return 1;          // base case
+          return n * factorial(n - 1);   // recursive case
+      }
+      ```
+
+      `factorial(4)` becomes `4 * factorial(3)` → `4 * 3 * factorial(2)` → `4 * 3 * 2 * 1` = 24.
+
+      Each call waits on a **stack** for the one it made to finish. Forgetting the base case means the stack grows until the program crashes with a *stack overflow*.
+
+      Recursion shines for naturally self-similar problems (trees, divide and conquer). For simple counting, a loop is usually clearer and faster.
+    example:
+      code: |
+        #include <stdio.h>
+
+        int sum_digits(int n) {
+            if (n < 10) return n;
+            return n % 10 + sum_digits(n / 10);
+        }
+
+        void countdown(int n) {
+            if (n == 0) { printf("go!\n"); return; }
+            printf("%d ", n);
+            countdown(n - 1);
+        }
+
+        int main(void) {
+            printf("%d\n", sum_digits(98765));
+            countdown(5);
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Write two **recursive** functions (no loops):
+
+        - `int power(int base, int exp)` — returns `base` raised to `exp` (exp ≥ 0). `power(2, 10)` is 1024, and anything to the power 0 is 1.
+        - `int fib(int n)` — the Fibonacci numbers: `fib(0) = 0`, `fib(1) = 1`, and `fib(n) = fib(n-1) + fib(n-2)`.
+
+        `main` can be anything you like for testing.
+      starter: |
+        #include <stdio.h>
+
+        int power(int base, int exp) {
+
+        }
+
+        int fib(int n) {
+
+        }
+
+        int main(void) {
+            printf("%d %d\n", power(2, 10), fib(10));
+            return 0;
+        }
+      checks:
+        - type: test
+          name: power
+          code: |
+            verify(power(2, 10) == 1024, "power(2, 10) should be 1024");
+            verify(power(5, 0) == 1, "anything to the power 0 is 1");
+            verify(power(-3, 3) == -27, "power(-3, 3) should be -27");
+        - type: test
+          name: fib
+          code: |
+            verify(fib(0) == 0 && fib(1) == 1, "fib(0) is 0 and fib(1) is 1");
+            verify(fib(10) == 55, "fib(10) should be 55");
+            verify(fib(20) == 6765, "fib(20) should be 6765");
+        - { type: source, name: No loops, pattern: "\\b(for|while)\\s*\\(", absent: true, message: "Solve both with recursion instead of loops." }
+      hints:
+        - "power: base case `exp == 0` returns 1; otherwise `return base * power(base, exp - 1);`"
+        - "fib: `if (n < 2) return n;` then return the sum of the two smaller calls."
+      solution: |
+        #include <stdio.h>
+
+        int power(int base, int exp) {
+            if (exp == 0) return 1;
+            return base * power(base, exp - 1);
+        }
+
+        int fib(int n) {
+            if (n < 2) return n;
+            return fib(n - 1) + fib(n - 2);
+        }
+
+        int main(void) {
+            printf("%d %d\n", power(2, 10), fib(10));
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int power(int base, int exp) {
+              if (exp == 1) return base;
+              return base * power(base, exp - 1);
+          }
+
+          int fib(int n) {
+              if (n < 2) return n;
+              return fib(n - 1) + fib(n - 2);
+          }
+
+          int main(void) { printf("%d %d\n", power(2, 10), fib(10)); return 0; }
+
+  - id: c-debug-functions
+    kind: debug
+    title: "Debug: the function that forgot"
+    objective: Fix missing prototypes, wrong return types and missing returns.
+    minutes: 8
+    body: This program should print the average of three numbers and whether it's above 50. It doesn't compile, and once it does, the answer is wrong. Fix all the problems.
+    exercise:
+      prompt: |
+        Fix the program so it prints:
+
+        ```
+        Average: 52.33
+        Above 50: yes
+        ```
+
+        Keep `average` defined below `main`.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            double avg = average(40, 57, 60);
+            printf("Average: %.2f\n", avg);
+            printf("Above 50: %s\n", is_above(avg, 50) ? "yes" : "no");
+            return 0;
+        }
+
+        int average(int a, int b, int c) {
+            return (a + b + c) / 3;
+        }
+
+        int is_above(double value, double limit) {
+            if (value > limit) return 1;
+        }
+      checks:
+        - { type: output, name: Correct average and verdict, expect: "Average: 52.33\nAbove 50: yes" }
+        - type: test
+          name: average returns a double
+          code: |
+            verify(fabs(average(1, 2, 2) - 1.6667) < 0.001, "average(1, 2, 2) should be about 1.667 — check the return type and the division");
+        - type: test
+          name: is_above always returns a value
+          code: |
+            verify(is_above(10.0, 50.0) == 0, "is_above(10, 50) should return 0");
+            verify(is_above(60.0, 50.0) == 1, "is_above(60, 50) should return 1");
+      hints:
+        - "Add prototypes above main: `double average(int a, int b, int c);` and `int is_above(double value, double limit);`"
+        - "average must return a double and divide by `3.0`. is_above needs a `return 0;` at the end."
+      solution: |
+        #include <stdio.h>
+
+        double average(int a, int b, int c);
+        int is_above(double value, double limit);
+
+        int main(void) {
+            double avg = average(40, 57, 60);
+            printf("Average: %.2f\n", avg);
+            printf("Above 50: %s\n", is_above(avg, 50) ? "yes" : "no");
+            return 0;
+        }
+
+        double average(int a, int b, int c) {
+            return (a + b + c) / 3.0;
+        }
+
+        int is_above(double value, double limit) {
+            if (value > limit) return 1;
+            return 0;
+        }
+
+  - id: c-gcd
+    kind: challenge
+    title: "Challenge: number utilities"
+    objective: Design small, well-named functions that work together.
+    minutes: 15
+    body: Write each function to do exactly one job, then combine them.
+    exercise:
+      prompt: |
+        Write these functions:
+
+        - `int gcd(int a, int b)` — greatest common divisor of two positive integers (Euclid: `gcd(a, b) = gcd(b, a % b)`, and `gcd(a, 0) = a`)
+        - `int lcm(int a, int b)` — least common multiple, using `gcd`: `a / gcd(a, b) * b`
+        - `int is_perfect(int n)` — returns 1 if `n` equals the sum of its divisors smaller than itself (6 = 1 + 2 + 3), else 0
+
+        Then `main` reads two integers and prints:
+
+        ```
+        gcd: 6
+        lcm: 36
+        ```
+
+        for the input `12 18`.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int a, b;
+            scanf("%d %d", &a, &b);
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: "12 and 18", stdin: "12 18\n", expect: "gcd: 6\nlcm: 36" }
+        - { type: output, name: "7 and 5", stdin: "7 5\n", expect: "gcd: 1\nlcm: 35" }
+        - type: test
+          name: gcd and lcm
+          code: |
+            verify(gcd(48, 36) == 12, "gcd(48, 36) should be 12");
+            verify(gcd(17, 5) == 1, "gcd(17, 5) should be 1");
+            verify(gcd(10, 0) == 10, "gcd(10, 0) should be 10");
+            verify(lcm(4, 6) == 12, "lcm(4, 6) should be 12");
+        - type: test
+          name: is_perfect
+          code: |
+            verify(is_perfect(6) && is_perfect(28) && is_perfect(496), "6, 28 and 496 are perfect");
+            verify(!is_perfect(12) && !is_perfect(1) && !is_perfect(27), "12, 1 and 27 are not perfect");
+      hints:
+        - "gcd recursively: `if (b == 0) return a; return gcd(b, a % b);`"
+        - "is_perfect: add up every `d` from 1 to n - 1 where `n % d == 0`, and compare. Note 1 is not perfect (its proper divisors sum to 0)."
+      solution: |
+        #include <stdio.h>
+
+        int gcd(int a, int b) {
+            if (b == 0) return a;
+            return gcd(b, a % b);
+        }
+
+        int lcm(int a, int b) {
+            return a / gcd(a, b) * b;
+        }
+
+        int is_perfect(int n) {
+            int sum = 0;
+            for (int d = 1; d < n; d++) {
+                if (n % d == 0) sum += d;
+            }
+            return n > 1 && sum == n;
+        }
+
+        int main(void) {
+            int a, b;
+            scanf("%d %d", &a, &b);
+            printf("gcd: %d\nlcm: %d\n", gcd(a, b), lcm(a, b));
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int gcd(int a, int b) { if (b == 0) return a; return gcd(b, a % b); }
+          int lcm(int a, int b) { return a * b; }
+          int is_perfect(int n) { int s = 0; for (int d = 1; d < n; d++) if (n % d == 0) s += d; return s == n; }
+
+          int main(void) {
+              int a, b;
+              scanf("%d %d", &a, &b);
+              printf("gcd: %d\nlcm: %d\n", gcd(a, b), lcm(a, b));
+              return 0;
+          }
+
+  - id: c-quiz-functions
+    kind: quiz
+    title: "Quiz: functions"
+    objective: Check your understanding of C functions.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `void` mean as a return type?"
+        choices: ["The function returns 0", "The function returns nothing", "The function can return any type", "The function is empty"]
+        answer: 1
+        explain: "A void function doesn't return a value."
+      - q: "After `void f(int x) { x = 5; }` and `int n = 1; f(n);`, what is n?"
+        choices: ["5", "1", "0", "Undefined"]
+        answer: 1
+        explain: "C passes a copy. The function changed its own copy only."
+      - q: "What is a function prototype for?"
+        choices: ["To make functions faster", "To declare a function before its definition so it can be called", "To create a template", "To mark a function private"]
+        answer: 1
+        explain: "It tells the compiler the function's signature in advance."
+      - q: "What does a static local variable do?"
+        choices: ["It can't be changed", "It keeps its value between calls", "It's shared between programs", "It's stored in a file"]
+        answer: 1
+        explain: "It's initialised once and persists across calls."
+      - q: "What happens if a recursive function has no base case?"
+        choices: ["It returns 0", "It calls itself until the stack overflows and the program crashes", "The compiler adds one", "It runs once"]
+        answer: 1
+        explain: "Each call adds a stack frame; without a stopping point they never stop."

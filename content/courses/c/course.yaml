@@ -1,0 +1,21 @@
+id: c
+language: c
+title: C Programming
+description: Learn C the way it's really used — compile real programs, manage memory yourself, work with pointers, arrays, strings, structs and files, and understand what the computer is actually doing. Every exercise is compiled with a real C compiler (Clang, via Zig).
+outcomes:
+  - Write, compile and debug C programs from scratch
+  - Use variables, types, operators, decisions, loops and functions confidently
+  - Understand pointers, arrays and strings and how they relate
+  - Manage memory with malloc and free, and model data with structs
+  - Split programs across files with headers and read and write files
+  - Build complete multi-file projects such as a grade book and a linked-list task queue
+modules:
+  - 01-first-programs.yaml
+  - 02-decisions.yaml
+  - 03-loops.yaml
+  - 04-functions.yaml
+  - 05-arrays-strings.yaml
+  - 06-pointers.yaml
+  - 07-structs-memory.yaml
+  - 08-files-preprocessor.yaml
+  - 09-projects.yaml

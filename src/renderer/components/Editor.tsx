@@ -18,10 +18,31 @@ import { html } from '@codemirror/lang-html';
 import { css } from '@codemirror/lang-css';
 import { sql, SQLite } from '@codemirror/lang-sql';
 import { lua } from '@codemirror/legacy-modes/mode/lua';
+import { c as cMode, cpp as cppMode, csharp as csMode, java as javaMode, kotlin as ktMode, dart as dartMode, clike } from '@codemirror/legacy-modes/mode/clike';
+import { go as goMode } from '@codemirror/legacy-modes/mode/go';
+import { rust as rustMode } from '@codemirror/legacy-modes/mode/rust';
+import { ruby as rubyMode } from '@codemirror/legacy-modes/mode/ruby';
+import { r as rMode } from '@codemirror/legacy-modes/mode/r';
+import { powerShell } from '@codemirror/legacy-modes/mode/powershell';
+
+const words = (s: string) => Object.fromEntries(s.split(' ').map(w => [w, true]));
+// PHP code (no embedded HTML in CODERA's lessons): C-like tokens plus $variables.
+const phpMode = clike({
+  name: 'php',
+  keywords: words('abstract and array as break callable case catch class clone const continue declare default do echo else elseif empty enddeclare endfor endforeach endif endswitch endwhile enum extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface isset list match namespace new or print private protected public readonly require require_once return static switch throw trait try unset use var while xor yield'),
+  atoms: words('true false null TRUE FALSE NULL'),
+  builtin: words('strlen count implode explode str_repeat strtoupper strtolower array_map array_filter array_sum printf sprintf number_format round intval floatval trim fgets str_contains in_array array_keys array_values sort usort'),
+  hooks: {
+    '$': (stream: any) => { stream.eatWhile(/[\w$_]/); return 'variableName.special'; },
+    '#': (stream: any) => { stream.skipToEnd(); return 'comment'; },
+    '<': (stream: any) => { if (stream.match('?php')) return 'meta'; return false; },
+    '?': (stream: any) => { if (stream.eat('>')) return 'meta'; return false; },
+  },
+});
 
 export function modeForFile(name: string, fallback: string): string {
   const ext = name.split('.').pop()?.toLowerCase();
-  const map: Record<string, string> = { py: 'python', js: 'javascript', mjs: 'javascript', ts: 'typescript', html: 'html', htm: 'html', css: 'css', sql: 'sql', lua: 'lua', txt: 'text', csv: 'text', json: 'javascript', md: 'text' };
+  const map: Record<string, string> = { c: 'c', h: 'c', cpp: 'cpp', cc: 'cpp', hpp: 'cpp', cs: 'csharp', dart: 'dart', go: 'go', java: 'java', kt: 'kotlin', php: 'php', ps1: 'powershell', r: 'r', rb: 'ruby', rs: 'rust', py: 'python', js: 'javascript', mjs: 'javascript', ts: 'typescript', html: 'html', htm: 'html', css: 'css', sql: 'sql', lua: 'lua', txt: 'text', csv: 'text', json: 'javascript', md: 'text' };
   return (ext && map[ext]) || fallback;
 }
 
@@ -34,6 +55,18 @@ function languageExt(mode: string, schema?: Record<string, string[]>): Extension
     case 'css': return css();
     case 'sql': return sql({ dialect: SQLite, schema, upperCaseKeywords: true });
     case 'lua': return StreamLanguage.define(lua);
+    case 'c': return StreamLanguage.define(cMode);
+    case 'cpp': return StreamLanguage.define(cppMode);
+    case 'csharp': return StreamLanguage.define(csMode);
+    case 'java': return StreamLanguage.define(javaMode);
+    case 'kotlin': return StreamLanguage.define(ktMode);
+    case 'dart': return StreamLanguage.define(dartMode);
+    case 'go': return StreamLanguage.define(goMode);
+    case 'rust': return StreamLanguage.define(rustMode);
+    case 'ruby': return StreamLanguage.define(rubyMode);
+    case 'r': return StreamLanguage.define(rMode);
+    case 'powershell': return StreamLanguage.define(powerShell);
+    case 'php': return StreamLanguage.define(phpMode);
     default: return [];
   }
 }
@@ -136,7 +169,7 @@ export function Editor(p: EditorProps) {
         lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(),
         drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(),
         bracketMatching(), closeBrackets(), rectangularSelection(), highlightActiveLine(), highlightSelectionMatches(),
-        indentUnit.of(p.mode === 'html' || p.mode === 'css' || p.mode === 'javascript' || p.mode === 'typescript' ? '  ' : '    '),
+        indentUnit.of(['html', 'css', 'javascript', 'typescript', 'ruby', 'dart', 'r', 'lua'].includes(p.mode) ? '  ' : '    '),
         EditorState.tabSize.of(4),
         errorLineField,
         keymap.of([

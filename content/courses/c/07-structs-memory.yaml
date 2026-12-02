@@ -1,0 +1,603 @@
+id: c-structs
+title: Structs and dynamic memory
+level: intermediate
+summary: Grouping data with structs and typedef, arrays of structs, malloc/free, growing arrays with realloc and avoiding leaks.
+lessons:
+  - id: c-structs-basics
+    kind: lesson
+    title: Structs
+    objective: Group related values into a struct and use typedef to name it.
+    minutes: 15
+    body: |
+      A **struct** bundles several related values — of different types — into one:
+
+      ```c
+      struct Point {
+          int x;
+          int y;
+      };
+
+      struct Point p = {3, 4};
+      printf("(%d, %d)\n", p.x, p.y);   // the dot accesses a member
+      ```
+
+      Writing `struct Point` everywhere gets tedious, so it's common to give the type a short name with `typedef`:
+
+      ```c
+      typedef struct {
+          char name[40];
+          int age;
+          double height;
+      } Person;
+
+      Person ada = {"Ada", 36, 1.65};
+      Person copy = ada;               // structs CAN be copied with =
+      ```
+
+      Structs are passed to functions **by value** (copied) like everything else. For big structs, or when the function should change the original, pass a pointer and use the **arrow** operator: `p->age` means `(*p).age`.
+
+      ```c
+      void birthday(Person *p) { p->age++; }
+      birthday(&ada);
+      ```
+    example:
+      code: |
+        #include <stdio.h>
+        #include <string.h>
+
+        typedef struct {
+            char title[50];
+            int year;
+            double rating;
+        } Film;
+
+        void print_film(const Film *f) {
+            printf("%s (%d) - %.1f/10\n", f->title, f->year, f->rating);
+        }
+
+        int main(void) {
+            Film films[] = {
+                {"Metropolis", 1927, 8.3},
+                {"Alien", 1979, 8.5},
+                {"Up", 2009, 8.3},
+            };
+            int n = sizeof(films) / sizeof(films[0]);
+            films[2].rating = 8.4;
+            for (int i = 0; i < n; i++) print_film(&films[i]);
+            return 0;
+        }
+    terms:
+      - { term: struct, meaning: "A type that groups named members of possibly different types." }
+      - { term: "->", meaning: "Accesses a member through a pointer: p->x is (*p).x." }
+    exercise:
+      prompt: |
+        Define this type:
+
+        ```c
+        typedef struct {
+            double x;
+            double y;
+        } Vec2;
+        ```
+
+        and write:
+
+        - `Vec2 vec_add(Vec2 a, Vec2 b)` — the sum of two vectors
+        - `double vec_length(Vec2 v)` — the length `sqrt(x*x + y*y)` (`#include <math.h>`)
+        - `void vec_scale(Vec2 *v, double factor)` — multiplies both parts of `*v` by `factor`, changing the original
+      starter: |
+        #include <stdio.h>
+        #include <math.h>
+
+        int main(void) {
+            return 0;
+        }
+      checks:
+        - type: test
+          name: vec_add
+          code: |
+            Vec2 a = {1.5, 2.0}, b = {-0.5, 3.0};
+            Vec2 c = vec_add(a, b);
+            verify(c.x == 1.0 && c.y == 5.0, "vec_add({1.5, 2}, {-0.5, 3}) should be {1, 5}");
+        - type: test
+          name: vec_length
+          code: |
+            Vec2 v = {3, 4};
+            verify(fabs(vec_length(v) - 5.0) < 1e-9, "the length of {3, 4} is 5");
+        - type: test
+          name: vec_scale changes the original
+          code: |
+            Vec2 v = {2, -1};
+            vec_scale(&v, 3);
+            verify(v.x == 6 && v.y == -3, "vec_scale(&v, 3) on {2, -1} should give {6, -3}");
+      hints:
+        - "Return a new struct: `Vec2 r = {a.x + b.x, a.y + b.y}; return r;`"
+        - "vec_scale takes a pointer, so use the arrow: `v->x *= factor;`"
+      solution: |
+        #include <stdio.h>
+        #include <math.h>
+
+        typedef struct {
+            double x;
+            double y;
+        } Vec2;
+
+        Vec2 vec_add(Vec2 a, Vec2 b) {
+            Vec2 r = {a.x + b.x, a.y + b.y};
+            return r;
+        }
+
+        double vec_length(Vec2 v) {
+            return sqrt(v.x * v.x + v.y * v.y);
+        }
+
+        void vec_scale(Vec2 *v, double factor) {
+            v->x *= factor;
+            v->y *= factor;
+        }
+
+        int main(void) {
+            Vec2 v = {3, 4};
+            vec_scale(&v, 2);
+            printf("%.1f\n", vec_length(v));
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+          #include <math.h>
+
+          typedef struct { double x; double y; } Vec2;
+          Vec2 vec_add(Vec2 a, Vec2 b) { Vec2 r = {a.x + b.x, a.y + b.y}; return r; }
+          double vec_length(Vec2 v) { return sqrt(v.x * v.x + v.y * v.y); }
+          void vec_scale(Vec2 *v, double factor) { Vec2 copy = *v; copy.x *= factor; copy.y *= factor; }
+          int main(void) { return 0; }
+
+  - id: c-malloc
+    kind: lesson
+    title: malloc and free
+    objective: Allocate memory at run time and release it correctly.
+    minutes: 16
+    body: |
+      Arrays declared with a fixed size live on the **stack** and disappear when the function returns. When you don't know the size until the program runs — or the data must outlive the function — allocate it on the **heap** with `malloc` from `<stdlib.h>`:
+
+      ```c
+      int n = 1000;
+      int *data = malloc(n * sizeof(int));   // room for n ints
+      if (data == NULL) {                    // allocation can fail
+          printf("Out of memory\n");
+          return 1;
+      }
+      data[0] = 42;      // use it like an array
+      free(data);        // give it back when you're done
+      data = NULL;       // avoid using it by accident later
+      ```
+
+      The rules of manual memory management:
+
+      1. **Every `malloc` needs exactly one `free`.** Forgetting it is a *memory leak*.
+      2. **Never use memory after freeing it** (a *dangling pointer*) and never free it twice.
+      3. **Never return a pointer to a local variable** — it vanishes when the function returns. Return `malloc`'d memory instead, and document that the caller must `free` it.
+
+      `calloc(n, size)` is like `malloc` but fills the memory with zeros. `realloc(ptr, new_size)` grows or shrinks a block, moving it if needed (we'll use it next).
+
+      Duplicating a string is a classic use:
+
+      ```c
+      char *copy = malloc(strlen(src) + 1);   // + 1 for '\0'!
+      strcpy(copy, src);
+      ```
+    example:
+      code: |
+        #include <stdio.h>
+        #include <stdlib.h>
+
+        int *make_range(int start, int count) {
+            int *a = malloc(count * sizeof(int));
+            if (a == NULL) return NULL;
+            for (int i = 0; i < count; i++) a[i] = start + i;
+            return a;                  // the caller must free this
+        }
+
+        int main(void) {
+            int *r = make_range(5, 4);
+            if (r == NULL) return 1;
+            for (int i = 0; i < 4; i++) printf("%d ", r[i]);
+            printf("\n");
+            free(r);
+            return 0;
+        }
+    mistakes:
+      - { mistake: "malloc(strlen(s)) for a string copy", fix: "Add 1 for the terminating '\\0'." }
+      - { mistake: "Returning the address of a local array", fix: "Local variables die when the function returns. Allocate with malloc and have the caller free it." }
+      - { mistake: "Not checking malloc's result", fix: "malloc returns NULL when it fails. Check before using the memory." }
+    exercise:
+      prompt: |
+        Write:
+
+        - `char *repeat_string(const char *s, int times)` — returns a **newly allocated** string containing `s` repeated `times` times (`repeat_string("ab", 3)` → `"ababab"`; `times` of 0 gives `""`). Return `NULL` if allocation fails.
+        - `int *filter_even(const int *a, int n, int *out_count)` — returns a newly allocated array containing only the even numbers from `a`, in order, and stores how many there are in `*out_count`.
+
+        The caller frees both results.
+      starter: |
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+
+        int main(void) {
+            return 0;
+        }
+      checks:
+        - type: test
+          name: repeat_string
+          code: |
+            char *r = repeat_string("ab", 3);
+            verify(r != NULL && strcmp(r, "ababab") == 0, "repeat_string(\"ab\", 3) should be \"ababab\"");
+            free(r);
+            char *e = repeat_string("xyz", 0);
+            verify(e != NULL && strcmp(e, "") == 0, "repeating 0 times should give an empty string (not NULL)");
+            free(e);
+        - type: test
+          name: filter_even
+          code: |
+            int a[] = {7, 2, 8, 3, 10, 5};
+            int count = -1;
+            int *ev = filter_even(a, 6, &count);
+            verify(count == 3, "there are 3 even numbers");
+            verify(ev != NULL && ev[0] == 2 && ev[1] == 8 && ev[2] == 10, "the evens should be 2, 8, 10 in order");
+            free(ev);
+            int b[] = {1, 3};
+            int *none = filter_even(b, 2, &count);
+            verify(count == 0, "with no evens, the count should be 0");
+            free(none);
+      hints:
+        - "repeat_string: allocate `strlen(s) * times + 1` bytes, set the first byte to `'\\0'`, then `strcat` s onto it `times` times."
+        - "filter_even: count the evens first, `malloc` that many ints (allocate at least 1 so malloc(0) isn't an issue), then copy them in."
+      solution: |
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+
+        char *repeat_string(const char *s, int times) {
+            size_t len = strlen(s);
+            char *out = malloc(len * times + 1);
+            if (out == NULL) return NULL;
+            out[0] = '\0';
+            for (int i = 0; i < times; i++) strcat(out, s);
+            return out;
+        }
+
+        int *filter_even(const int *a, int n, int *out_count) {
+            int count = 0;
+            for (int i = 0; i < n; i++) if (a[i] % 2 == 0) count++;
+            int *out = malloc((count > 0 ? count : 1) * sizeof(int));
+            if (out == NULL) { *out_count = 0; return NULL; }
+            int j = 0;
+            for (int i = 0; i < n; i++) if (a[i] % 2 == 0) out[j++] = a[i];
+            *out_count = count;
+            return out;
+        }
+
+        int main(void) {
+            char *s = repeat_string("ha", 3);
+            printf("%s\n", s);
+            free(s);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+
+          char *repeat_string(const char *s, int times) {
+              static char buf[100];
+              buf[0] = '\0';
+              for (int i = 0; i < times; i++) strcat(buf, s);
+              return buf;
+          }
+          int *filter_even(const int *a, int n, int *out_count) { *out_count = 0; return malloc(sizeof(int)); }
+          int main(void) { return 0; }
+
+  - id: c-dynamic-array
+    kind: lesson
+    title: Growing arrays with realloc
+    objective: Build a dynamic array that grows as you add items.
+    minutes: 16
+    body: |
+      A **dynamic array** keeps three things together: a pointer to heap memory, how many items it holds, and how much room it has:
+
+      ```c
+      typedef struct {
+          int *items;
+          int count;
+          int capacity;
+      } IntList;
+      ```
+
+      When it's full, double the capacity with `realloc`. Doubling (rather than growing by 1) keeps the total copying work small:
+
+      ```c
+      void list_push(IntList *list, int value) {
+          if (list->count == list->capacity) {
+              int new_cap = list->capacity == 0 ? 4 : list->capacity * 2;
+              int *bigger = realloc(list->items, new_cap * sizeof(int));
+              if (bigger == NULL) return;          // keep the old block on failure
+              list->items = bigger;
+              list->capacity = new_cap;
+          }
+          list->items[list->count++] = value;
+      }
+      ```
+
+      Assign `realloc`'s result to a *temporary* first: if it fails it returns `NULL` but the old block is still valid — writing `list->items = realloc(...)` directly would lose it (a leak).
+
+      `realloc(NULL, size)` behaves like `malloc`, which is why starting with `items = NULL` works.
+    example:
+      code: |
+        #include <stdio.h>
+        #include <stdlib.h>
+
+        typedef struct { int *items; int count; int capacity; } IntList;
+
+        void push(IntList *l, int v) {
+            if (l->count == l->capacity) {
+                int cap = l->capacity ? l->capacity * 2 : 2;
+                int *p = realloc(l->items, cap * sizeof(int));
+                if (!p) return;
+                l->items = p;
+                l->capacity = cap;
+                printf("(grew to %d)\n", cap);
+            }
+            l->items[l->count++] = v;
+        }
+
+        int main(void) {
+            IntList l = {NULL, 0, 0};
+            for (int i = 1; i <= 9; i++) push(&l, i * i);
+            for (int i = 0; i < l.count; i++) printf("%d ", l.items[i]);
+            printf("\n");
+            free(l.items);
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Using the `IntList` type below, write:
+
+        - `void list_init(IntList *l)` — empty list, no memory allocated yet
+        - `int list_push(IntList *l, int value)` — appends; grows capacity by doubling (start at 4); returns 1 on success, 0 if memory runs out
+        - `int list_pop(IntList *l, int *out)` — removes the last item into `*out` and returns 1, or returns 0 if the list is empty
+        - `void list_free(IntList *l)` — frees the memory and resets the list to empty
+
+        ```c
+        typedef struct {
+            int *items;
+            int count;
+            int capacity;
+        } IntList;
+        ```
+      starter: |
+        #include <stdio.h>
+        #include <stdlib.h>
+
+        typedef struct {
+            int *items;
+            int count;
+            int capacity;
+        } IntList;
+
+        int main(void) {
+            return 0;
+        }
+      checks:
+        - type: test
+          name: push grows the list
+          code: |
+            IntList l;
+            list_init(&l);
+            verify(l.count == 0 && l.items == NULL, "list_init should make an empty list with items = NULL");
+            for (int i = 0; i < 100; i++) list_push(&l, i * 3);
+            verify(l.count == 100, "after 100 pushes count should be 100");
+            verify(l.capacity >= 100, "capacity should have grown to at least 100");
+            verify(l.items[0] == 0 && l.items[99] == 297, "items should be stored in order");
+            list_free(&l);
+            verify(l.items == NULL && l.count == 0 && l.capacity == 0, "list_free should reset the list");
+        - type: test
+          name: pop
+          code: |
+            IntList l;
+            list_init(&l);
+            int v = -1;
+            verify(list_pop(&l, &v) == 0, "popping an empty list returns 0");
+            list_push(&l, 5);
+            list_push(&l, 9);
+            verify(list_pop(&l, &v) == 1 && v == 9, "pop returns the last item (9)");
+            verify(list_pop(&l, &v) == 1 && v == 5, "then 5");
+            verify(l.count == 0, "the list should be empty again");
+            list_free(&l);
+      hints:
+        - "list_init: set items to NULL and count and capacity to 0."
+        - "list_push: if `count == capacity`, compute `new_cap = capacity ? capacity * 2 : 4`, realloc into a temporary, and only update the list if it's not NULL."
+      solution: |
+        #include <stdio.h>
+        #include <stdlib.h>
+
+        typedef struct {
+            int *items;
+            int count;
+            int capacity;
+        } IntList;
+
+        void list_init(IntList *l) {
+            l->items = NULL;
+            l->count = 0;
+            l->capacity = 0;
+        }
+
+        int list_push(IntList *l, int value) {
+            if (l->count == l->capacity) {
+                int new_cap = l->capacity ? l->capacity * 2 : 4;
+                int *bigger = realloc(l->items, new_cap * sizeof(int));
+                if (bigger == NULL) return 0;
+                l->items = bigger;
+                l->capacity = new_cap;
+            }
+            l->items[l->count++] = value;
+            return 1;
+        }
+
+        int list_pop(IntList *l, int *out) {
+            if (l->count == 0) return 0;
+            *out = l->items[--l->count];
+            return 1;
+        }
+
+        void list_free(IntList *l) {
+            free(l->items);
+            list_init(l);
+        }
+
+        int main(void) {
+            IntList l;
+            list_init(&l);
+            list_push(&l, 1);
+            list_free(&l);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+          #include <stdlib.h>
+
+          typedef struct { int *items; int count; int capacity; } IntList;
+          void list_init(IntList *l) { l->items = NULL; l->count = 0; l->capacity = 0; }
+          int list_push(IntList *l, int value) {
+              if (l->count == l->capacity) { l->capacity += 1; l->items = realloc(l->items, l->capacity * sizeof(int)); }
+              l->items[l->count++] = value;
+              return 1;
+          }
+          int list_pop(IntList *l, int *out) { *out = l->items[--l->count]; return 1; }
+          void list_free(IntList *l) { free(l->items); }
+          int main(void) { return 0; }
+
+  - id: c-debug-memory
+    kind: debug
+    title: "Debug: memory mistakes"
+    objective: Fix a missing terminator byte, a returned local and a use-after-free.
+    minutes: 10
+    body: This program builds a greeting and prints it, but contains three memory bugs that can corrupt memory or print garbage. Fix them all.
+    exercise:
+      prompt: |
+        Fix `make_greeting` and `main` so the program reliably prints:
+
+        ```
+        Hello, Grace Hopper!
+        Length: 20
+        ```
+
+        `make_greeting` must return memory allocated with `malloc` that the caller frees.
+      starter: |
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+
+        char *make_greeting(const char *name) {
+            char buffer[100];
+            strcpy(buffer, "Hello, ");
+            strcat(buffer, name);
+            strcat(buffer, "!");
+            return buffer;
+        }
+
+        char *duplicate(const char *s) {
+            char *copy = malloc(strlen(s));
+            strcpy(copy, s);
+            return copy;
+        }
+
+        int main(void) {
+            char *g = make_greeting("Grace Hopper");
+            char *d = duplicate(g);
+            free(d);
+            printf("%s\n", d);
+            printf("Length: %zu\n", strlen(g));
+            return 0;
+        }
+      checks:
+        - { type: output, name: Prints the greeting and length, expect: "Hello, Grace Hopper!\nLength: 20" }
+        - type: test
+          name: make_greeting returns heap memory
+          code: |
+            char *a = make_greeting("A");
+            char *b = make_greeting("Bob");
+            verify(a != b, "each call must return its own new block (not a shared or local buffer)");
+            verify(strcmp(a, "Hello, A!") == 0 && strcmp(b, "Hello, Bob!") == 0, "each result should stay correct after the next call");
+            free(a);
+            free(b);
+        - type: test
+          name: duplicate copies the terminator
+          code: |
+            char *d = duplicate("abc");
+            verify(strcmp(d, "abc") == 0, "duplicate(\"abc\") should equal \"abc\"");
+            free(d);
+      hints:
+        - "`buffer` is a local array — it disappears when the function returns. Allocate the result with `malloc(strlen(\"Hello, \") + strlen(name) + 2)`."
+        - "duplicate needs `strlen(s) + 1` bytes. In main, print `d` *before* freeing it — and free `g` too."
+      solution: |
+        #include <stdio.h>
+        #include <stdlib.h>
+        #include <string.h>
+
+        char *make_greeting(const char *name) {
+            char *buffer = malloc(strlen("Hello, ") + strlen(name) + 2);
+            if (buffer == NULL) return NULL;
+            strcpy(buffer, "Hello, ");
+            strcat(buffer, name);
+            strcat(buffer, "!");
+            return buffer;
+        }
+
+        char *duplicate(const char *s) {
+            char *copy = malloc(strlen(s) + 1);
+            if (copy == NULL) return NULL;
+            strcpy(copy, s);
+            return copy;
+        }
+
+        int main(void) {
+            char *g = make_greeting("Grace Hopper");
+            char *d = duplicate(g);
+            printf("%s\n", d);
+            printf("Length: %zu\n", strlen(g));
+            free(d);
+            free(g);
+            return 0;
+        }
+
+  - id: c-quiz-memory
+    kind: quiz
+    title: "Quiz: structs and memory"
+    objective: Check your understanding of structs and dynamic memory.
+    minutes: 6
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "If `p` is a pointer to a struct, how do you access its member `age`?"
+        choices: ["p.age", "p->age", "*p.age", "&p.age"]
+        answer: 1
+        explain: "p->age is shorthand for (*p).age. (*p.age is wrong: . binds tighter than *.)"
+      - q: "How many bytes should you malloc to copy a string s?"
+        choices: ["strlen(s)", "strlen(s) + 1", "sizeof(s)", "sizeof(char *)"]
+        answer: 1
+        explain: "One extra byte for the '\\0' terminator."
+      - q: What is a memory leak?
+        choices: ["Using memory after free", "Allocated memory that is never freed", "Reading past the end of an array", "A NULL pointer"]
+        answer: 1
+        explain: "Leaked memory stays reserved until the program ends."
+      - q: "Why assign realloc's result to a temporary pointer first?"
+        choices: ["It's faster", "If realloc fails it returns NULL, and you'd lose your only pointer to the old block", "realloc needs two pointers", "To avoid a compile warning"]
+        answer: 1
+        explain: "On failure the old block is still valid; overwriting your only pointer to it would leak it."
+      - q: "What's wrong with returning the address of a local array from a function?"
+        choices: ["Nothing", "The array is destroyed when the function returns, so the pointer dangles", "Arrays can't be returned at all", "It's always NULL"]
+        answer: 1
+        explain: "Locals live on the stack frame that disappears on return."

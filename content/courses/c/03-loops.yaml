@@ -1,0 +1,427 @@
+id: c-loops
+title: Loops
+level: beginner
+summary: while, for and do-while loops, break and continue, nested loops and common loop patterns.
+lessons:
+  - id: c-while
+    kind: lesson
+    title: while loops
+    objective: Repeat code while a condition stays true.
+    minutes: 12
+    body: |
+      A `while` loop repeats its body as long as the condition is true. The condition is checked **before** each repetition:
+
+      ```c
+      int countdown = 3;
+      while (countdown > 0) {
+          printf("%d...\n", countdown);
+          countdown--;          // without this, the loop never ends!
+      }
+      printf("Liftoff!\n");
+      ```
+
+      Something inside the loop must eventually make the condition false. If not, you have an **infinite loop** (CODERA stops programs that run too long).
+
+      A common pattern is reading until a special value (a *sentinel*):
+
+      ```c
+      int n, total = 0;
+      scanf("%d", &n);
+      while (n != 0) {
+          total += n;
+          scanf("%d", &n);
+      }
+      ```
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            int n = 27, steps = 0;
+            // The Collatz sequence: halve even numbers, 3n+1 for odd ones.
+            while (n != 1) {
+                if (n % 2 == 0) n = n / 2;
+                else n = 3 * n + 1;
+                steps++;
+            }
+            printf("27 reaches 1 after %d steps\n", steps);
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Read integers one per line until a `0` is read. Then print how many numbers were entered (not counting the 0), their sum and their largest value:
+
+        ```
+        Count: 4
+        Sum: 26
+        Largest: 12
+        ```
+
+        If the very first number is 0, print just `No numbers`.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int n;
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: Four numbers, stdin: "5\n12\n-3\n12\n0\n", expect: "Count: 4\nSum: 26\nLargest: 12" }
+        - { type: output, name: All negative, stdin: "-4\n-9\n0\n", expect: "Count: 2\nSum: -13\nLargest: -4" }
+        - { type: output, name: Nothing entered, stdin: "0\n", expect: "No numbers" }
+        - { type: source, name: Uses a while loop, pattern: "while\\s*\\(", message: "Use a while loop to keep reading." }
+      hints:
+        - "Read the first number before the loop; read the next one at the end of the loop body."
+        - "Start `largest` at the first number read — not at 0, or all-negative input breaks it."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int n, count = 0, sum = 0, largest = 0;
+            scanf("%d", &n);
+            if (n == 0) {
+                printf("No numbers\n");
+                return 0;
+            }
+            largest = n;
+            while (n != 0) {
+                count++;
+                sum += n;
+                if (n > largest) largest = n;
+                scanf("%d", &n);
+            }
+            printf("Count: %d\nSum: %d\nLargest: %d\n", count, sum, largest);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int n, count = 0, sum = 0, largest = 0;
+              scanf("%d", &n);
+              if (n == 0) { printf("No numbers\n"); return 0; }
+              while (n != 0) {
+                  count++;
+                  sum += n;
+                  if (n > largest) largest = n;
+                  scanf("%d", &n);
+              }
+              printf("Count: %d\nSum: %d\nLargest: %d\n", count, sum, largest);
+              return 0;
+          }
+
+  - id: c-for
+    kind: lesson
+    title: for loops
+    objective: Count with for loops and use break and continue.
+    minutes: 12
+    body: |
+      A `for` loop puts the three parts of a counting loop on one line:
+
+      ```c
+      for (int i = 1; i <= 5; i++) {
+          printf("%d ", i);
+      }
+      // prints: 1 2 3 4 5
+      ```
+
+      1. **Initialisation** `int i = 1` runs once at the start.
+      2. **Condition** `i <= 5` is checked before each repetition.
+      3. **Update** `i++` runs after each repetition.
+
+      The variable `i` only exists inside the loop.
+
+      - `break;` leaves the loop immediately.
+      - `continue;` skips the rest of this repetition and moves on to the next.
+
+      There's also `do { ... } while (cond);`, which checks the condition *after* the body, so the body always runs at least once — useful for menus and "ask until valid" input.
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            for (int i = 10; i >= 0; i -= 2) printf("%d ", i);
+            printf("\n");
+
+            for (int i = 1; i <= 20; i++) {
+                if (i % 3 == 0) continue;   // skip multiples of 3
+                if (i > 10) break;          // stop after 10
+                printf("%d ", i);
+            }
+            printf("\n");
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Read a positive integer `n` and print its **multiplication table** from 1 to 10, then the sum of the ten results. For `n = 7`:
+
+        ```
+        7 x 1 = 7
+        7 x 2 = 14
+        ...
+        7 x 10 = 70
+        Total: 385
+        ```
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int n;
+            scanf("%d", &n);
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: Table of 7, stdin: "7\n", expect: "7 x 1 = 7\n7 x 2 = 14\n7 x 3 = 21\n7 x 4 = 28\n7 x 5 = 35\n7 x 6 = 42\n7 x 7 = 49\n7 x 8 = 56\n7 x 9 = 63\n7 x 10 = 70\nTotal: 385" }
+        - { type: output, name: Table of 3, stdin: "3\n", expect: "3 x 1 = 3\n3 x 2 = 6\n3 x 3 = 9\n3 x 4 = 12\n3 x 5 = 15\n3 x 6 = 18\n3 x 7 = 21\n3 x 8 = 24\n3 x 9 = 27\n3 x 10 = 30\nTotal: 165" }
+        - { type: source, name: Uses a for loop, pattern: "for\\s*\\(", message: "Use a for loop from 1 to 10." }
+      hints:
+        - "`for (int i = 1; i <= 10; i++)`"
+        - "Keep a running `total` declared *before* the loop and add `n * i` to it inside."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int n, total = 0;
+            scanf("%d", &n);
+            for (int i = 1; i <= 10; i++) {
+                printf("%d x %d = %d\n", n, i, n * i);
+                total += n * i;
+            }
+            printf("Total: %d\n", total);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int n, total = 0;
+              scanf("%d", &n);
+              for (int i = 1; i < 10; i++) {
+                  printf("%d x %d = %d\n", n, i, n * i);
+                  total += n * i;
+              }
+              printf("Total: %d\n", total);
+              return 0;
+          }
+
+  - id: c-predict-loops
+    kind: predict
+    title: "Predict: loop tracing"
+    objective: Trace loop variables by hand.
+    minutes: 6
+    body: Work out the exact output on paper before running.
+    predict:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            int total = 0;
+            for (int i = 1; i <= 10; i++) {
+                if (i % 2 == 0) continue;
+                if (i > 7) break;
+                total += i;
+                printf("%d ", total);
+            }
+            printf("\n");
+            int k = 5;
+            do {
+                printf("k=%d ", k);
+                k += 3;
+            } while (k < 5);
+            printf("\n");
+            return 0;
+        }
+      explain: |
+        Odd values of `i` are 1, 3, 5, 7, 9. Even values are skipped by `continue`; at `i = 9` the `break` fires before adding.
+        Running totals: 1, 4, 9, 16 → prints `1 4 9 16`.
+
+        The `do ... while` body runs **once** even though `k < 5` is false from the start, printing `k=5`.
+
+  - id: c-nested
+    kind: lesson
+    title: Nested loops
+    objective: Use a loop inside a loop to work with rows and columns.
+    minutes: 12
+    body: |
+      A loop can contain another loop. The inner loop runs **completely** for every single repetition of the outer loop — perfect for grids, tables and patterns:
+
+      ```c
+      for (int row = 1; row <= 3; row++) {
+          for (int col = 1; col <= 4; col++) {
+              printf("*");
+          }
+          printf("\n");     // end of the row
+      }
+      ```
+
+      The inner loop's limit can depend on the outer variable, which is how you draw triangles: `for (int col = 1; col <= row; col++)`.
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            // A small times table grid
+            for (int r = 1; r <= 4; r++) {
+                for (int c = 1; c <= 4; c++) {
+                    printf("%4d", r * c);   // %4d pads to width 4
+                }
+                printf("\n");
+            }
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Read a height `h` (1–20) and print a right-aligned triangle of `#` characters. Each row `i` (1 to h) has `h - i` spaces followed by `i` hashes. For `h = 4`:
+
+        ```
+           #
+          ##
+         ###
+        ####
+        ```
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int h;
+            scanf("%d", &h);
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: Height 4, stdin: "4\n", expect: "   #\n  ##\n ###\n####" }
+        - { type: output, name: Height 1, stdin: "1\n", expect: "#" }
+        - { type: output, name: Height 6, stdin: "6\n", expect: "     #\n    ##\n   ###\n  ####\n #####\n######" }
+      hints:
+        - "Outer loop: `for (int i = 1; i <= h; i++)`. Inside it, two loops: one printing spaces, one printing `#`."
+        - "The space loop runs `h - i` times, the hash loop `i` times. Then print `\\n`."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int h;
+            scanf("%d", &h);
+            for (int i = 1; i <= h; i++) {
+                for (int s = 0; s < h - i; s++) printf(" ");
+                for (int j = 0; j < i; j++) printf("#");
+                printf("\n");
+            }
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int h;
+              scanf("%d", &h);
+              for (int i = 1; i <= h; i++) {
+                  for (int j = 0; j < i; j++) printf("#");
+                  printf("\n");
+              }
+              return 0;
+          }
+
+  - id: c-primes
+    kind: challenge
+    title: "Challenge: prime numbers"
+    objective: Use nested loops and break to find prime numbers.
+    minutes: 15
+    body: |
+      A prime number is greater than 1 and divisible only by 1 and itself. To test `n`, try dividing by every number from 2 upwards; you only need to go while `d * d <= n`.
+    exercise:
+      prompt: |
+        Read an integer `limit` and print every prime number from 2 up to `limit` (inclusive), separated by single spaces, followed by a line with how many there were. For `20`:
+
+        ```
+        2 3 5 7 11 13 17 19
+        8 primes
+        ```
+
+        If there are none (limit below 2), print an empty first line and `0 primes`.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int limit;
+            scanf("%d", &limit);
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: Up to 20, stdin: "20\n", expect: "2 3 5 7 11 13 17 19\n8 primes" }
+        - { type: output, name: Up to 2, stdin: "2\n", expect: "2\n1 primes" }
+        - { type: output, name: Up to 50, stdin: "50\n", expect: "2 3 5 7 11 13 17 19 23 29 31 37 41 43 47\n15 primes" }
+        - { type: output, name: Below 2, stdin: "1\n", expect: "\n0 primes" }
+      hints:
+        - "For each `n` from 2 to limit, assume it's prime (`int prime = 1;`), then loop `d` from 2 while `d * d <= n`; if `n % d == 0`, set `prime = 0` and `break`."
+        - "To get single spaces *between* numbers, print a space before every number except the first one (keep a count)."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int limit, count = 0;
+            scanf("%d", &limit);
+            for (int n = 2; n <= limit; n++) {
+                int prime = 1;
+                for (int d = 2; d * d <= n; d++) {
+                    if (n % d == 0) { prime = 0; break; }
+                }
+                if (prime) {
+                    if (count > 0) printf(" ");
+                    printf("%d", n);
+                    count++;
+                }
+            }
+            printf("\n%d primes\n", count);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int limit, count = 0;
+              scanf("%d", &limit);
+              for (int n = 2; n <= limit; n++) {
+                  int prime = 1;
+                  for (int d = 2; d < n / 2; d++) {
+                      if (n % d == 0) { prime = 0; break; }
+                  }
+                  if (prime) { if (count > 0) printf(" "); printf("%d", n); count++; }
+              }
+              printf("\n%d primes\n", count);
+              return 0;
+          }
+
+  - id: c-quiz-loops
+    kind: quiz
+    title: "Quiz: loops"
+    objective: Check your understanding of loops in C.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How many times does `for (int i = 0; i < 5; i++)` run its body?"
+        choices: ["4", "5", "6", "It depends"]
+        answer: 1
+        explain: "i takes the values 0, 1, 2, 3, 4."
+      - q: "Which loop always runs its body at least once?"
+        choices: ["for", "while", "do ... while", "None of them"]
+        answer: 2
+        explain: "do ... while checks the condition after the body."
+      - q: What does `continue` do?
+        choices: ["Exits the loop", "Skips to the next repetition", "Restarts the loop from the beginning", "Pauses the program"]
+        answer: 1
+        explain: "continue skips the rest of the current repetition."
+      - q: "In nested loops with 3 outer and 4 inner repetitions, how many times does the inner body run?"
+        choices: ["7", "12", "3", "4"]
+        answer: 1
+        explain: "The inner loop runs fully (4 times) for each of the 3 outer repetitions."
+      - q: "What's wrong with `while (i < 10) { printf(\"%d\", i); }` if i starts at 0?"
+        choices: ["Nothing", "It never runs", "It never ends — i is never changed", "Compile error"]
+        answer: 2
+        explain: "The condition stays true forever because nothing updates i."

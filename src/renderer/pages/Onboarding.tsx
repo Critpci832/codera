@@ -1,3 +1,4 @@
+import { LANGUAGE_RUNTIME } from '../../shared/types';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../lib/store';
 import { LogoMark } from '../components/Logo';
@@ -62,7 +63,7 @@ export function Onboarding() {
     const first = startLesson()!;
     app.update(s => ({ ...s, profile: { ...s.profile, onboarded: true, name: name.trim() || undefined, experience: exp as any, goal: goals[0], goals, recommendedCourse: course.id, recommendedLesson: first }, lastCourseId: course.id }));
     app.go({ name: 'course', courseId: course.id });
-    if (lang?.runtime === 'python') app.ensureRuntime('python');
+    { const rt = lang?.runtime && LANGUAGE_RUNTIME[lang.runtime]; if (rt) app.ensureRuntime(rt); }
   };
 
   return (

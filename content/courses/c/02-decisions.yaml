@@ -1,0 +1,471 @@
+id: c-decisions
+title: Making decisions
+level: beginner
+summary: Comparisons, if/else chains, logical operators, switch and the conditional operator.
+lessons:
+  - id: c-if
+    kind: lesson
+    title: if and else
+    objective: Run code only when a condition is true, with if / else if / else.
+    minutes: 12
+    body: |
+      An `if` statement runs a block only when its condition is true:
+
+      ```c
+      if (temperature > 30) {
+          printf("It's hot!\n");
+      } else if (temperature > 15) {
+          printf("It's pleasant.\n");
+      } else {
+          printf("It's cold.\n");
+      }
+      ```
+
+      The conditions are checked from top to bottom, and **only the first true branch runs**.
+
+      Comparison operators: `==` (equal), `!=` (not equal), `<`, `>`, `<=`, `>=`.
+
+      C has no separate true/false type in its oldest form: a condition is **false if it is 0** and **true for any other value**. Comparisons produce `1` (true) or `0` (false). Modern C also offers `bool`, `true` and `false` from `<stdbool.h>` — they're just nicer names for 1 and 0.
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            int score = 72;
+            if (score >= 90) {
+                printf("Excellent\n");
+            } else if (score >= 70) {
+                printf("Good\n");
+            } else {
+                printf("Keep practising\n");
+            }
+            printf("5 > 3 is %d, 5 == 3 is %d\n", 5 > 3, 5 == 3);
+            return 0;
+        }
+    mistakes:
+      - { mistake: "Writing if (x = 5) instead of if (x == 5)", fix: "= assigns; == compares. if (x = 5) sets x to 5 and is always true. Clang warns about this." }
+      - { mistake: "A semicolon right after the condition: if (x > 0);", fix: "The ; ends the if with an empty statement, so the block below always runs." }
+    exercise:
+      prompt: |
+        Read an integer and print whether it is `positive`, `negative` or `zero`. Then, on a second line, print whether it is `even` or `odd`.
+
+        For input `-7` the output is:
+
+        ```
+        negative
+        odd
+        ```
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int n;
+            scanf("%d", &n);
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: "-7", stdin: "-7\n", expect: "negative\nodd" }
+        - { type: output, name: "0", stdin: "0\n", expect: "zero\neven" }
+        - { type: output, name: "42", stdin: "42\n", expect: "positive\neven" }
+        - { type: output, name: "15", stdin: "15\n", expect: "positive\nodd" }
+      hints:
+        - "Use `if (n > 0) ... else if (n < 0) ... else ...` for the first line."
+        - "A number is even when `n % 2 == 0`. (For negative odd numbers, `n % 2` is `-1`, so compare with 0 rather than with 1.)"
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int n;
+            scanf("%d", &n);
+            if (n > 0) {
+                printf("positive\n");
+            } else if (n < 0) {
+                printf("negative\n");
+            } else {
+                printf("zero\n");
+            }
+            if (n % 2 == 0) {
+                printf("even\n");
+            } else {
+                printf("odd\n");
+            }
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int n;
+              scanf("%d", &n);
+              if (n > 0) printf("positive\n");
+              else if (n < 0) printf("negative\n");
+              else printf("zero\n");
+              if (n % 2 == 1) printf("odd\n");
+              else printf("even\n");
+              return 0;
+          }
+
+  - id: c-logic
+    kind: lesson
+    title: Combining conditions
+    objective: Use &&, || and ! to build compound conditions.
+    minutes: 12
+    body: |
+      - `a && b` — true only if **both** are true ("and")
+      - `a || b` — true if **at least one** is true ("or")
+      - `!a` — true if `a` is false ("not")
+
+      ```c
+      if (age >= 13 && age <= 19) printf("teenager\n");
+      if (day == 6 || day == 7) printf("weekend\n");
+      if (!(x > 0)) printf("not positive\n");
+      ```
+
+      Both `&&` and `||` **short-circuit**: if the left side already decides the answer, the right side isn't evaluated at all. That makes checks like `if (count != 0 && total / count > 10)` safe — the division only happens when `count` isn't zero.
+
+      Precedence: `!` binds tightest, then comparisons, then `&&`, then `||`. When mixing `&&` and `||`, add brackets so readers don't have to remember.
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            int year = 2024;
+            int leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+            printf("%d leap year? %s\n", year, leap ? "yes" : "no");
+
+            int count = 0, total = 50;
+            if (count != 0 && total / count > 10) {
+                printf("big average\n");
+            } else {
+                printf("no division happened\n");
+            }
+            return 0;
+        }
+    exercise:
+      prompt: |
+        A cinema offers a discount ticket when the customer is **under 12 or 65 and over**, *or* when they are a student (any age) **on a Tuesday**.
+
+        Read three integers on one line: `age student day` where `student` is `1` or `0` and `day` is 1 (Monday) to 7 (Sunday). Print `discount` or `full price`.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int age, student, day;
+            scanf("%d %d %d", &age, &student, &day);
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: "Child", stdin: "8 0 5\n", expect: "discount" }
+        - { type: output, name: "Senior", stdin: "65 0 1\n", expect: "discount" }
+        - { type: output, name: "Student on Tuesday", stdin: "20 1 2\n", expect: "discount" }
+        - { type: output, name: "Student on Wednesday", stdin: "20 1 3\n", expect: "full price" }
+        - { type: output, name: "Adult on Tuesday", stdin: "40 0 2\n", expect: "full price" }
+        - { type: output, name: "Exactly 12", stdin: "12 0 2\n", expect: "full price" }
+      hints:
+        - "Split it into two parts: the age rule, and the student-on-Tuesday rule."
+        - "`if (age < 12 || age >= 65 || (student && day == 2))`"
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int age, student, day;
+            scanf("%d %d %d", &age, &student, &day);
+            if (age < 12 || age >= 65 || (student == 1 && day == 2)) {
+                printf("discount\n");
+            } else {
+                printf("full price\n");
+            }
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int age, student, day;
+              scanf("%d %d %d", &age, &student, &day);
+              if (age <= 12 || age >= 65 || student || day == 2) printf("discount\n");
+              else printf("full price\n");
+              return 0;
+          }
+
+  - id: c-switch
+    kind: lesson
+    title: switch and the conditional operator
+    objective: Choose between many fixed values with switch, and write short choices with ?:.
+    minutes: 12
+    body: |
+      When you compare one integer (or `char`) against many fixed values, `switch` is tidier than a long `if` chain:
+
+      ```c
+      switch (choice) {
+          case 1:
+              printf("Start\n");
+              break;
+          case 2:
+          case 3:
+              printf("Options\n");   // 2 and 3 share this code
+              break;
+          default:
+              printf("Unknown\n");
+      }
+      ```
+
+      **`break` is essential.** Without it, execution "falls through" into the next case. Sometimes that's useful (like `case 2:` above), but usually it's a bug.
+
+      The **conditional operator** `?:` picks one of two values: `condition ? value_if_true : value_if_false`.
+
+      ```c
+      printf("%d item%s\n", n, n == 1 ? "" : "s");
+      int max = a > b ? a : b;
+      ```
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            char op = '*';
+            int a = 6, b = 7;
+            switch (op) {
+                case '+': printf("%d\n", a + b); break;
+                case '-': printf("%d\n", a - b); break;
+                case '*': printf("%d\n", a * b); break;
+                default:  printf("unknown operator\n");
+            }
+            for (int n = 0; n <= 2; n++) printf("%d file%s\n", n, n == 1 ? "" : "s");
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Write a tiny calculator. Read a line like `12 / 5` — an integer, a space, an operator character (`+ - * / %`), a space, an integer — using:
+
+        ```c
+        scanf("%d %c %d", &a, &op, &b);
+        ```
+
+        Print the result using a `switch` on `op`:
+
+        - `+ - * %` print an integer result, e.g. `12 % 5 = 2`
+        - `/` prints a double with 2 decimals, e.g. `12 / 5 = 2.40`
+        - dividing (`/` or `%`) by zero prints `Cannot divide by zero`
+        - any other operator prints `Unknown operator`
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int a, b;
+            char op;
+            scanf("%d %c %d", &a, &op, &b);
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: Addition, stdin: "3 + 4\n", expect: "3 + 4 = 7" }
+        - { type: output, name: Division, stdin: "12 / 5\n", expect: "12 / 5 = 2.40" }
+        - { type: output, name: Remainder, stdin: "12 % 5\n", expect: "12 % 5 = 2" }
+        - { type: output, name: Multiplication, stdin: "-6 * 7\n", expect: "-6 * 7 = -42" }
+        - { type: output, name: Division by zero, stdin: "9 / 0\n", expect: "Cannot divide by zero" }
+        - { type: output, name: Unknown operator, stdin: "9 ^ 2\n", expect: "Unknown operator" }
+        - { type: source, name: Uses switch, pattern: "switch\\s*\\(\\s*op\\s*\\)", message: "Use switch (op) to choose the operation." }
+      hints:
+        - "Each case looks like `case '+': printf(\"%d + %d = %d\\n\", a, b, a + b); break;`"
+        - "To print a literal % with printf, write `%%`. For `/`, check `b == 0` first, then print `(double)a / b` with `%.2f`."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int a, b;
+            char op;
+            scanf("%d %c %d", &a, &op, &b);
+            switch (op) {
+                case '+': printf("%d + %d = %d\n", a, b, a + b); break;
+                case '-': printf("%d - %d = %d\n", a, b, a - b); break;
+                case '*': printf("%d * %d = %d\n", a, b, a * b); break;
+                case '/':
+                    if (b == 0) printf("Cannot divide by zero\n");
+                    else printf("%d / %d = %.2f\n", a, b, (double)a / b);
+                    break;
+                case '%':
+                    if (b == 0) printf("Cannot divide by zero\n");
+                    else printf("%d %% %d = %d\n", a, b, a % b);
+                    break;
+                default:
+                    printf("Unknown operator\n");
+            }
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int a, b;
+              char op;
+              scanf("%d %c %d", &a, &op, &b);
+              switch (op) {
+                  case '+': printf("%d + %d = %d\n", a, b, a + b);
+                  case '-': printf("%d - %d = %d\n", a, b, a - b);
+                  case '*': printf("%d * %d = %d\n", a, b, a * b);
+                  case '/': if (b == 0) printf("Cannot divide by zero\n"); else printf("%d / %d = %.2f\n", a, b, (double)a / b);
+                  case '%': if (b == 0) printf("Cannot divide by zero\n"); else printf("%d %% %d = %d\n", a, b, a % b);
+                  default: printf("Unknown operator\n");
+              }
+              return 0;
+          }
+
+  - id: c-debug-if
+    kind: debug
+    title: "Debug: the always-true condition"
+    objective: Find and fix classic mistakes in if statements.
+    minutes: 8
+    body: |
+      This program should say whether a password PIN is correct, but it lets everyone in. It has **two** bugs. Read the compiler warnings — they point straight at them.
+    exercise:
+      prompt: |
+        Fix the program so it prints `Access granted` only when the PIN read is `4321`, and `Access denied` otherwise.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int pin;
+            scanf("%d", &pin);
+            if (pin = 4321); {
+                printf("Access granted\n");
+            } 
+            if (pin != 4321) {
+                printf("Access denied\n");
+            }
+            return 0;
+        }
+      checks:
+        - { type: output, name: Correct PIN, stdin: "4321\n", expect: "Access granted" }
+        - { type: output, name: Wrong PIN, stdin: "1234\n", expect: "Access denied" }
+        - { type: output, name: Another wrong PIN, stdin: "0\n", expect: "Access denied" }
+      hints:
+        - "`=` assigns a value — to compare, use `==`."
+        - "Look at the end of the `if (...)` line: a stray `;` ends the if statement, so the block below always runs."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int pin;
+            scanf("%d", &pin);
+            if (pin == 4321) {
+                printf("Access granted\n");
+            } else {
+                printf("Access denied\n");
+            }
+            return 0;
+        }
+
+  - id: c-grade
+    kind: challenge
+    title: "Challenge: grade report"
+    objective: Combine input validation, if-chains and the conditional operator.
+    minutes: 12
+    body: Use everything from this module. Think about the order of your conditions.
+    exercise:
+      prompt: |
+        Read a score (an integer). If it's outside 0–100, print `Invalid score` and nothing else. Otherwise print the letter grade and whether it's a pass (50 or more):
+
+        | Score | Grade |
+        |---|---|
+        | 90–100 | A |
+        | 80–89 | B |
+        | 70–79 | C |
+        | 60–69 | D |
+        | 50–59 | E |
+        | below 50 | F |
+
+        Output format for `83`:
+
+        ```
+        Grade: B (pass)
+        ```
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int score;
+            scanf("%d", &score);
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: "83", stdin: "83\n", expect: "Grade: B (pass)" }
+        - { type: output, name: "100", stdin: "100\n", expect: "Grade: A (pass)" }
+        - { type: output, name: "50", stdin: "50\n", expect: "Grade: E (pass)" }
+        - { type: output, name: "49", stdin: "49\n", expect: "Grade: F (fail)" }
+        - { type: output, name: "0", stdin: "0\n", expect: "Grade: F (fail)" }
+        - { type: output, name: "101", stdin: "101\n", expect: "Invalid score" }
+        - { type: output, name: "-5", stdin: "-5\n", expect: "Invalid score" }
+      hints:
+        - "Check for invalid scores first and `return 0;` early."
+        - "Store the letter in a `char grade;` using an if/else-if chain, then `printf(\"Grade: %c (%s)\\n\", grade, score >= 50 ? \"pass\" : \"fail\");`"
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int score;
+            scanf("%d", &score);
+            if (score < 0 || score > 100) {
+                printf("Invalid score\n");
+                return 0;
+            }
+            char grade;
+            if (score >= 90) grade = 'A';
+            else if (score >= 80) grade = 'B';
+            else if (score >= 70) grade = 'C';
+            else if (score >= 60) grade = 'D';
+            else if (score >= 50) grade = 'E';
+            else grade = 'F';
+            printf("Grade: %c (%s)\n", grade, score >= 50 ? "pass" : "fail");
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int score;
+              scanf("%d", &score);
+              char grade = 'F';
+              if (score >= 50) grade = 'E';
+              if (score >= 60) grade = 'D';
+              if (score >= 70) grade = 'C';
+              if (score >= 80) grade = 'B';
+              if (score >= 90) grade = 'A';
+              printf("Grade: %c (%s)\n", grade, score >= 50 ? "pass" : "fail");
+              return 0;
+          }
+
+  - id: c-quiz-decisions
+    kind: quiz
+    title: "Quiz: decisions"
+    objective: Check your understanding of conditions in C.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "In C, which values count as false in a condition?"
+        choices: ["Only 0", "0 and negative numbers", "Only the word false", "Any even number"]
+        answer: 0
+        explain: "Zero is false; every other value is true."
+      - q: "What does `if (x = 0) printf(\"zero\");` do when x is 5?"
+        choices: ["Prints zero", "Prints nothing, and x becomes 0", "Compile error", "Prints nothing and x stays 5"]
+        answer: 1
+        explain: "x = 0 assigns 0 and the expression's value is 0 (false). It's a common bug — use ==."
+      - q: "What happens if a switch case has no break?"
+        choices: ["Compile error", "Execution falls through into the next case", "The switch ends", "The default case runs"]
+        answer: 1
+        explain: "That's fall-through. It's occasionally intentional, usually a bug."
+      - q: "In `if (n != 0 && 100 / n > 5)`, what happens when n is 0?"
+        choices: ["Division by zero crash", "The division is skipped because && short-circuits", "The condition is true", "Compile error"]
+        answer: 1
+        explain: "The left side is false, so && never evaluates the right side."
+      - q: "What is the value of `a > b ? a : b` when a = 3 and b = 9?"
+        choices: ["3", "9", "1", "0"]
+        answer: 1
+        explain: "3 > 9 is false, so the expression picks b."

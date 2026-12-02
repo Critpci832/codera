@@ -1,0 +1,465 @@
+id: c-pointers
+title: Pointers
+level: intermediate
+summary: Addresses and pointers, changing variables through pointers, pointer arithmetic, pointers and arrays, NULL and const.
+lessons:
+  - id: c-pointer-basics
+    kind: lesson
+    title: Addresses and pointers
+    objective: Take the address of a variable, store it in a pointer and dereference it.
+    minutes: 16
+    body: |
+      Every variable lives at an **address** in memory. The `&` operator gives you that address, and a **pointer** is a variable that stores an address:
+
+      ```c
+      int score = 42;
+      int *p = &score;     // p "points to" score
+
+      printf("%d\n", *p);  // 42 — *p means "the value p points to"
+      *p = 50;             // changes score itself!
+      printf("%d\n", score); // 50
+      ```
+
+      - `int *p` declares a pointer to an `int`.
+      - `&score` is "the address of score".
+      - `*p` **dereferences** the pointer: it's the variable at that address.
+
+      The same `*` symbol means two different things: in a *declaration* it says "this is a pointer"; in an *expression* it means "follow the pointer".
+
+      A pointer that points nowhere should be set to `NULL`. Dereferencing `NULL` (or an uninitialised pointer) crashes the program, so check before you follow:
+
+      ```c
+      int *q = NULL;
+      if (q != NULL) printf("%d\n", *q);
+      ```
+
+      Print an address with `%p`: `printf("%p\n", (void *)p);`
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            int lives = 3;
+            int *p = &lives;
+            printf("lives = %d, *p = %d\n", lives, *p);
+            *p = *p - 1;
+            printf("after *p = *p - 1: lives = %d\n", lives);
+
+            int other = 10;
+            p = &other;          // a pointer can be re-aimed
+            *p += 5;
+            printf("other = %d, lives = %d\n", other, lives);
+            return 0;
+        }
+    terms:
+      - { term: pointer, meaning: "A variable that holds the address of another variable." }
+      - { term: dereference, meaning: "Following a pointer with * to reach the value it points to." }
+      - { term: "NULL", meaning: "A special pointer value meaning \"points to nothing\"." }
+    mistakes:
+      - { mistake: "Using a pointer before giving it an address", fix: "An uninitialised pointer holds a random address. Always initialise pointers, to NULL if nothing else." }
+      - { mistake: "Writing int* a, b; and expecting two pointers", fix: "Only a is a pointer; b is a plain int. Write int *a, *b;" }
+    exercise:
+      prompt: |
+        Complete `main` so that, **without** ever assigning to `x` or `y` directly after their declarations, it uses the pointers `px` and `py` to:
+
+        1. add 10 to `x`
+        2. set `y` to twice the new value of `x`
+
+        and then prints `x = 15, y = 30`.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int x = 5;
+            int y = 0;
+            int *px = &x;
+            int *py = &y;
+
+            // Use px and py here
+
+            printf("x = %d, y = %d\n", x, y);
+            return 0;
+        }
+      checks:
+        - { type: output, name: Prints the updated values, expect: "x = 15, y = 30" }
+        - { type: source, name: Changes x through the pointer, pattern: "\\*px\\s*(\\+=|=)", message: "Change x through the pointer, e.g. *px += 10;" }
+        - { type: source, name: Changes y through the pointer, pattern: "\\*py\\s*=", message: "Set y through the pointer: *py = ..." }
+        - { type: source, name: Doesn't assign x or y directly, pattern: "^\\s*[xy]\\s*[-+*/]?=[^=]", absent: true, message: "Don't assign to x or y by name — go through px and py." }
+      hints:
+        - "`*px += 10;` adds 10 to whatever px points to."
+        - "`*py = *px * 2;` — careful: `*px * 2` is \"the value of x, times 2\"."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int x = 5;
+            int y = 0;
+            int *px = &x;
+            int *py = &y;
+
+            *px += 10;
+            *py = *px * 2;
+
+            printf("x = %d, y = %d\n", x, y);
+            return 0;
+        }
+
+  - id: c-swap
+    kind: lesson
+    title: Changing the caller's variables
+    objective: Pass pointers to functions so they can modify variables and return several results.
+    minutes: 14
+    body: |
+      Remember that C passes arguments by value? Pointers are how a function changes the caller's variables: pass the **address**, and the function dereferences it.
+
+      ```c
+      void swap(int *a, int *b) {
+          int tmp = *a;
+          *a = *b;
+          *b = tmp;
+      }
+
+      int x = 1, y = 2;
+      swap(&x, &y);      // now x is 2 and y is 1
+      ```
+
+      This is exactly why `scanf` needs `&`: it has to store values into *your* variables.
+
+      Pointers also let a function "return" several values through **output parameters**:
+
+      ```c
+      void min_max(const int a[], int n, int *min, int *max) {
+          *min = *max = a[0];
+          for (int i = 1; i < n; i++) {
+              if (a[i] < *min) *min = a[i];
+              if (a[i] > *max) *max = a[i];
+          }
+      }
+      ```
+    example:
+      code: |
+        #include <stdio.h>
+
+        void split_time(int total_seconds, int *h, int *m, int *s) {
+            *h = total_seconds / 3600;
+            *m = total_seconds % 3600 / 60;
+            *s = total_seconds % 60;
+        }
+
+        int main(void) {
+            int h, m, s;
+            split_time(7384, &h, &m, &s);
+            printf("%02d:%02d:%02d\n", h, m, s);
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `void swap(int *a, int *b)` — swaps the two integers
+        - `void sort3(int *a, int *b, int *c)` — rearranges the three values so that `*a <= *b <= *c` (use `swap`)
+        - `int divide(int a, int b, int *quotient, int *remainder)` — if `b` is 0 returns 0 and leaves the outputs alone; otherwise stores the quotient and remainder and returns 1
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int x = 9, y = 2, z = 5;
+            return 0;
+        }
+      checks:
+        - type: test
+          name: swap
+          code: |
+            int a = 1, b = 2;
+            swap(&a, &b);
+            verify(a == 2 && b == 1, "after swap(&a, &b) with a=1, b=2 you should have a=2, b=1");
+        - type: test
+          name: sort3
+          code: |
+            int x = 9, y = 2, z = 5;
+            sort3(&x, &y, &z);
+            verify(x == 2 && y == 5 && z == 9, "sort3 of 9, 2, 5 should give 2, 5, 9");
+            int p = 3, q = 3, r = 1;
+            sort3(&p, &q, &r);
+            verify(p == 1 && q == 3 && r == 3, "sort3 of 3, 3, 1 should give 1, 3, 3");
+            int i = 7, j = 6, k = 5;
+            sort3(&i, &j, &k);
+            verify(i == 5 && j == 6 && k == 7, "sort3 of 7, 6, 5 should give 5, 6, 7");
+        - type: test
+          name: divide
+          code: |
+            int q = -1, r = -1;
+            verify(divide(17, 5, &q, &r) == 1 && q == 3 && r == 2, "divide(17, 5) should store 3 and 2 and return 1");
+            q = -1; r = -1;
+            verify(divide(4, 0, &q, &r) == 0 && q == -1 && r == -1, "dividing by 0 should return 0 and leave the outputs unchanged");
+      hints:
+        - "sort3: compare and swap pairs: `if (*a > *b) swap(a, b);` — note `a` is already a pointer, so pass it without `&`."
+        - "Three compare-and-swaps are enough: (a, b), then (b, c), then (a, b) again."
+      solution: |
+        #include <stdio.h>
+
+        void swap(int *a, int *b) {
+            int tmp = *a;
+            *a = *b;
+            *b = tmp;
+        }
+
+        void sort3(int *a, int *b, int *c) {
+            if (*a > *b) swap(a, b);
+            if (*b > *c) swap(b, c);
+            if (*a > *b) swap(a, b);
+        }
+
+        int divide(int a, int b, int *quotient, int *remainder) {
+            if (b == 0) return 0;
+            *quotient = a / b;
+            *remainder = a % b;
+            return 1;
+        }
+
+        int main(void) {
+            int x = 9, y = 2, z = 5;
+            sort3(&x, &y, &z);
+            printf("%d %d %d\n", x, y, z);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          void swap(int *a, int *b) { int *tmp = a; a = b; b = tmp; }
+          void sort3(int *a, int *b, int *c) { if (*a > *b) swap(a, b); if (*b > *c) swap(b, c); if (*a > *b) swap(a, b); }
+          int divide(int a, int b, int *q, int *r) { if (b == 0) return 0; *q = a / b; *r = a % b; return 1; }
+          int main(void) { return 0; }
+
+  - id: c-pointer-arith
+    kind: lesson
+    title: Pointers and arrays
+    objective: Use pointer arithmetic and understand how arrays and pointers relate.
+    minutes: 15
+    body: |
+      An array's name, used in an expression, turns into a pointer to its first element ("the array **decays** to a pointer"). So `a` and `&a[0]` are the same address.
+
+      Adding an integer to a pointer moves it by that many **elements** (not bytes):
+
+      ```c
+      int a[] = {10, 20, 30, 40};
+      int *p = a;          // points at a[0]
+      printf("%d\n", *(p + 2));   // 30 — same as a[2]
+      p++;                 // now points at a[1]
+      ```
+
+      In fact `a[i]` is defined as `*(a + i)`. That's why array parameters are really pointers, and why C can't check bounds.
+
+      Walking a string with a pointer is a classic C idiom:
+
+      ```c
+      int count_spaces(const char *s) {
+          int n = 0;
+          for (const char *p = s; *p != '\0'; p++) {
+              if (*p == ' ') n++;
+          }
+          return n;
+      }
+      ```
+
+      Subtracting two pointers into the same array gives the number of elements between them.
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            int a[] = {10, 20, 30, 40, 50};
+            int *p = a;
+            int *end = a + 5;               // one past the last element
+            while (p < end) {
+                printf("%d ", *p);
+                p += 2;                     // every other element
+            }
+            printf("\n");
+
+            const char *word = "pointer";
+            const char *q = word;
+            while (*q != 't') q++;
+            printf("'t' is at index %td\n", q - word);
+            return 0;
+        }
+    exercise:
+      prompt: |
+        Using **pointers only** (no `[ ]` indexing anywhere in your functions), write:
+
+        - `int sum_ptr(const int *start, const int *end)` — sum of the elements from `start` up to but not including `end`
+        - `void reverse_string(char *s)` — reverses a string in place (find the end with a pointer, then swap characters moving two pointers towards each other)
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int a[] = {1, 2, 3, 4};
+            char s[] = "stressed";
+            return 0;
+        }
+      checks:
+        - type: test
+          name: sum_ptr
+          code: |
+            int a[] = {3, 5, 7, 9, 11};
+            verify(sum_ptr(a, a + 5) == 35, "sum of the whole array should be 35");
+            verify(sum_ptr(a + 1, a + 3) == 12, "sum of a[1] and a[2] should be 12");
+            verify(sum_ptr(a, a) == 0, "an empty range sums to 0");
+        - type: test
+          name: reverse_string
+          code: |
+            char s[] = "stressed";
+            reverse_string(s);
+            verify(strcmp(s, "desserts") == 0, "\"stressed\" reversed is \"desserts\"");
+            char t[] = "a";
+            reverse_string(t);
+            verify(strcmp(t, "a") == 0, "a one-letter string stays the same");
+            char u[] = "";
+            reverse_string(u);
+            verify(strcmp(u, "") == 0, "the empty string stays empty");
+        - { type: source, name: "No [ ] indexing in the functions", pattern: "(sum_ptr|reverse_string)[^{]*\\{[^}]*\\w\\[", absent: true, message: "Use pointer arithmetic (*p, p++) instead of [ ] indexing." }
+      hints:
+        - "sum_ptr: `for (const int *p = start; p < end; p++) total += *p;`"
+        - "reverse_string: `char *left = s, *right = s; while (*right) right++; right--;` then swap `*left` and `*right` while `left < right`. Watch out for the empty string — `right` must not go before `s`."
+      solution: |
+        #include <stdio.h>
+
+        int sum_ptr(const int *start, const int *end) {
+            int total = 0;
+            for (const int *p = start; p < end; p++) total += *p;
+            return total;
+        }
+
+        void reverse_string(char *s) {
+            if (*s == '\0') return;
+            char *left = s;
+            char *right = s;
+            while (*(right + 1) != '\0') right++;
+            while (left < right) {
+                char tmp = *left;
+                *left = *right;
+                *right = tmp;
+                left++;
+                right--;
+            }
+        }
+
+        int main(void) {
+            int a[] = {1, 2, 3, 4};
+            char s[] = "stressed";
+            reverse_string(s);
+            printf("%d %s\n", sum_ptr(a, a + 4), s);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int sum_ptr(const int *start, const int *end) {
+              int total = 0;
+              for (const int *p = start; p <= end; p++) total += *p;
+              return total;
+          }
+          void reverse_string(char *s) {
+              if (*s == '\0') return;
+              char *l = s, *r = s;
+              while (*(r + 1) != '\0') r++;
+              while (l < r) { char t = *l; *l = *r; *r = t; l++; r--; }
+          }
+          int main(void) { return 0; }
+
+  - id: c-debug-pointers
+    kind: debug
+    title: "Debug: pointer mix-ups"
+    objective: Spot pointers that point to the wrong thing or nowhere.
+    minutes: 10
+    body: |
+      `find_max` should return a pointer to the largest element so the caller can change it, and `main` should double that element. The program crashes or prints nonsense. Find the pointer mistakes.
+    exercise:
+      prompt: |
+        Fix the program so it prints:
+
+        ```
+        Largest: 42
+        After doubling: 4 84 15
+        ```
+      starter: |
+        #include <stdio.h>
+
+        int *find_max(int *a, int n) {
+            int *best = NULL;
+            for (int i = 0; i < n; i++) {
+                if (best == NULL || a[i] > *best) best = a[i];
+            }
+            return best;
+        }
+
+        int main(void) {
+            int values[] = {4, 42, 15};
+            int *m;
+            printf("Largest: %d\n", *m);
+            m = find_max(values, 3);
+            m = m * 2;
+            printf("After doubling: %d %d %d\n", values[0], values[1], values[2]);
+            return 0;
+        }
+      checks:
+        - { type: output, name: Finds and doubles the largest value, expect: "Largest: 42\nAfter doubling: 4 84 15" }
+        - type: test
+          name: find_max returns a pointer into the array
+          code: |
+            int v[] = {3, 9, 1};
+            int *p = find_max(v, 3);
+            verify(p == &v[1], "find_max should return the address of the largest element");
+            verify(find_max(v, 0) == NULL, "find_max of an empty array should return NULL");
+      hints:
+        - "`best = a[i]` stores a value, not an address. You want `best = &a[i];`"
+        - "In main, call find_max *before* printing `*m`, and double through the pointer: `*m = *m * 2;`"
+      solution: |
+        #include <stdio.h>
+
+        int *find_max(int *a, int n) {
+            int *best = NULL;
+            for (int i = 0; i < n; i++) {
+                if (best == NULL || a[i] > *best) best = &a[i];
+            }
+            return best;
+        }
+
+        int main(void) {
+            int values[] = {4, 42, 15};
+            int *m = find_max(values, 3);
+            printf("Largest: %d\n", *m);
+            *m = *m * 2;
+            printf("After doubling: %d %d %d\n", values[0], values[1], values[2]);
+            return 0;
+        }
+
+  - id: c-quiz-pointers
+    kind: quiz
+    title: "Quiz: pointers"
+    objective: Check your understanding of pointers.
+    minutes: 6
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "If `int x = 7; int *p = &x;`, what is `*p`?"
+        choices: ["The address of x", "7", "The address of p", "0"]
+        answer: 1
+        explain: "*p follows the pointer to x, whose value is 7."
+      - q: "Why does `scanf(\"%d\", &n)` need the &?"
+        choices: ["To make n positive", "scanf needs the address so it can store a value in n", "It converts n to text", "It's optional"]
+        answer: 1
+        explain: "Passing the address lets scanf write into your variable."
+      - q: "If `int a[5]; int *p = a;`, what is `*(p + 3)` the same as?"
+        choices: ["a + 3", "a[3]", "a[0] + 3", "&a[3]"]
+        answer: 1
+        explain: "Pointer arithmetic moves by elements; *(a + i) is a[i]."
+      - q: "What happens when you dereference a NULL pointer?"
+        choices: ["You get 0", "Undefined behaviour — usually a crash", "The compiler prevents it", "Nothing"]
+        answer: 1
+        explain: "NULL points nowhere valid. Always check before dereferencing."
+      - q: "In `void f(int *p) { p = NULL; }`, does calling f(&x) change anything for the caller?"
+        choices: ["Yes, x becomes 0", "No — p is a copy of the address; only the copy changes", "Yes, x is deleted", "It doesn't compile"]
+        answer: 1
+        explain: "The pointer itself is passed by value. To change what the caller sees you'd modify *p."

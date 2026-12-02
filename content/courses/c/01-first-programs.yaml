@@ -1,0 +1,550 @@
+id: c-first
+title: First C programs
+level: beginner
+summary: How C programs are built and run, printf, variables and types, arithmetic and reading input with scanf.
+lessons:
+  - id: c-hello
+    kind: lesson
+    title: Hello, C
+    objective: Write a complete C program and understand what each line does.
+    minutes: 10
+    body: |
+      C is one of the most influential programming languages ever made. Operating systems, databases, game engines and the interpreters for languages like Python are written in it. Learning C teaches you how programs really work underneath.
+
+      C is a **compiled** language. When you press **Run**, CODERA first hands your code to a *compiler*, which translates it into machine code. Only then does the program run. If the compiler finds a mistake, nothing runs — you get a **compile error** instead.
+
+      Every C program has the same basic shape:
+
+      ```c
+      #include <stdio.h>
+
+      int main(void) {
+          printf("Hello, world!\n");
+          return 0;
+      }
+      ```
+
+      - `#include <stdio.h>` brings in the *standard input/output* library, which provides `printf`.
+      - `int main(void)` is where the program starts. Every program has exactly one `main`.
+      - The `{ }` braces hold the body of `main`.
+      - `printf` prints text. `\n` is a **newline** — `printf` does *not* add one for you.
+      - Each statement ends with a **semicolon** `;`.
+      - `return 0;` tells the operating system the program finished successfully.
+
+      Comments start with `//` (to the end of the line) or are wrapped in `/* ... */`.
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            // Each printf prints exactly what's in the quotes.
+            printf("Hello, world!\n");
+            printf("C was created in 1972.\n");
+            printf("No newline here... ");
+            printf("so this continues the same line.\n");
+            return 0;
+        }
+    terms:
+      - { term: compiler, meaning: "A program that translates your source code into machine code before it runs." }
+      - { term: main, meaning: "The function where every C program starts." }
+      - { term: "\\n", meaning: "The newline character: moves output to the next line." }
+    mistakes:
+      - { mistake: "Forgetting the semicolon after printf(...)", fix: "Every statement ends with ;. The compiler reports \"expected ';'\" — often on the line after the real mistake." }
+      - { mistake: "Leaving out \\n", fix: "printf never adds a newline itself. Without \\n the next output continues on the same line." }
+    exercise:
+      prompt: |
+        Write a program that prints exactly these three lines:
+
+        ```
+        Hello from C!
+        I am learning to code.
+        Compilers turn code into programs.
+        ```
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            // Print the three lines here
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: Prints the three lines, expect: "Hello from C!\nI am learning to code.\nCompilers turn code into programs." }
+        - { type: source, name: Uses printf, pattern: "printf\\s*\\(", message: "Use printf to print each line." }
+      hints:
+        - "Use one `printf(\"...\\n\");` per line."
+        - "Don't forget `\\n` at the end of each string, and a semicolon after each statement."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            printf("Hello from C!\n");
+            printf("I am learning to code.\n");
+            printf("Compilers turn code into programs.\n");
+            return 0;
+        }
+      alternatives:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              printf("Hello from C!\nI am learning to code.\nCompilers turn code into programs.\n");
+              return 0;
+          }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              printf("Hello from C!");
+              printf("I am learning to code.");
+              printf("Compilers turn code into programs.");
+              return 0;
+          }
+
+  - id: c-variables
+    kind: lesson
+    title: Variables and types
+    objective: Declare int, double and char variables and print them with format specifiers.
+    minutes: 14
+    body: |
+      A **variable** is a named box in memory. In C you must say what **type** of value the box holds when you declare it:
+
+      ```c
+      int age = 21;          // whole numbers
+      double price = 4.99;   // numbers with a fractional part
+      char grade = 'A';      // a single character, in single quotes
+      ```
+
+      To print a variable, `printf` uses **format specifiers** — placeholders that start with `%`:
+
+      | Specifier | Type | Example |
+      |---|---|---|
+      | `%d` | `int` | `printf("%d", age);` |
+      | `%f` | `double` | prints `4.990000` |
+      | `%.2f` | `double`, 2 decimal places | prints `4.99` |
+      | `%c` | `char` | prints `A` |
+      | `%s` | text (a string) | `printf("%s", "hi");` |
+      | `%%` | a literal `%` sign | |
+
+      The values come after the format string, in the same order as the placeholders:
+
+      ```c
+      printf("%c: %d years, costs %.2f\n", grade, age, price);
+      ```
+
+      You can change a variable later with `=`: `age = 22;`. The type never changes.
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            int apples = 12;
+            double weight = 1.75;
+            char size = 'M';
+
+            printf("Apples: %d\n", apples);
+            printf("Weight: %.2f kg\n", weight);
+            printf("Size: %c\n", size);
+
+            apples = apples + 3;   // variables can change
+            printf("Now %d apples, %d%% more than 10\n", apples, (apples - 10) * 10);
+            return 0;
+        }
+    terms:
+      - { term: declaration, meaning: "Introducing a variable with its type, e.g. int count;" }
+      - { term: format specifier, meaning: "A % placeholder in printf, such as %d or %.2f, replaced by a value." }
+    mistakes:
+      - { mistake: "Printing a double with %d (or an int with %f)", fix: "The specifier must match the type. Mismatches print garbage. Clang warns you about this — read the warnings!" }
+      - { mistake: "Using double quotes for a char: char c = \"A\";", fix: "Single quotes for one character ('A'), double quotes for strings (\"A\")." }
+    exercise:
+      prompt: |
+        Declare these variables:
+
+        - an `int` called `year` set to `2024`
+        - a `double` called `temperature` set to `21.5`
+        - a `char` called `initial` set to `'K'`
+
+        Then print exactly:
+
+        ```
+        Year: 2024
+        Temperature: 21.5 degrees
+        Initial: K
+        ```
+
+        Use `%.1f` for the temperature.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            // Declare your variables here
+
+            // Print them here
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: Prints all three values, expect: "Year: 2024\nTemperature: 21.5 degrees\nInitial: K" }
+        - { type: source, name: Declares an int year, pattern: "\\bint\\s+year\\s*=\\s*2024", message: "Declare int year = 2024;" }
+        - { type: source, name: Declares a double temperature, pattern: "\\bdouble\\s+temperature\\s*=", message: "Declare double temperature = 21.5;" }
+        - { type: source, name: Declares a char initial, pattern: "\\bchar\\s+initial\\s*=\\s*'K'", message: "Declare char initial = 'K'; (single quotes)." }
+        - { type: source, name: Prints with format specifiers, pattern: "%d[\\s\\S]*%\\.1f[\\s\\S]*%c", message: "Print the values with %d, %.1f and %c rather than typing them into the text." }
+      hints:
+        - "Declarations look like `int year = 2024;`."
+        - "`printf(\"Temperature: %.1f degrees\\n\", temperature);` prints one decimal place."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int year = 2024;
+            double temperature = 21.5;
+            char initial = 'K';
+
+            printf("Year: %d\n", year);
+            printf("Temperature: %.1f degrees\n", temperature);
+            printf("Initial: %c\n", initial);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int year = 2024;
+              double temperature = 21.5;
+              char initial = 'K';
+              printf("Year: 2024\nTemperature: 21.5 degrees\nInitial: K\n");
+              return 0;
+          }
+
+  - id: c-arithmetic
+    kind: lesson
+    title: Arithmetic and integer division
+    objective: Calculate with + - * / %, and understand why 7 / 2 is 3 in C.
+    minutes: 14
+    body: |
+      C has the usual arithmetic operators: `+`, `-`, `*`, `/`, and `%` (the **remainder**, also called modulo).
+
+      The surprise is **integer division**. When *both* sides of `/` are integers, C throws away the fractional part:
+
+      ```c
+      int a = 7 / 2;        // 3, not 3.5
+      double b = 7 / 2;     // still 3.0! The division happened with ints first.
+      double c = 7.0 / 2;   // 3.5 — one side is a double, so the result is a double
+      double d = (double)7 / 2;  // 3.5 — a *cast* converts 7 to a double first
+      ```
+
+      `%` gives the remainder of integer division: `7 % 2` is `1`, `10 % 5` is `0`. It's handy for "is this even?" (`n % 2 == 0`) and for splitting numbers into parts.
+
+      The usual precedence applies: `*`, `/` and `%` happen before `+` and `-`. Use brackets to make your intention clear.
+
+      Shortcuts: `x += 5;` means `x = x + 5;`, and `x++;` adds one.
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            int total_minutes = 135;
+            int hours = total_minutes / 60;     // integer division
+            int minutes = total_minutes % 60;   // remainder
+            printf("%d minutes = %d h %d min\n", total_minutes, hours, minutes);
+
+            int sum = 7 + 8 + 9;
+            printf("Average (wrong): %d\n", sum / 3 * 1);
+            printf("Average of 7, 8, 10: %.2f\n", (7 + 8 + 10) / 3.0);
+            return 0;
+        }
+    mistakes:
+      - { mistake: "Expecting 5 / 2 to be 2.5", fix: "Integer / integer is an integer. Write 5.0 / 2 or cast: (double)a / b." }
+      - { mistake: "Using % with doubles", fix: "% only works on integers. For doubles use fmod() from <math.h>." }
+    exercise:
+      prompt: |
+        A shop sells boxes that hold **12** eggs. You have `int eggs = 147;`.
+
+        Print exactly:
+
+        ```
+        Full boxes: 12
+        Eggs left over: 3
+        Boxes needed: 13
+        Average per box: 11.31
+        ```
+
+        - **Full boxes** — integer division.
+        - **Eggs left over** — the remainder.
+        - **Boxes needed** — full boxes, plus one more if any are left over (you can do this with arithmetic: `(eggs + 11) / 12`).
+        - **Average per box** — `eggs` divided by boxes needed, as a double, with 2 decimal places.
+
+        Calculate everything from `eggs` — don't type the answers.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int eggs = 147;
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: Correct results for 147 eggs, expect: "Full boxes: 12\nEggs left over: 3\nBoxes needed: 13\nAverage per box: 11.31" }
+        - { type: source, name: Uses integer division and remainder, pattern: "eggs\\s*/\\s*12[\\s\\S]*eggs\\s*%\\s*12|eggs\\s*%\\s*12[\\s\\S]*eggs\\s*/\\s*12", message: "Compute full boxes with eggs / 12 and leftovers with eggs % 12." }
+        - { type: source, name: Doesn't hard-code the answers, pattern: "\"Full boxes: 12", absent: true, message: "Calculate the numbers from eggs instead of typing them." }
+      hints:
+        - "`int full = eggs / 12;` and `int left = eggs % 12;`"
+        - "For the average, make one side a double: `(double)eggs / needed` and print with `%.2f`."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int eggs = 147;
+            int full = eggs / 12;
+            int left = eggs % 12;
+            int needed = (eggs + 11) / 12;
+            printf("Full boxes: %d\n", full);
+            printf("Eggs left over: %d\n", left);
+            printf("Boxes needed: %d\n", needed);
+            printf("Average per box: %.2f\n", (double)eggs / needed);
+            return 0;
+        }
+      alternatives:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int eggs = 147;
+              int full = eggs / 12;
+              int left = eggs % 12;
+              int needed = full;
+              if (left > 0) needed++;
+              printf("Full boxes: %d\nEggs left over: %d\nBoxes needed: %d\n", full, left, needed);
+              printf("Average per box: %.2f\n", eggs / (double)needed);
+              return 0;
+          }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int eggs = 147;
+              int full = eggs / 12;
+              int left = eggs % 12;
+              int needed = (eggs + 11) / 12;
+              printf("Full boxes: %d\n", full);
+              printf("Eggs left over: %d\n", left);
+              printf("Boxes needed: %d\n", needed);
+              printf("Average per box: %.2f\n", (double)(eggs / needed));
+              return 0;
+          }
+
+  - id: c-predict-division
+    kind: predict
+    title: "Predict: types and division"
+    objective: Trace how C evaluates mixed int and double arithmetic.
+    minutes: 6
+    body: Read the program carefully and predict every line of output before running it.
+    predict:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            int a = 9, b = 4;
+            printf("%d\n", a / b);
+            printf("%d\n", a % b);
+            printf("%.2f\n", a / b * 1.0);
+            printf("%.2f\n", (double)a / b);
+            printf("%d\n", -9 / 4);
+            return 0;
+        }
+      explain: |
+        - `9 / 4` with two ints is **2** (the .25 is thrown away).
+        - `9 % 4` is the remainder, **1**.
+        - `a / b * 1.0` is evaluated left to right: `9 / 4` is already `2`, *then* it becomes `2.0` — so **2.00**.
+        - `(double)a / b` converts 9 to 9.0 *before* dividing, so **2.25**.
+        - Integer division in C rounds **towards zero**, so `-9 / 4` is **-2** (not -3).
+
+  - id: c-input
+    kind: lesson
+    title: Reading input with scanf
+    objective: Read numbers and words from the user with scanf.
+    minutes: 15
+    body: |
+      `scanf` reads input typed by the user. Like `printf`, it uses format specifiers — but you must give it the **address** of each variable with `&`, so it knows where to store the value:
+
+      ```c
+      int age;
+      scanf("%d", &age);        // reads a whole number into age
+
+      double height;
+      scanf("%lf", &height);    // note: %lf for double in scanf!
+
+      char name[50];
+      scanf("%49s", name);      // reads one word (no & for char arrays)
+      ```
+
+      - `%d` reads an `int`, `%lf` reads a `double` (in `printf`, `%f` is fine for doubles, but `scanf` needs `%lf`).
+      - `%49s` reads a single word (it stops at a space) into a text buffer of 50 characters. The `49` stops it writing past the end of the buffer — always include a limit. (You'll learn exactly why when we cover arrays.)
+      - `scanf` returns how many values it read successfully. If the user types letters where a number was expected, it returns 0.
+
+      When you press **Run**, type your input in the box below the console and press Enter.
+    example:
+      code: |
+        #include <stdio.h>
+
+        int main(void) {
+            char name[50];
+            int year;
+            printf("Your name: ");
+            scanf("%49s", name);
+            printf("Year you were born: ");
+            scanf("%d", &year);
+            printf("Hi %s! In 2030 you'll turn %d.\n", name, 2030 - year);
+            return 0;
+        }
+      stdin: "Grace\n1990\n"
+    mistakes:
+      - { mistake: "Forgetting the & in scanf(\"%d\", &x)", fix: "scanf needs the address of the variable. Without &, the program usually crashes." }
+      - { mistake: "Using %f to read a double", fix: "In scanf, double needs %lf. %f is for float." }
+    exercise:
+      prompt: |
+        Read two whole numbers (each on its own line) and print their sum, difference and product, exactly like this for the input `7` and `3`:
+
+        ```
+        7 + 3 = 10
+        7 - 3 = 4
+        7 * 3 = 21
+        ```
+
+        Don't print a prompt — just read the numbers.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+            int a, b;
+            // Read a and b, then print the three lines
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: "Works for 7 and 3", stdin: "7\n3\n", expect: "7 + 3 = 10\n7 - 3 = 4\n7 * 3 = 21" }
+        - { type: output, name: "Works for 12 and 20", stdin: "12\n20\n", expect: "12 + 20 = 32\n12 - 20 = -8\n12 * 20 = 240" }
+        - { type: source, name: Uses scanf, pattern: "scanf\\s*\\(", message: "Read the numbers with scanf." }
+      hints:
+        - "`scanf(\"%d\", &a);` reads the first number. Do the same for `b`."
+        - "`printf(\"%d + %d = %d\\n\", a, b, a + b);`"
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            int a, b;
+            scanf("%d", &a);
+            scanf("%d", &b);
+            printf("%d + %d = %d\n", a, b, a + b);
+            printf("%d - %d = %d\n", a, b, a - b);
+            printf("%d * %d = %d\n", a, b, a * b);
+            return 0;
+        }
+      alternatives:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int a, b;
+              scanf("%d %d", &a, &b);
+              printf("%d + %d = %d\n%d - %d = %d\n%d * %d = %d\n", a, b, a + b, a, b, a - b, a, b, a * b);
+              return 0;
+          }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int a = 7, b = 3;
+              printf("%d + %d = %d\n", a, b, a + b);
+              printf("%d - %d = %d\n", a, b, a - b);
+              printf("%d * %d = %d\n", a, b, a * b);
+              return 0;
+          }
+
+  - id: c-temperature
+    kind: challenge
+    title: "Challenge: temperature converter"
+    objective: Combine input, doubles and formatted output in one program.
+    minutes: 12
+    body: |
+      Time to put it together. The formula from Celsius to Fahrenheit is:
+
+      F = C × 9 / 5 + 32
+
+      Watch out for integer division — think about which values are doubles.
+    exercise:
+      prompt: |
+        Read a temperature in Celsius (it may have decimals, e.g. `36.6`) and print it in Fahrenheit and Kelvin (K = C + 273.15), each with **one decimal place**:
+
+        ```
+        36.6 C = 97.9 F = 309.8 K
+        ```
+
+        Print the Celsius value with one decimal place too. No prompt.
+      starter: |
+        #include <stdio.h>
+
+        int main(void) {
+
+            return 0;
+        }
+      checks:
+        - { type: output, name: "36.6 C", stdin: "36.6\n", expect: "36.6 C = 97.9 F = 309.8 K" }
+        - { type: output, name: "-40 C", stdin: "-40\n", expect: "-40.0 C = -40.0 F = 233.1 K" }
+        - { type: output, name: "100 C", stdin: "100\n", expect: "100.0 C = 212.0 F = 373.1 K" }
+      hints:
+        - "Read with `double c; scanf(\"%lf\", &c);`"
+        - "`double f = c * 9 / 5 + 32;` works because c is a double, so every step is done in doubles. Print with `%.1f`."
+      solution: |
+        #include <stdio.h>
+
+        int main(void) {
+            double c;
+            scanf("%lf", &c);
+            double f = c * 9 / 5 + 32;
+            double k = c + 273.15;
+            printf("%.1f C = %.1f F = %.1f K\n", c, f, k);
+            return 0;
+        }
+      wrong:
+        - |
+          #include <stdio.h>
+
+          int main(void) {
+              int c;
+              scanf("%d", &c);
+              printf("%d.0 C = %.1f F = %.1f K\n", c, (double)(c * 9 / 5 + 32), c + 273.15);
+              return 0;
+          }
+
+  - id: c-quiz-first
+    kind: quiz
+    title: "Quiz: first programs"
+    objective: Check your understanding of C basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: What happens when a C program has a compile error?
+        choices: ["It runs until it reaches the error", "Nothing runs — the compiler reports the error first", "The error line is skipped", "It runs but prints a warning"]
+        answer: 1
+        explain: "C is compiled before it runs. If compilation fails there is no program to run."
+      - q: "What does `printf(\"%d\", 17 / 5);` print?"
+        choices: ["3.4", "3", "4", "3.40"]
+        answer: 1
+        explain: "Both operands are ints, so the division is integer division: 3."
+      - q: "Which scanf call correctly reads a double into `x`?"
+        choices: ["scanf(\"%d\", &x);", "scanf(\"%f\", x);", "scanf(\"%lf\", &x);", "scanf(\"%lf\", x);"]
+        answer: 2
+        explain: "scanf needs %lf for a double and the address &x."
+      - q: "What is `17 % 5`?"
+        choices: ["3", "2", "3.4", "0"]
+        answer: 1
+        explain: "17 = 3 × 5 + 2, so the remainder is 2."
+      - q: "Which line declares a character variable correctly?"
+        choices: ["char c = \"y\";", "char c = 'y';", "character c = 'y';", "char c = y;"]
+        answer: 1
+        explain: "Single characters use single quotes."
