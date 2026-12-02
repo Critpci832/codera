@@ -18,7 +18,8 @@ import type { RuntimeProgress } from '../src/shared/types';
 const root = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'codera-test-'));
 // Find a real Python (Windows ships a 'python3' alias that just opens the Store).
-const python = ['python3', 'python'].find(c => spawnSync(c, ['-c', 'print(6*7)'], { encoding: 'utf8' }).stdout?.trim() === '42') ?? '';
+// Resolve the absolute path: the sandboxed runner uses a minimal PATH.
+const python = (['python3', 'python'].map(c => spawnSync(c, ['-c', 'import sys; print(sys.executable)'], { encoding: 'utf8' })).find(r => r.status === 0 && r.stdout.trim())?.stdout.trim() ?? '');
 const itPy = python ? it : it.skip;
 const cfg: EngineConfig = {
   harnessDir: path.join(root, 'resources/harness'), sandboxRoot: path.join(tmp, 'sandbox'),
