@@ -187,6 +187,17 @@ export class UpdateGate {
       this.set({ phase: 'error', canContinue: true, canRetry: true, message: "The update couldn't be installed.", detail: 'Your current version is unchanged and your progress is safe.' });
       return;
     }
+    // The feed exists but has nothing published yet (new repo, or every release is a draft):
+    // there is nothing to install, so this is "up to date", not a problem to show the learner.
+    const checking = this.status.phase === 'checking' || this.status.phase === 'just-updated';
+    if (checking && /No published versions|Unable to find latest version|HttpError: 404|latest\.yml.*(404|not found)|Cannot find latest\.yml/i.test(raw)) {
+      this.clearCheckTimer();
+      this.running = false;
+      this.log('no published release found; treating as up to date');
+      this.set({ phase: 'up-to-date', canContinue: true, canRetry: false });
+      this.open();
+      return;
+    }
     const offline = /ENOTFOUND|EAI_AGAIN|ENETUNREACH|ECONNREFUSED|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_NETWORK_CHANGED|ERR_CONTENT_LENGTH_MISMATCH|ERR_PROXY|ETIMEDOUT|ECONNRESET|socket hang up|net::ERR_/i.test(raw);
     const downloading = this.status.phase === 'downloading' || this.status.phase === 'verifying';
     const verify = /sha512|checksum|signature|not signed|publisher/i.test(raw);
