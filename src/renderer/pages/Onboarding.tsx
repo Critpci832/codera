@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../lib/store';
 import { LogoMark } from '../components/Logo';
-import { LangBadge, LangDropdown } from '../components/LangDropdown';
-import { IconArrowRight, IconArrowLeft } from '../components/Icons';
+import { LangBadge, STATUS_LABEL } from '../components/LangDropdown';
+import { IconArrowRight, IconArrowLeft, IconCheck } from '../components/Icons';
 import { fmtMinutes } from '../lib/text';
 
 const LEVELS = [
@@ -19,16 +19,23 @@ const GOALS = [
   { id: 'general', title: 'Not sure yet', desc: 'I want solid foundations first' },
 ];
 
-export function recommend(goal: string, exp: string): string[] {
-  const m: Record<string, string[]> = {
-    web: exp === 'beginner' ? ['html', 'javascript'] : ['javascript', 'typescript', 'html'],
-    data: ['python', 'sql'],
-    automation: ['python', 'javascript'],
-    apps: exp === 'experienced' ? ['typescript', 'python'] : ['python', 'javascript'],
-    games: ['python', 'javascript'],
-    general: ['python', 'javascript'],
-  };
-  return m[goal] ?? ['python'];
+const BY_GOAL = (exp: string): Record<string, string[]> => ({
+  web: exp === 'beginner' ? ['html', 'javascript'] : ['javascript', 'typescript', 'html'],
+  data: ['python', 'sql'],
+  automation: ['python', 'javascript'],
+  apps: exp === 'experienced' ? ['typescript', 'python'] : ['python', 'javascript'],
+  games: ['python', 'javascript'],
+  general: ['python', 'javascript'],
+});
+
+/** Ranks languages across every chosen goal: languages that serve more goals, and rank higher within them, come first. */
+export function recommend(goals: string | string[], exp: string): string[] {
+  const list = (Array.isArray(goals) ? goals : [goals]).filter(Boolean);
+  const m = BY_GOAL(exp);
+  if (!list.length) return ['python'];
+  const score = new Map<string, number>();
+  list.forEach(g => (m[g] ?? ['python']).forEach((id, i) => score.set(id, (score.get(id) ?? 0) + 10 - i * 3)));
+  return [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 }
 
 export function Onboarding() {
@@ -36,8 +43,9 @@ export function Onboarding() {
   const [step, setStep] = useState(0);
   const [name, setName] = useState(app.state.profile.name ?? '');
   const [exp, setExp] = useState<string>(app.state.profile.experience ?? '');
-  const [goal, setGoal] = useState<string>(app.state.profile.goal ?? '');
-  const recs = useMemo(() => recommend(goal, exp).filter(id => app.catalog.courses.some(c => c.language === id)), [goal, exp]);
+  const [goals, setGoals] = useState<string[]>(app.state.profile.goals ?? (app.state.profile.goal ? [app.state.profile.goal] : []));
+  const toggleGoal = (id: string) => { setChoice(''); setGoals(g => g.includes(id) ? g.filter(x => x !== id) : [...g, id]); };
+  const recs = useMemo(() => recommend(goals, exp).filter(id => app.catalog.courses.some(c => c.language === id)), [goals, exp]);
   const [choice, setChoice] = useState<string>('');
   const lang = app.language(choice || recs[0]);
   const course = app.catalog.courses.find(c => c.language === lang?.id);
@@ -52,7 +60,7 @@ export function Onboarding() {
   const finish = async () => {
     if (!course) return;
     const first = startLesson()!;
-    app.update(s => ({ ...s, profile: { ...s.profile, onboarded: true, name: name.trim() || undefined, experience: exp as any, goal, recommendedCourse: course.id, recommendedLesson: first }, lastCourseId: course.id }));
+    app.update(s => ({ ...s, profile: { ...s.profile, onboarded: true, name: name.trim() || undefined, experience: exp as any, goal: goals[0], goals, recommendedCourse: course.id, recommendedLesson: first }, lastCourseId: course.id }));
     app.go({ name: 'course', courseId: course.id });
     if (lang?.runtime === 'python') app.ensureRuntime('python');
   };
@@ -79,8 +87,13 @@ export function Onboarding() {
         {step === 2 && (
           <>
             <h1>What would you like to build?</h1>
-            <p className="sub">We'll recommend a language and course that fits.</p>
-            <div className="option-grid">{GOALS.map(g => <button key={g.id} className={`option ${goal === g.id ? 'sel' : ''}`} onClick={() => { setGoal(g.id); setChoice(''); }} aria-pressed={goal === g.id}><b>{g.title}</b><span>{g.desc}</span></button>)}</div>
+            <p className="sub">Pick as many as you like. We'll recommend a language and course that fits them all.</p>
+            <div className="option-grid">{GOALS.map(g => {
+              const on = goals.includes(g.id);
+              return <button key={g.id} className={`option multi ${on ? 'sel' : ''}`} onClick={() => toggleGoal(g.id)} aria-pressed={on}>
+                <span className="option-check" aria-hidden>{on && <IconCheck size={12} />}</span><b>{g.title}</b><span>{g.desc}</span></button>;
+            })}</div>
+            <div className="muted small" style={{ marginTop: -8 }}>{goals.length === 0 ? 'Choose at least one.' : `${goals.length} selected`}</div>
           </>
         )}
         {step === 3 && lang && course && (
@@ -92,9 +105,16 @@ export function Onboarding() {
               <p style={{ marginBottom: 0 }}>{course.description}</p>
               <p className="muted small" style={{ marginBottom: 0 }}>{exp === 'experienced' ? 'You will start at the first intermediate module; the fundamentals remain available for a quick review.' : exp === 'some' ? 'You will start at module 2; module 1 is there for a refresher.' : 'You will start from the very first lesson.'}</p>
             </div>
-            <div style={{ marginTop: 16 }}>
-              <div className="muted small" style={{ marginBottom: 6 }}>Or pick a different language:</div>
-              <LangDropdown languages={app.catalog.languages.filter(l => l.status !== 'development')} value={lang.id} onChange={setChoice} />
+            <div style={{ marginTop: 18 }}>
+              <div className="muted small" style={{ marginBottom: 8 }}>Or pick a different language:</div>
+              <div className="lang-pick" role="radiogroup" aria-label="Language">
+                {app.catalog.languages.filter(l => l.status !== 'development').map(l => (
+                  <button key={l.id} role="radio" aria-checked={l.id === lang.id} className={`lang-pick-item ${l.id === lang.id ? 'sel' : ''}`} onClick={() => setChoice(l.id)}>
+                    <LangBadge l={l} sm />
+                    <span className="lang-pick-text"><b>{l.name}</b><span>{recs.includes(l.id) ? '★ Recommended' : STATUS_LABEL[l.status]}</span></span>
+                  </button>
+                ))}
+              </div>
             </div>
           </>
         )}
@@ -102,7 +122,7 @@ export function Onboarding() {
           {step > 0 && <button className="btn ghost" onClick={() => setStep(s => s - 1)}><IconArrowLeft size={15} /> Back</button>}
           <div className="spacer" />
           {step === 0 && <button className="btn ghost" onClick={() => { app.update(s => ({ ...s, profile: { ...s.profile, onboarded: true } })); app.go({ name: 'catalog' }); }}>Skip — I'll browse</button>}
-          {step < 3 && <button className="btn primary" disabled={(step === 1 && !exp) || (step === 2 && !goal)} onClick={() => setStep(s => s + 1)}>Continue <IconArrowRight size={15} /></button>}
+          {step < 3 && <button className="btn primary" disabled={(step === 1 && !exp) || (step === 2 && goals.length === 0)} onClick={() => setStep(s => s + 1)}>Continue <IconArrowRight size={15} /></button>}
           {step === 3 && <button className="btn primary lg" onClick={finish}>Start learning <IconArrowRight size={15} /></button>}
         </div>
       </div>

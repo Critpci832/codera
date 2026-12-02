@@ -33,4 +33,8 @@ contextBridge.exposeInMainWorld('codera', {
   onUpdateStatus: on('update:status'),
   retryUpdate: () => ipcRenderer.send('update:retry'),
   continueWithoutUpdate: () => ipcRenderer.send('update:continue'),
+  platform: process.platform,
+  windowControl: (action: 'minimize' | 'maximize' | 'close') => ipcRenderer.send('window:control', action),
+  windowState: () => ipcRenderer.invoke('window:state'),
+  onWindowState: on('window:state'),
 });

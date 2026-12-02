@@ -222,7 +222,8 @@ export interface Profile {
   onboarded: boolean;
   name?: string;
   experience?: 'beginner' | 'some' | 'experienced';
-  goal?: string;
+  goal?: string;            // first chosen goal (kept for older saves)
+  goals?: string[];
   recommendedCourse?: string;
   recommendedLesson?: string;
 }

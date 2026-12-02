@@ -14,6 +14,7 @@ import { Playground } from './pages/Playground';
 import { Onboarding } from './pages/Onboarding';
 import { RuntimeModal } from './components/RuntimeModal';
 import { LangBadge } from './components/LangDropdown';
+import { TitleBar } from './components/TitleBar';
 import { UpdateScreen } from './components/UpdateScreen';
 import type { UpdateStatus } from './api';
 import { IconTrophy, IconCheck, IconBulb } from './components/Icons';
@@ -124,11 +125,14 @@ export function App() {
     }
   }, [boot, minDone]);
 
-  if (err) return <div className="empty"><h2>CODERA couldn’t start</h2><p>{err}</p></div>;
   return (
     <>
-      {boot && <AppProvider initial={boot.state} catalog={boot.catalog}><Shell /><UpdatedNotice from={status?.updatedFrom} /></AppProvider>}
-      {!gone && status && <UpdateScreen status={status} leaving={leaving} />}
+      <TitleBar />
+      <div className="window-body">
+        {err && <div className="empty"><h2>CODERA couldn’t start</h2><p>{err}</p></div>}
+        {boot && <AppProvider initial={boot.state} catalog={boot.catalog}><Shell /><UpdatedNotice from={status?.updatedFrom} /></AppProvider>}
+        {!gone && status && <UpdateScreen status={status} leaving={leaving} />}
+      </div>
     </>
   );
 }

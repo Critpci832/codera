@@ -7,7 +7,12 @@ export interface UpdateStatus {
   canContinue: boolean; canRetry: boolean; updatedFrom?: string; open?: boolean;
 }
 
+export interface WindowState { maximized: boolean; focused: boolean; fullscreen: boolean }
 export interface CoderaApi {
+  platform: string;
+  windowControl(action: 'minimize' | 'maximize' | 'close'): void;
+  windowState(): Promise<WindowState>;
+  onWindowState(cb: (s: WindowState) => void): () => void;
   updateStatus(): Promise<UpdateStatus>;
   onUpdateStatus(cb: (s: UpdateStatus) => void): () => void;
   retryUpdate(): void;

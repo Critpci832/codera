@@ -71,6 +71,8 @@ function createWindow() {
     icon: path.join(resources, isDev ? 'build/icon.png' : 'icon.png'),
     show: false,
     autoHideMenuBar: true,
+    // CODERA draws its own macOS-style title bar. On macOS keep the real traffic lights.
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : { frame: false }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -80,6 +82,8 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => win?.show());
+  const pushWinState = () => { if (win && !win.isDestroyed()) win.webContents.send('window:state', winState()); };
+  for (const ev of ['maximize', 'unmaximize', 'focus', 'blur', 'enter-full-screen', 'leave-full-screen'] as const) win.on(ev as any, pushWinState);
   // Never let lesson content navigate the app window or open popups.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) shell.openExternal(url);
@@ -90,7 +94,18 @@ function createWindow() {
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 }
 
+function winState() {
+  return { maximized: !!win?.isMaximized(), focused: !!win?.isFocused(), fullscreen: !!win?.isFullScreen() };
+}
+
 function registerIpc() {
+  ipcMain.handle('window:state', () => winState());
+  ipcMain.on('window:control', (_e, action: string) => {
+    if (!win) return;
+    if (action === 'minimize') win.minimize();
+    else if (action === 'maximize') { if (win.isFullScreen()) win.setFullScreen(false); else if (win.isMaximized()) win.unmaximize(); else win.maximize(); }
+    else if (action === 'close') win.close();
+  });
   // Course data and progress are only served once the update gate has opened.
   ipcMain.handle('catalog:get', async () => { await gate.whenOpen(); return content.getCatalog(); });
   ipcMain.handle('course:get', async (_e, id: string) => { await gate.whenOpen(); return content.getCourse(id); });
