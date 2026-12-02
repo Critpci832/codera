@@ -45,8 +45,11 @@ async function setExeResources(exePath) {
 }
 
 const builder = require('electron-builder');
+// electron-builder already reads `build` from package.json and deep-merges this on top.
+// Arrays (like `publish`) don't merge cleanly, so leave them to package.json.
+const { publish: _fromPackageJson, ...buildBase } = structuredClone(pkg.build);
 const config = {
-  ...pkg.build,
+  ...buildBase,
   win: { ...pkg.build.win, signAndEditExecutable: !cross },
   afterPack: async (ctx) => {
     if (cross && ctx.electronPlatformName === 'win32') {
