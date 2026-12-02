@@ -29,8 +29,8 @@ export function RuntimeProgressView({ p }: { p: RuntimeProgress | null }) {
   return (
     <div className="stack" style={{ gap: 8, marginTop: 14 }} aria-live="polite">
       <div className="row"><b>{label[p.phase]}</b><div className="spacer" />{p.phase === 'downloading' && p.total ? <span className="muted small">{fmtBytes(p.received ?? 0)} / {fmtBytes(p.total)}{p.bytesPerSec ? ` · ${fmtBytes(p.bytesPerSec)}/s` : ''}</span> : null}</div>
-      {(p.phase === 'downloading' || p.phase === 'connecting' || p.phase === 'retrying') && <Bar value={pct} />}
-      {(p.phase === 'verifying' || p.phase === 'extracting' || p.phase === 'testing') && <Bar value={1} />}
+      {p.phase === 'downloading' && p.total ? <Bar value={pct} lg /> : null}
+      {(p.phase === 'connecting' || p.phase === 'retrying' || p.phase === 'verifying' || p.phase === 'extracting' || p.phase === 'testing' || (p.phase === 'downloading' && !p.total)) && <div className="bar lg indeterminate" aria-hidden><i /></div>}
       {p.message && <div className={p.phase === 'error' ? 'friendly' : 'muted small'}>{p.message}</div>}
     </div>
   );
@@ -51,7 +51,7 @@ export function RuntimeModal() {
   return (
     <div className="backdrop" role="dialog" aria-modal="true" aria-labelledby="rt-title">
       <div className="modal">
-        <div className="row"><IconDownload size={22} /><h2 id="rt-title" style={{ margin: 0 }}>Set up {status?.name ?? req.id}</h2></div>
+        <div className="row" style={{ gap: 14 }}><span className="modal-ico"><IconDownload size={22} /></span><h2 id="rt-title" style={{ margin: 0 }}>Set up {status?.name ?? req.id}</h2></div>
         {status && !status.supported ? (
           <p>This runtime isn't available for your system yet.</p>
         ) : (

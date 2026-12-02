@@ -21,7 +21,7 @@ export function Catalog() {
   return (
     <div className="page"><div className="page-inner">
       <div className="page-head">
-        <div><h1>Courses</h1><p className="sub">{app.catalog.languages.filter(l => l.status !== 'development').length} languages with runnable courses · {app.catalog.languages.filter(l => l.status === 'development').length} in development</p></div>
+        <div><div className="eyebrow">Catalogue</div><h1>Courses</h1><p className="sub">{app.catalog.languages.filter(l => l.status !== 'development').length} languages with runnable courses · {app.catalog.languages.filter(l => l.status === 'development').length} in development</p></div>
       </div>
       <div className="row wrap" style={{ marginBottom: 20 }}>
         <div style={{ position: 'relative', flex: '1 1 320px', maxWidth: 420 }}>
@@ -32,7 +32,7 @@ export function Catalog() {
           {(['all', 'full', 'early', 'development'] as const).map(f => <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{f === 'all' ? 'All' : STATUS_LABEL[f]}</button>)}
         </div>
       </div>
-      <div className="grid cols-3">
+      <div className="grid cols-3 stagger" key={filter + q}>
         {list.map(l => {
           const course = app.catalog.courses.find(c => c.language === l.id);
           const st = course ? courseStats(course, app.state.courses[course.id]) : null;
@@ -48,7 +48,7 @@ export function Catalog() {
           );
         })}
       </div>
-      {list.length === 0 && <div className="empty">No languages match your search.</div>}
+      {list.length === 0 && <div className="empty"><span className="empty-ico"><IconSearch /></span><b style={{ color: 'var(--text)' }}>No languages match “{q}”</b><span>Try a goal like “web”, “data” or “games”.</span><button className="btn sm" onClick={() => { setQ(''); setFilter('all'); }}>Clear search</button></div>}
     </div></div>
   );
 }

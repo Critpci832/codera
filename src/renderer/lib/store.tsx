@@ -10,7 +10,7 @@ export type Route =
   | { name: 'lesson'; courseId: string; lessonId: string }
   | { name: 'playground'; language?: string };
 
-interface Toast { id: number; title: string; body?: string; kind?: 'achievement' | 'info' }
+interface Toast { id: number; title: string; body?: string; kind?: 'achievement' | 'info' | 'success' }
 
 interface Ctx {
   state: AppState;

@@ -1,12 +1,15 @@
 # CODERA
 
-A desktop coding school for Windows: structured courses, a real code editor, real code execution, projects and saved progress, all in one app.
+A desktop coding school for Windows: structured courses, a real code editor, real code execution, projects and saved progress, all in one app. It updates itself automatically from GitHub Releases.
+
+**Download:** the latest installer is on the [Releases page](https://github.com/Critpci832/codera/releases/latest).
 
 | | |
 |---|---|
 | **Stack** | Electron 33 · React 18 · TypeScript · CodeMirror 6 · electron-builder (NSIS) |
 | **Courses** | Python (full) · JavaScript (full) · HTML & CSS (full) · SQL (full) · TypeScript (early access) · 13 more languages with a planned curriculum (in development) |
 | **Content** | 165 lessons in 32 modules, including 7 multi-step projects and 4 final assessments |
+| **Updates** | electron-updater + GitHub Releases, checked on every launch behind a branded update screen (see [docs/UPDATES.md](docs/UPDATES.md)) |
 | **Execution** | Python 3.12 (downloaded on first use, SHA-256 verified) · Node.js (bundled) · TypeScript compiler (bundled) · SQLite/WASM (bundled) · Chromium live preview (bundled) |
 
 ---
@@ -51,6 +54,10 @@ A desktop coding school for Windows: structured courses, a real code editor, rea
 Completion is earned only by passing checks, quizzes, project milestones and assessments. Nothing is marked done by clicking Next. Progress, code, project files, quiz answers and settings are saved automatically, and you resume exactly where you left off.
 
 The core experience needs no account, subscription or API key. Once a runtime is installed, everything works offline.
+
+## Releasing a new version
+
+Bump the version in `package.json`, update `build/release-notes.md`, then `git tag vX.Y.Z && git push origin main vX.Y.Z`. GitHub Actions tests, builds and publishes the release, and installed copies update themselves on their next launch. Full details are in [docs/UPDATES.md](docs/UPDATES.md).
 
 ## Building the Windows installer
 
@@ -160,4 +167,4 @@ All of this ran in a Linux build environment:
 - **Isolation is process-level, not a security sandbox.** Learners run their own code; see the isolation doc for what's enforced and what isn't.
 - **JavaScript lessons use a CODERA-provided synchronous `prompt()`,** mirroring the browser function, for console input. Real Node programs use `readline`; the course says so.
 - **Python is ~21 MB and downloaded on first use.** All other runtimes are bundled, so the installer is about 86 MB.
-- **No auto-update** and no code signing are configured.
+- **Code signing needs your certificate** (see docs/UPDATES.md). Until then, SmartScreen warns on first install. Updates are still SHA-512 verified.

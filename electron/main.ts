@@ -9,6 +9,7 @@ import { StateStore } from './store';
 import { startRun, runChecks, RuntimeMissingError, type EngineConfig } from './runner/engine';
 import { killAll, sweepOldWorkspaces } from './runner/process';
 import { RuntimeManager, type Fetcher } from './runtimes/manager';
+import { UpdateGate } from './updater';
 import type { AppState, CheckRequest, RunRequest } from '../src/shared/types';
 
 const isDev = !app.isPackaged;
@@ -24,7 +25,9 @@ let win: BrowserWindow | null = null;
 const content = new ContentStore(contentDir);
 let store: StateStore;
 let runtimes: RuntimeManager;
+let gate: UpdateGate;
 const runs = new Map<string, ReturnType<typeof startRun>>();
+let gateIsOpen = false;
 
 // Downloads go through Chromium's network stack so system proxy settings are honoured.
 const electronFetcher: Fetcher = (url, headers, signal) => new Promise((resolve, reject) => {
@@ -88,10 +91,15 @@ function createWindow() {
 }
 
 function registerIpc() {
-  ipcMain.handle('catalog:get', () => content.getCatalog());
-  ipcMain.handle('course:get', (_e, id: string) => content.getCourse(id));
-  ipcMain.handle('state:get', () => store.get());
-  ipcMain.on('state:set', (_e, s: AppState) => store.set(s));
+  // Course data and progress are only served once the update gate has opened.
+  ipcMain.handle('catalog:get', async () => { await gate.whenOpen(); return content.getCatalog(); });
+  ipcMain.handle('course:get', async (_e, id: string) => { await gate.whenOpen(); return content.getCourse(id); });
+  ipcMain.handle('state:get', async () => { await gate.whenOpen(); return store.get(); });
+  ipcMain.on('state:set', (_e, s: AppState) => { if (gateIsOpen) store.set(s); });
+
+  ipcMain.handle('update:status', () => ({ ...gate.current, open: gateIsOpen }));
+  ipcMain.on('update:retry', () => gate.retry());
+  ipcMain.on('update:continue', () => gate.continueOffline());
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, userData, contentDir, electron: process.versions.electron }));
   ipcMain.handle('app:openData', () => shell.openPath(userData));
   ipcMain.on('theme:set', (_e, t: 'dark' | 'light') => { nativeTheme.themeSource = t; win?.setBackgroundColor(t === 'light' ? '#F6F8FC' : '#0A0F1C'); });
@@ -156,8 +164,17 @@ else {
       await session.defaultSession.setProxy({ proxyRules: process.env.HTTPS_PROXY.replace(/^https?:\/\//, '') });
     }
     sweepOldWorkspaces(sandboxRoot, 0);
+    gate = new UpdateGate(userData, () => {
+      killAll();
+      store.flush();
+      // Let the freshly installed version start even if this process is still shutting down.
+      app.releaseSingleInstanceLock();
+    });
+    gate.onChange((st) => send('update:status', st));
+    gate.whenOpen().then(() => { gateIsOpen = true; send('update:status', { ...gate.current, open: true }); });
     registerIpc();
     createWindow();
+    win!.webContents.once('did-finish-load', () => gate.start());
   });
   app.on('before-quit', () => { killAll(); store?.flush(); });
   app.on('window-all-closed', () => app.quit());

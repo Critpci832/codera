@@ -19,7 +19,8 @@ import { DEFAULT_ENTRY } from '../src/shared/types';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const contentDir = path.join(root, 'content');
 const req = createRequire(import.meta.url);
-const pythonExe = process.env.CODERA_PYTHON || (spawnSync('python3', ['--version']).status === 0 ? 'python3' : 'python');
+// Windows has a 'python3' alias that only opens the Microsoft Store, so test that it really runs.
+const pythonExe = process.env.CODERA_PYTHON || (['python3', 'python'].find(c => spawnSync(c, ['-c', 'print(6*7)'], { encoding: 'utf8' }).stdout?.trim() === '42') ?? 'python');
 const cfg: EngineConfig = {
   harnessDir: path.join(root, 'resources/harness'),
   sandboxRoot: path.join(os.tmpdir(), 'codera-validate'),

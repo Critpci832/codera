@@ -211,6 +211,7 @@ export function CodeWorkspace(p: WorkspaceProps) {
             : <form onSubmit={(e) => { e.preventDefault(); addFile(); }}><input autoFocus className="input" style={{ width: 150, padding: '4px 8px' }} placeholder="name.ext" value={newName} onChange={e => setNewName(e.target.value)} onBlur={addFile} onKeyDown={e => { if (e.key === 'Escape') setNewName(null); }} aria-label="New file name" /></form>)}
         </div>
         <div className="spacer" />
+        {running && <span className="run-pill" role="status"><i /> Running</span>}
         {running
           ? <button className="btn sm danger" onClick={stop} title="Stop"><IconStop size={14} /> Stop</button>
           : <button className="btn sm primary" onClick={run} title="Run (Ctrl+Enter)" disabled={p.readOnly && runtime === 'sqljs'}><IconPlay size={14} /> Run <kbd>Ctrl+↵</kbd></button>}

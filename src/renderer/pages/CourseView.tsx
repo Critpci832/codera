@@ -17,7 +17,7 @@ export function CourseView({ courseId }: { courseId: string }) {
   const [confirmReset, setConfirmReset] = useState(false);
   useEffect(() => { app.getCourse(courseId).then(setCourse); }, [courseId]);
   const summary = app.catalog.courses.find(c => c.id === courseId)!;
-  if (!course || !summary) return <div className="page"><div className="empty">Loading…</div></div>;
+  if (!course || !summary) return <div className="page"><div className="page-inner stack"><div className="skeleton" style={{ height: 210, borderRadius: 22 }} />{[0, 1, 2, 3].map(i => <div key={i} className="skeleton" style={{ height: 68, borderRadius: 16 }} />)}</div></div>;
   const lang = app.language(course.language)!;
   const cp = app.state.courses[course.id];
   const st = courseStats(summary, cp);
@@ -52,7 +52,7 @@ export function CourseView({ courseId }: { courseId: string }) {
 
   return (
     <div className="page"><div className="page-inner">
-      <div className="card" style={{ marginBottom: 20, background: 'linear-gradient(135deg, rgba(37,99,235,.14), transparent 60%), var(--panel)' }}>
+      <div className="course-hero">
         <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
           <LangBadge l={lang} />
           <div style={{ flex: 1 }}>
@@ -67,7 +67,7 @@ export function CourseView({ courseId }: { courseId: string }) {
             <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--text-2)' }}>{course.outcomes.map(o => <li key={o}>{o}</li>)}</ul>
           </div>
           <div className="stack">
-            <div className="row"><div style={{ flex: 1 }}><Bar value={st.pct} /></div><span className="muted small">{st.done} / {st.total} complete</span></div>
+            <div className="row"><div style={{ flex: 1 }}><Bar value={st.pct} lg /></div><span className="muted small">{st.done} / {st.total} complete · {Math.round(st.pct * 100)}%</span></div>
             <div className="row wrap">
               {next && <button className="btn primary lg" onClick={startOrContinue}><IconPlay size={15} /> {st.done ? 'Continue' : 'Start course'}</button>}
               <button className="btn" onClick={exportProjects}><IconDownload size={15} /> Export my code</button>
@@ -80,7 +80,7 @@ export function CourseView({ courseId }: { courseId: string }) {
       </div>
 
       <h2>Roadmap</h2>
-      <div className="roadmap">
+      <div className="roadmap stagger">
         {course.modules.map((m, mi) => {
           const done = m.lessons.filter(l => cp?.lessons[l.id]?.status === 'completed').length;
           const complete = done === m.lessons.length;
@@ -92,10 +92,11 @@ export function CourseView({ courseId }: { courseId: string }) {
                   <div className="row wrap"><b>{m.title}</b><span className={`chip ${m.level}`}>{m.level}</span></div>
                   <div className="muted small">{m.summary}</div>
                 </div>
-                <span className="muted small">{done}/{m.lessons.length}</span>
-                <span style={{ transform: isOpen(m.id) ? 'rotate(180deg)' : undefined, transition: 'transform .15s' }}><IconChevron size={16} /></span>
+                <div className="module-progress"><Bar value={done / m.lessons.length} /></div>
+                <span className="muted small" style={{ width: 40, textAlign: 'right' }}>{done}/{m.lessons.length}</span>
+                <span className="chev" style={{ transform: isOpen(m.id) ? 'rotate(180deg)' : undefined }}><IconChevron size={16} /></span>
               </button>
-              {isOpen(m.id) && m.lessons.map(l => {
+              {isOpen(m.id) && <div className="module-body">{m.lessons.map(l => {
                 const lp = cp?.lessons[l.id];
                 return (
                   <button key={l.id} className={`lesson-row ${l.id === next ? 'next' : ''}`} onClick={() => app.go({ name: 'lesson', courseId: course.id, lessonId: l.id })}>
@@ -106,7 +107,7 @@ export function CourseView({ courseId }: { courseId: string }) {
                     <span className="muted small">{l.minutes ?? 10} min</span>
                   </button>
                 );
-              })}
+              })}</div>}
             </div>
           );
         })}

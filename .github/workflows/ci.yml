@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run
+      - name: Validate course content (Windows)
+        if: runner.os == 'Windows'
+        run: npx tsx scripts/validate-content.ts
+      - name: Validate course content (Linux, HTML checks under Xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npx tsx scripts/validate-content.ts

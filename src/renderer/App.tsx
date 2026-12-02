@@ -14,6 +14,12 @@ import { Playground } from './pages/Playground';
 import { Onboarding } from './pages/Onboarding';
 import { RuntimeModal } from './components/RuntimeModal';
 import { LangBadge } from './components/LangDropdown';
+import { UpdateScreen } from './components/UpdateScreen';
+import type { UpdateStatus } from './api';
+import { IconTrophy, IconCheck, IconBulb } from './components/Icons';
+
+let appVersion = '';
+function routeKey(r: Route) { return r.name === 'lesson' ? `lesson:${r.courseId}:${r.lessonId}` : r.name === 'course' ? `course:${r.courseId}` : r.name === 'language' ? `lang:${r.langId}` : r.name; }
 
 function Shell() {
   const app = useApp();
@@ -46,10 +52,12 @@ function Shell() {
         })}
         <div className="side-foot">
           <button className={`nav-btn ${r.name === 'settings' ? 'active' : ''}`} onClick={() => app.go({ name: 'settings' })} title="Settings"><IconSettings /><span className="label">Settings</span></button>
-          <button className="nav-btn" onClick={() => setCollapsed(c => !c)} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-label="Toggle sidebar"><IconMenu /><span className="label">Collapse</span></button>
+          <button className="nav-btn" onClick={() => setCollapsed(c => !c)} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-label="Toggle sidebar"><IconMenu /><span className="label">{collapsed ? 'Expand' : 'Collapse'}</span></button>
+          <div className="side-version">CODERA v{appVersion}</div>
         </div>
       </nav>
       <main className="main">
+        <div className="route" key={routeKey(r)}>
         {r.name === 'home' && <Home />}
         {r.name === 'catalog' && <CatalogPage />}
         {r.name === 'course' && <CourseView key={r.courseId} courseId={r.courseId} />}
@@ -58,6 +66,7 @@ function Shell() {
         {r.name === 'progress' && <Progress />}
         {r.name === 'settings' && <Settings />}
         {r.name === 'playground' && <Playground language={r.language} />}
+        </div>
       </main>
       <RuntimeModal />
       <Toasts />
@@ -67,19 +76,67 @@ function Shell() {
 
 function Toasts() {
   const { toasts } = useApp();
-  return <div className="toasts" aria-live="polite">{toasts.map(t => <div key={t.id} className={`toast ${t.kind ?? ''}`}><b>{t.title}</b>{t.body && <div className="muted small">{t.body}</div>}</div>)}</div>;
+  return (
+    <div className="toasts" aria-live="polite">
+      {toasts.map(t => (
+        <div key={t.id} className={`toast ${t.kind ?? ''}`} role="status">
+          <span className="toast-ico">{t.kind === 'achievement' ? <IconTrophy size={16} /> : t.kind === 'success' ? <IconCheck size={16} /> : <IconBulb size={16} />}</span>
+          <div style={{ minWidth: 0 }}><b>{t.title}</b>{t.body && <div className="muted small" style={{ overflowWrap: 'anywhere' }}>{t.body}</div>}</div>
+          <span className="life" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 export function App() {
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [boot, setBoot] = useState<{ state: AppState; catalog: Catalog } | null>(null);
+  const [minDone, setMinDone] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [gone, setGone] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
   useEffect(() => {
+    // Short branded intro; never holds the app back longer than this.
+    const t = setTimeout(() => setMinDone(true), reducedMotion() ? 0 : 1200);
+    api().updateStatus().then(s => { setStatus(s); appVersion = s.currentVersion; });
+    const off = api().onUpdateStatus(s => setStatus(prev => ({ ...prev, ...s })));
+    return () => { clearTimeout(t); off(); };
+  }, []);
+
+  // The main process only serves course data and progress once the gate is open.
+  useEffect(() => {
+    if (!status?.open || boot) return;
     Promise.all([api().getState(), api().catalog()]).then(([state, catalog]) => {
       document.documentElement.dataset.theme = state.settings.theme;
+      document.documentElement.dataset.motion = state.settings.reduceMotion ? 'reduce' : 'full';
       setBoot({ state, catalog });
     }).catch(e => setErr(String(e?.message || e)));
+  }, [status?.open]);
+
+  useEffect(() => {
+    if (boot && minDone && !leaving) {
+      setLeaving(true);
+      setTimeout(() => setGone(true), reducedMotion() ? 0 : 420);
+    }
+  }, [boot, minDone]);
+
+  if (err) return <div className="empty"><h2>CODERA couldn’t start</h2><p>{err}</p></div>;
+  return (
+    <>
+      {boot && <AppProvider initial={boot.state} catalog={boot.catalog}><Shell /><UpdatedNotice from={status?.updatedFrom} /></AppProvider>}
+      {!gone && status && <UpdateScreen status={status} leaving={leaving} />}
+    </>
+  );
+}
+
+function UpdatedNotice({ from }: { from?: string }) {
+  const app = useApp();
+  useEffect(() => {
+    if (from) setTimeout(() => app.toast({ title: `Updated to CODERA v${appVersion}`, body: `Your progress, code and settings were kept (previous version: v${from}).`, kind: 'success' }), 600);
   }, []);
-  if (err) return <div className="empty"><h2>CODERA couldn't start</h2><p>{err}</p></div>;
-  if (!boot) return <div className="onboard"><div className="row"><LogoMark size={40} /><IconBook /></div></div>;
-  return <AppProvider initial={boot.state} catalog={boot.catalog}><Shell /></AppProvider>;
+  return null;
 }

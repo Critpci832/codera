@@ -1,6 +1,17 @@
 import type { AppState, Catalog, CheckReport, CheckRequest, Course, RunExit, RunRequest, RuntimeProgress, RuntimeStatus } from '../shared/types';
 
+export type UpdatePhase = 'checking' | 'up-to-date' | 'downloading' | 'verifying' | 'installing' | 'restarting' | 'offline' | 'error' | 'skipped' | 'just-updated';
+export interface UpdateStatus {
+  phase: UpdatePhase; currentVersion: string; newVersion?: string; releaseNotes?: string; releaseDate?: string;
+  transferred?: number; total?: number; bytesPerSecond?: number; message?: string; detail?: string;
+  canContinue: boolean; canRetry: boolean; updatedFrom?: string; open?: boolean;
+}
+
 export interface CoderaApi {
+  updateStatus(): Promise<UpdateStatus>;
+  onUpdateStatus(cb: (s: UpdateStatus) => void): () => void;
+  retryUpdate(): void;
+  continueWithoutUpdate(): void;
   catalog(): Promise<Catalog>;
   course(id: string): Promise<Course>;
   getState(): Promise<AppState>;

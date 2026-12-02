@@ -16,8 +16,8 @@ export function Progress() {
   const days = Array.from({ length: weeks * 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (weeks * 7 - 1 - i)); return { k: dayKey(d), n: s.activity[dayKey(d)] || 0 }; });
   const activeDays = Object.keys(s.activity).length;
   return (
-    <div className="page"><div className="page-inner">
-      <div className="page-head"><div><h1>Progress</h1><p className="sub">Completion is earned by passing checks, quizzes and projects — not by clicking Next.</p></div></div>
+    <div className="page"><div className="page-inner stagger">
+      <div className="page-head"><div><div className="eyebrow">Your learning</div><h1>Progress</h1><p className="sub">Completion is earned by passing checks, quizzes and projects — not by clicking Next.</p></div></div>
       <div className="grid cols-3" style={{ marginBottom: 16 }}>
         <div className="card row" style={{ gap: 18 }}><Ring value={Math.min(1, completed / Math.max(1, app.catalog.courses.reduce((a, c) => a + (s.courses[c.id] ? c.lessonCount : 0), 0)))} size={84}><b>{completed}</b></Ring><div className="stat"><b>{completed}</b><span>learning tasks completed</span></div></div>
         <div className="card"><div className="stat"><b>{streak(s.activity)} day{streak(s.activity) === 1 ? '' : 's'}</b><span>current streak · {activeDays} active day{activeDays === 1 ? '' : 's'} in total</span></div></div>

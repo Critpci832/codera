@@ -18,7 +18,7 @@ export function LessonView({ courseId, lessonId }: { courseId: string; lessonId:
   const app = useApp();
   const [course, setCourse] = useState<Course | null>(null);
   useEffect(() => { app.getCourse(courseId).then(setCourse); }, [courseId]);
-  if (!course) return <div className="page"><div className="empty">Loading lesson…</div></div>;
+  if (!course) return <LessonSkeleton />;
   const all = course.modules.flatMap(m => m.lessons.map(l => ({ l, m })));
   const idx = all.findIndex(x => x.l.id === lessonId);
   if (idx < 0) return <div className="page"><div className="empty">Lesson not found.</div></div>;
@@ -51,11 +51,41 @@ function LessonInner(p: InnerProps) {
 }
 
 // ---------------------------------------------------------------- shared bits
+export function LessonSkeleton() {
+  return (
+    <div className="ws" aria-busy="true" aria-label="Loading lesson">
+      <div className="ws-left"><div className="lesson-body stack" style={{ gap: 14 }}>
+        <div className="skeleton" style={{ width: 160, height: 20 }} /><div className="skeleton" style={{ width: '70%', height: 34 }} />
+        <div className="skeleton" style={{ height: 64 }} /><div className="skeleton" style={{ height: 14 }} /><div className="skeleton" style={{ height: 14, width: '92%' }} /><div className="skeleton" style={{ height: 14, width: '80%' }} />
+        <div className="skeleton" style={{ height: 160, marginTop: 10 }} />
+      </div></div>
+      <div className="splitter" /><div className="ws-right" style={{ gridTemplateRows: 'auto 1fr' }}><div className="toolbar" /><div /></div>
+    </div>
+  );
+}
+
+const BURST_COLOURS = ['#34D399', '#60A5FA', '#22D3EE', '#FBBF24', '#A78BFA'];
+/** Lesson-completion celebration: a check that draws itself and a small burst. */
+export function Celebrate() {
+  const bits = React.useMemo(() => Array.from({ length: 14 }, (_, i) => {
+    const a = (i / 14) * Math.PI * 2;
+    const d = 34 + Math.random() * 26;
+    return { dx: `${Math.cos(a) * d}px`, dy: `${Math.sin(a) * d}px`, c: BURST_COLOURS[i % BURST_COLOURS.length], delay: Math.random() * 80 };
+  }), []);
+  return (
+    <span className="success-check" aria-hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12.5 9.5 18 20 6.5" /></svg>
+      <span className="burst">{bits.map((b, i) => <i key={i} style={{ background: b.c, ['--dx' as any]: b.dx, ['--dy' as any]: b.dy, animationDelay: `${b.delay}ms` }} />)}</span>
+    </span>
+  );
+}
+
 function TopBar({ course, module, lesson, nav }: InnerProps) {
   const app = useApp();
   const done = app.lessonProgress(course.id, lesson.id)?.status === 'completed';
   return (
     <div className="lesson-top">
+      <span className="lesson-top-progress" style={{ width: `${((nav.index + 1) / nav.total) * 100}%` }} aria-hidden />
       <button className="btn sm ghost" onClick={() => app.go({ name: 'course', courseId: course.id })} title="Back to course roadmap"><IconArrowLeft size={15} /> {course.title}</button>
       <div className="spacer" />
       <span className="muted small">{nav.index + 1} / {nav.total}</span>
@@ -262,12 +292,12 @@ function ExerciseLesson(p: InnerProps) {
           <div className="exercise-box">
             <Markdown text={ex.prompt} />
             <div className="row wrap" style={{ marginTop: 6 }}>
-              <button className="btn ok" onClick={doCheck} disabled={e.checking}><IconCheck size={15} /> {e.checking ? 'Checking…' : 'Check my code'} <kbd>Ctrl+⇧+↵</kbd></button>
+              <button className="btn ok" onClick={doCheck} disabled={e.checking}>{e.checking ? <span className="spinner" /> : <IconCheck size={15} />} {e.checking ? 'Checking…' : 'Check my code'} <kbd>Ctrl+⇧+↵</kbd></button>
               {mode === 'example' && <button className="btn sm ghost" onClick={() => setMode('exercise')}>Back to the exercise code</button>}
             </div>
             {(justPassed || done) && (
               <div className="success-banner" style={{ marginTop: 14 }}>
-                <IconCheck size={22} />
+                {justPassed ? <Celebrate /> : <span className="success-check"><IconCheck size={18} /></span>}
                 <div style={{ flex: 1 }}><b>{justPassed ? 'All checks passed — nicely done!' : 'You have completed this lesson.'}</b><div className="muted small">{justPassed ? 'Your solution is saved. You can keep experimenting or move on.' : 'Feel free to retry: edit your code and check again any time.'}</div></div>
                 <NextButton course={p.course} nav={p.nav} />
               </div>
@@ -340,7 +370,7 @@ function PredictLesson(p: InnerProps) {
               <div style={{ marginTop: 14 }}>
                 {result.error && <div className="friendly"><b>Error</b><pre className="mono small">{result.error}</pre></div>}
                 <div className={result.correct ? 'success-banner' : 'friendly'} style={{ marginBottom: 10 }}>
-                  {result.correct ? <><IconCheck size={20} /><div style={{ flex: 1 }}><b>Correct prediction!</b></div><NextButton course={p.course} nav={p.nav} /></> : <div><b>Not quite.</b> Compare your prediction with the real output, read the explanation, then try again.</div>}
+                  {result.correct ? <><Celebrate /><div style={{ flex: 1 }}><b>Correct prediction!</b></div><NextButton course={p.course} nav={p.nav} /></> : <div><b>Not quite.</b> Compare your prediction with the real output, read the explanation, then try again.</div>}
                 </div>
                 <div className="diff"><div><div className="muted small">Your prediction</div><pre>{normalize(guess) || '(empty)'}</pre></div><div><div className="muted small">Actual output</div><pre>{normalize(result.actual) || '(nothing)'}</pre></div></div>
                 {!result.correct && <div className="section"><div className="section-title">Why</div><Markdown text={pr.explain} /></div>}
@@ -479,7 +509,7 @@ function ProjectLesson(p: InnerProps) {
           <div className="exercise-box">
             <Markdown text={step.instructions} />
             <button className="btn ok" onClick={doCheck} disabled={e.checking}><IconCheck size={15} /> {e.checking ? 'Checking…' : 'Check this step'}</button>
-            {allDone && <div className="success-banner" style={{ marginTop: 14 }}><IconCheck size={20} /><div style={{ flex: 1 }}><b>Project complete.</b> <span className="muted">Keep improving it — your files are saved.</span></div><NextButton course={p.course} nav={p.nav} /></div>}
+            {allDone && <div className="success-banner" style={{ marginTop: 14 }}><Celebrate /><div style={{ flex: 1 }}><b>Project complete.</b> <span className="muted">Keep improving it — your files are saved.</span></div><NextButton course={p.course} nav={p.nav} /></div>}
             <div style={{ marginTop: 14 }}><CheckResults report={e.report} error={e.error} /></div>
             <Hints hints={step.hints} used={hintsUsed} lang={p.lang} onUse={() => { setHintsUsed(h => h + 1); app.patchLesson(p.course.id, p.lesson.id, { hintsUsed: (lp?.hintsUsed ?? 0) + 1 }); }}
               solution={step.solution} solutionViewed={showSol} onSolution={() => { setShowSol(true); app.patchLesson(p.course.id, p.lesson.id, { solutionViewed: true }); }} />

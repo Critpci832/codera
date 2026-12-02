@@ -13,6 +13,8 @@ const win = await app.firstWindow();
 win.on('pageerror', e => console.log('[pageerror]', e.message));
 await win.setViewportSize({ width: 1440, height: 900 });
 await win.waitForSelector('#root > *');
+await win.locator('nav.sidebar').waitFor({ timeout: 30000 });
+await win.locator('.boot').waitFor({ state: 'detached', timeout: 30000 });
 process.on('unhandledRejection', async (e) => { console.log('FAILED:', e.message.split('\n')[0]); try { await win.screenshot({ path: `${shots}/FAIL.png` }); } catch {} await app.close(); process.exit(1); });
 const shot = (n) => win.screenshot({ path: `${shots}/${n}.png` });
 const log = (...a) => console.log('•', ...a);

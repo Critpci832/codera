@@ -17,7 +17,9 @@ import type { RuntimeProgress } from '../src/shared/types';
 
 const root = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'codera-test-'));
-const python = spawnSync('python3', ['--version']).status === 0 ? 'python3' : 'python';
+// Find a real Python (Windows ships a 'python3' alias that just opens the Store).
+const python = ['python3', 'python'].find(c => spawnSync(c, ['-c', 'print(6*7)'], { encoding: 'utf8' }).stdout?.trim() === '42') ?? '';
+const itPy = python ? it : it.skip;
 const cfg: EngineConfig = {
   harnessDir: path.join(root, 'resources/harness'), sandboxRoot: path.join(tmp, 'sandbox'),
   pythonExe: () => python, nodeExe: process.execPath, nodeEnv: {},
@@ -72,26 +74,26 @@ describe('process runner', () => {
 
 describe('checks', () => {
   const ex = [{ type: 'output' as const, name: 'sum', stdin: '2\n3\n', expect: '5' }, { type: 'test' as const, name: 'fn', stdin: '0\n0\n', code: 'assert add(2, 2) == 4, "add broken"' }];
-  it('accepts a correct Python solution and an alternative one', async () => {
+  itPy('accepts a correct Python solution and an alternative one', async () => {
     const a = await runChecks(cfg, 'python', { 'main.py': 'def add(a, b):\n    return a + b\nprint(add(int(input()), int(input())))\n' }, undefined, ex);
     expect(a.passed).toBe(true);
     const b = await runChecks(cfg, 'python', { 'main.py': 'add = lambda a, b: sum([a, b])\nx = int(input()); y = int(input())\nprint(f"{add(x, y)}")\n' }, undefined, ex);
     expect(b.passed).toBe(true);
   });
-  it('rejects wrong answers with useful feedback', async () => {
+  itPy('rejects wrong answers with useful feedback', async () => {
     const r = await runChecks(cfg, 'python', { 'main.py': 'def add(a, b):\n    return a - b\nprint(add(int(input()), int(input())))\n' }, undefined, ex);
     expect(r.passed).toBe(false);
     expect(r.results[0].expected).toBe('5');
     expect(r.results[0].actual).toBe('-1');
     expect(r.results[1].message).toBe('add broken');
   });
-  it('explains runtime errors and points at the line', async () => {
+  itPy('explains runtime errors and points at the line', async () => {
     const r = await runChecks(cfg, 'python', { 'main.py': 'x = 1\nprint(y)\n' }, undefined, [{ type: 'output', name: 'o', expect: '1' }]);
     expect(r.results[0].friendly?.title).toBe('Unknown name');
     expect(r.results[0].friendly?.line).toBe(2);
     expect(r.results[0].error).toContain("NameError");
   });
-  it('times out infinite loops during checks', async () => {
+  itPy('times out infinite loops during checks', async () => {
     const r = await runChecks({ ...cfg }, 'python', { 'main.py': 'while True:\n    pass\n' }, undefined, [{ type: 'output', name: 'o', expect: '' }]);
     expect(r.results[0].message).toMatch(/took longer/);
   }, 20000);
@@ -117,7 +119,7 @@ describe('checks', () => {
     expect(r.compileError).toBeUndefined();
     expect(r.passed).toBe(true);
   }, 20000);
-  it('streams interactive input to running programs', async () => {
+  itPy('streams interactive input to running programs', async () => {
     let out = '';
     const r = startRun(cfg, 'r1', 'python', { 'main.py': 'n = input("Name? ")\nprint("Hi", n)\n' }, undefined, (_s, d) => { out += d; });
     await new Promise(res => setTimeout(res, 300));

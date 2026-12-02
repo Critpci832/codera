@@ -3,7 +3,7 @@ import { useApp } from '../lib/store';
 import { courseStats, nextLesson, streak, today, ACHIEVEMENTS, dayKey } from '../lib/progress';
 import { Ring, Bar } from '../components/Ring';
 import { LangBadge, LangDropdown } from '../components/LangDropdown';
-import { IconArrowRight, IconFlame, IconTrophy, IconTarget, IconPlay } from '../components/Icons';
+import { IconArrowRight, IconFlame, IconTrophy, IconTarget, IconPlay, IconCheck, IconCode, IconBook } from '../components/Icons';
 import type { CourseSummary } from '../../shared/types';
 
 export function useNext(c: CourseSummary) {
@@ -47,24 +47,27 @@ export function Home() {
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 
+  const checks = Object.values(s.courses).reduce((a, c) => a + Object.values(c.lessons).reduce((b, l) => b + (l.attempts || 0), 0), 0);
+  const achieved = Object.keys(s.achievements).length;
+  const dateText = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
-    <div className="page"><div className="page-inner">
+    <div className="page"><div className="page-inner stagger">
       <div className="page-head">
-        <div><h1>{greet}{s.profile.name ? `, ${s.profile.name}` : ''}</h1><p className="sub">{total === 0 ? "Let's write your first program." : `You've completed ${total} learning task${total === 1 ? '' : 's'}. Keep going!`}</p></div>
+        <div><div className="eyebrow">{dateText}</div><h1>{greet}{s.profile.name ? `, ${s.profile.name}` : ''}</h1><p className="sub">{total === 0 ? "Let's write your first program." : `You've completed ${total} learning task${total === 1 ? '' : 's'}. Keep going!`}</p></div>
         <div style={{ width: 300 }}><LangDropdown languages={app.catalog.languages} onChange={(id) => { const l = app.language(id)!; if (l.courseId && l.status !== 'development') app.go({ name: 'course', courseId: l.courseId }); else app.go({ name: 'language', langId: id }); }} placeholder="Jump to a language…" /></div>
       </div>
 
       <div className="hero">
         {current && stats ? (
           <div className="continue-card">
-            <div className="row"><LangBadge l={app.language(current.language)!} /><div><div className="muted small">{stats.done ? 'Continue where you left off' : 'Your recommended course'}</div><h2 style={{ margin: 0 }}>{current.title}</h2></div></div>
+            <div className="row"><LangBadge l={app.language(current.language)!} /><div><div className="muted small" style={{ textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 700, fontSize: 11 }}>{stats.done ? 'Continue where you left off' : 'Your recommended course'}</div><h2 style={{ margin: 0, color: '#fff' }}>{current.title}</h2></div></div>
             {next ? (
               <div>
                 <div className="muted small">{titles[`${current.id}:${next}:module`] ?? ''}</div>
-                <div style={{ fontSize: 18, fontWeight: 600 }}>{titles[`${current.id}:${next}`] ?? '…'}</div>
+                <div style={{ fontSize: 22, fontWeight: 750, letterSpacing: '-0.015em' }}>{titles[`${current.id}:${next}`] ?? <span className="skeleton" style={{ display: 'inline-block', width: 220, height: 24, opacity: .4 }} />}</div>
               </div>
             ) : <div style={{ fontSize: 18, fontWeight: 600 }}>🎓 Course complete!</div>}
-            <div className="row"><div style={{ flex: 1 }}><Bar value={stats.pct} /></div><span className="muted small">{stats.done}/{stats.total} lessons</span></div>
+            <div className="row"><div style={{ flex: 1 }}><Bar value={stats.pct} lg /></div><span className="muted small">{stats.done}/{stats.total} lessons · {Math.round(stats.pct * 100)}%</span></div>
             <div className="row">
               {next && <button className="btn primary lg" onClick={() => app.go({ name: 'lesson', courseId: current.id, lessonId: next })} autoFocus><IconPlay size={15} /> {stats.done ? 'Continue' : 'Start'}</button>}
               <button className="btn" onClick={() => app.go({ name: 'course', courseId: current.id })}>View roadmap</button>
@@ -85,6 +88,13 @@ export function Home() {
         </div>
       </div>
 
+      <div className="grid cols-4" style={{ marginBottom: 16 }}>
+        <div className="card stat-card"><span className="stat-ico ok"><IconCheck /></span><div className="stat"><b>{total}</b><span>tasks completed</span></div></div>
+        <div className="card stat-card"><span className="stat-ico warn"><IconFlame /></span><div className="stat"><b>{st} day{st === 1 ? '' : 's'}</b><span>current streak</span></div></div>
+        <div className="card stat-card"><span className="stat-ico"><IconCode /></span><div className="stat"><b>{checks}</b><span>code checks run</span></div></div>
+        <div className="card stat-card"><span className="stat-ico cyan"><IconTrophy /></span><div className="stat"><b>{achieved}/{ACHIEVEMENTS.length}</b><span>achievements</span></div></div>
+      </div>
+
       <div className="grid cols-2">
         <div className="card">
           <h2>What to learn next</h2>
@@ -98,7 +108,7 @@ export function Home() {
                 </button>
               ))}
             </div>
-          ) : <p className="muted">Start a course to see your path.</p>}
+          ) : <div className="empty" style={{ padding: 24 }}><span className="empty-ico"><IconBook /></span><div>Start a course to see your path.</div><button className="btn sm primary" onClick={() => app.go({ name: 'catalog' })}>Browse courses</button></div>}
         </div>
         <div className="card">
           <h2>Your courses</h2>

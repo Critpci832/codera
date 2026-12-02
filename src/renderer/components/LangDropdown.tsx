@@ -30,7 +30,7 @@ export function LangDropdown({ languages, value, onChange, placeholder = 'Choose
     <div className="dropdown" ref={ref}>
       <button className="dropdown-btn" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(o => !o)}>
         {sel ? <><LangBadge l={sel} sm /><span style={{ flex: 1 }}>{sel.name}</span><span className={`chip ${sel.status}`}>{STATUS_LABEL[sel.status]}</span></> : <span className="muted" style={{ flex: 1 }}>{placeholder}</span>}
-        <IconChevron size={16} />
+        <span className="chev"><IconChevron size={16} /></span>
       </button>
       {open && (
         <div className="dropdown-pop">

@@ -1,6 +1,6 @@
 {
   "name": "codera",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "CODERA — learn to code with structured courses, real code execution and projects.",
   "main": "out/main.js",
   "scripts": {
@@ -134,11 +134,35 @@
       "include": "build/installer.nsh",
       "deleteAppDataOnUninstall": false,
       "uninstallDisplayName": "CODERA",
-      "artifactName": "CODERA-Setup-${version}.exe"
+      "artifactName": "CODERA-Setup-${version}.exe",
+      "differentialPackage": true
     },
-    "publish": null
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Critpci832",
+        "repo": "codera",
+        "releaseType": "release"
+      }
+    ],
+    "releaseInfo": {
+      "releaseNotesFile": "build/release-notes.md"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Education",
+      "executableName": "codera",
+      "icon": "build/icon.png"
+    }
   },
   "engines": {
     "node": ">=20"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Critpci832/codera.git"
+  },
+  "homepage": "https://github.com/Critpci832/codera"
 }

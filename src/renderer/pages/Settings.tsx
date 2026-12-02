@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../lib/store';
-import { api } from '../api';
+import { api, type UpdateStatus } from '../api';
 import type { RuntimeStatus, Settings as S } from '../../shared/types';
 import { RuntimeProgressView, useRuntimeInstall } from '../components/RuntimeModal';
 import { DEFAULT_STATE } from '../../shared/types';
@@ -36,13 +36,22 @@ export function Settings() {
   const [rts, setRts] = useState<RuntimeStatus[]>([]);
   const [info, setInfo] = useState<any>(null);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [upd, setUpd] = useState<UpdateStatus | null>(null);
+  useEffect(() => { api().updateStatus().then(setUpd); }, []);
   const refresh = () => api().runtimeStatus().then(setRts);
   useEffect(() => { refresh(); api().info().then(setInfo); }, []);
   return (
-    <div className="page"><div className="page-inner" style={{ maxWidth: 860 }}>
-      <div className="page-head"><h1>Settings</h1></div>
+    <div className="page"><div className="page-inner" style={{ maxWidth: 1080 }}>
+      <div className="page-head"><div><div className="eyebrow">Preferences</div><h1>Settings</h1></div></div>
+      <div className="settings-layout">
+      <nav className="settings-nav" aria-label="Settings sections">
+        {[['s-app', 'Appearance'], ['s-learn', 'Learning'], ['s-rt', 'Runtimes'], ['s-data', 'Your data'], ['s-about', 'About & updates']].map(([id, label]) => (
+          <button key={id} className="nav-btn" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><span className="label">{label}</span></button>
+        ))}
+      </nav>
+      <div className="stagger">
 
-      <section className="card" style={{ marginBottom: 16 }} aria-labelledby="s-app">
+      <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-app">
         <h2 id="s-app">Appearance</h2>
         <div className="setting"><div><b>Theme</b><div className="muted small">Dark is easier on the eyes for long sessions; light is better in bright rooms.</div></div>
           <div className="seg" role="group" aria-label="Theme">{(['dark', 'light'] as const).map(t => <button key={t} className={s.theme === t ? 'on' : ''} onClick={() => set({ theme: t })}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}</div></div>
@@ -53,7 +62,7 @@ export function Settings() {
         <div className="setting"><div><b>Reduce motion</b></div><Switch on={s.reduceMotion} onChange={v => set({ reduceMotion: v })} label="Reduce motion" /></div>
       </section>
 
-      <section className="card" style={{ marginBottom: 16 }} aria-labelledby="s-learn">
+      <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-learn">
         <h2 id="s-learn">Learning</h2>
         <div className="setting"><div><b>Daily goal</b><div className="muted small">Number of learning tasks (lessons, exercises, quizzes, project steps) per day.</div></div>
           <div className="seg" role="group" aria-label="Daily goal">{[0, 1, 3, 5, 10].map(n => <button key={n} className={s.dailyGoal === n ? 'on' : ''} onClick={() => set({ dailyGoal: n })}>{n === 0 ? 'Off' : n}</button>)}</div></div>
@@ -61,13 +70,13 @@ export function Settings() {
         <div className="setting"><div><b>Course recommendation</b><div className="muted small">Answer the welcome questions again.</div></div><button className="btn" onClick={() => app.update(st => ({ ...st, profile: { ...st.profile, onboarded: false } }))}>Retake onboarding</button></div>
       </section>
 
-      <section className="card" style={{ marginBottom: 16 }} aria-labelledby="s-rt">
+      <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-rt">
         <h2 id="s-rt">Runtimes</h2>
         <p className="muted small" style={{ marginTop: -6 }}>Only the tools for languages you use are downloaded. Downloads come from pinned, trusted sources and are verified with SHA-256 before use. Interrupted downloads resume automatically.</p>
         {rts.map(r => <RuntimeRow key={r.id} r={r} refresh={refresh} />)}
       </section>
 
-      <section className="card" style={{ marginBottom: 16 }} aria-labelledby="s-data">
+      <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-data">
         <h2 id="s-data">Your data</h2>
         <div className="setting"><div><b>Data folder</b><div className="muted small mono" style={{ wordBreak: 'break-all' }}>{info?.userData}</div></div><button className="btn" onClick={() => api().openDataFolder()}>Open folder</button></div>
         <div className="setting"><div><b>Reset all progress</b><div className="muted small">Clears every course's progress, saved code and achievements. Settings are kept.</div></div>
@@ -77,11 +86,19 @@ export function Settings() {
       </section>
 
       <section className="card" aria-labelledby="s-about">
-        <h2 id="s-about">About CODERA</h2>
-        <div className="muted small">Version {info?.version} · Electron {info?.electron} · {info?.platform}-{info?.arch}</div>
+        <h2 id="s-about">About & updates</h2>
+        <div className="setting"><div><b>CODERA v{info?.version}</b><div className="muted small">Electron {info?.electron} · {info?.platform}-{info?.arch}</div></div><span className={`chip ${upd?.phase === 'up-to-date' ? 'full' : upd?.phase === 'offline' || upd?.phase === 'error' ? 'development' : ''}`}>{upd ? UPDATE_TEXT[upd.phase] ?? upd.phase : '…'}</span></div>
+        <div className="setting"><div><b>Automatic updates</b><div className="muted small">CODERA checks GitHub Releases every time it starts. New versions download, are verified (SHA-512) and install automatically before the app opens. Your progress, code and settings are kept.</div></div></div>
         <div className="muted small">Course content: <span className="mono">{info?.contentDir}</span></div>
         <div className="muted small" style={{ marginTop: 8 }}>Keyboard: Ctrl+Enter run · Ctrl+Shift+Enter check · Ctrl+F find in editor · Tab/Shift+Tab indent · Alt+← back</div>
       </section>
+      </div>
+      </div>
     </div></div>
   );
 }
+
+const UPDATE_TEXT: Record<string, string> = {
+  'up-to-date': 'Up to date', 'just-updated': 'Just updated', skipped: 'Dev build: checks off', offline: 'Offline at launch',
+  error: 'Last check failed', checking: 'Checking…', downloading: 'Updating…', verifying: 'Updating…', installing: 'Updating…', restarting: 'Updating…',
+};

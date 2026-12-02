@@ -29,4 +29,8 @@ contextBridge.exposeInMainWorld('codera', {
   removeRuntime: (id: string) => ipcRenderer.invoke('runtime:remove', id),
   onRuntimeProgress: on('runtime:progress'),
   exportCourse: (payload: unknown) => ipcRenderer.invoke('export:course', payload),
+  updateStatus: () => ipcRenderer.invoke('update:status'),
+  onUpdateStatus: on('update:status'),
+  retryUpdate: () => ipcRenderer.send('update:retry'),
+  continueWithoutUpdate: () => ipcRenderer.send('update:continue'),
 });

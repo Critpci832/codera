@@ -21,6 +21,7 @@ async function launch() {
   win.on('console', m => { if (m.type() === 'error') console.log('[console.error]', m.text()); });
   await win.setViewportSize({ width: 1440, height: 900 });
   await win.waitForSelector('#root > *');
+  await win.locator('.boot').waitFor({ state: 'detached', timeout: 60000 });
   return { app, win };
 }
 async function setEditor(win, code, index = 0) {
