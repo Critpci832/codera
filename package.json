@@ -1,7 +1,7 @@
 {
   "name": "codera",
   "version": "1.1.0",
-  "description": "CODERA — learn to code with structured courses, real code execution and projects.",
+  "description": "CODERA \u2014 learn to code with structured courses, real code execution and projects.",
   "main": "out/main.js",
   "scripts": {
     "build:main": "node scripts/build-main.mjs",
@@ -69,7 +69,7 @@
   "build": {
     "appId": "app.codera.desktop",
     "productName": "CODERA",
-    "copyright": "Copyright © 2026 CODERA",
+    "copyright": "Copyright \u00a9 2026 CODERA",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -99,6 +99,22 @@
         "filter": [
           "lib.*.d.ts"
         ]
+      },
+      {
+        "from": "resources/tools/lua/LICENSE.txt",
+        "to": "tools/lua/LICENSE.txt"
+      },
+      {
+        "from": "resources/tools/lua/${platform}-${arch}",
+        "to": "tools/lua/${platform}-${arch}"
+      },
+      {
+        "from": "resources/tools/7za/LICENSE.txt",
+        "to": "tools/7za/LICENSE.txt"
+      },
+      {
+        "from": "resources/tools/7za/${platform}-${arch}",
+        "to": "tools/7za/${platform}-${arch}"
       }
     ],
     "asar": true,

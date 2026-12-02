@@ -86,3 +86,106 @@ export function explainError(language: string, text: string): FriendlyError | nu
   }
   return null;
 }
+
+// ---------- Compiled and scripting languages ----------
+type TRule = Rule & { langs?: string[] };
+const T: TRule[] = [
+  // Compile errors shared by C-family compilers
+  { langs: ['c', 'cpp'], test: /error: expected ';'/, title: 'Missing semicolon', explain: () => 'Statements in C and C++ end with a semicolon. The compiler reached the next line without finding one — the missing ; is usually at the end of the line before the one highlighted.' },
+  { langs: ['c', 'cpp'], test: /error: use of undeclared identifier '(\w+)'/, title: 'Unknown name', explain: (m) => `The compiler doesn't know anything called "${m[1]}". It may be misspelled (names are case-sensitive), declared later, declared inside a different block, or missing an #include.` },
+  { langs: ['c', 'cpp'], test: /error: call to undeclared function '(\w+)'|implicit declaration of function '(\w+)'/, title: 'Function used before it is declared', explain: (m) => `"${m[1] || m[2]}" is called before the compiler has seen it. Declare or define the function above the code that calls it, or include the header that declares it.` },
+  { langs: ['c', 'cpp'], test: /error: expected '\}'|error: expected '\)'|error: expected ']'/, title: 'Unclosed bracket', explain: () => 'An opening bracket has no matching closing bracket. Check that every {, ( and [ is closed.' },
+  { langs: ['c', 'cpp'], test: /error: (?:incompatible|cannot initialize|no viable conversion)/, title: 'Type mismatch', explain: () => 'A value of one type is being used where a different type is required. Check the types of the variable and the value you assign or pass.' },
+  { langs: ['cpp'], test: /error: no member named '(\w+)' in '([^']+)'/, title: 'No such member', explain: (m) => `${m[2]} has no member called "${m[1]}". Check the spelling, or whether you included the right header.` },
+  { langs: ['c', 'cpp'], test: /undefined reference to `?(\w+)|undefined symbol: (\w+)/, title: 'Function declared but never defined', explain: (m) => `The linker couldn't find the body of "${m[1] || m[2]}". It's declared (or called) but never written, or written with a different name or parameter list.` },
+  // Java & Kotlin
+  { langs: ['java'], test: /error: cannot find symbol[\s\S]*?symbol:\s+(?:variable|method|class) (\w+)/, title: 'Unknown name', explain: (m) => `Java doesn't know anything called "${m[1]}". Check the spelling (names are case-sensitive), that it's declared before use and in scope, and that you've imported its class.` },
+  { langs: ['java'], test: /error: ';' expected/, title: 'Missing semicolon', explain: () => 'Each Java statement ends with a semicolon. Add ; at the end of the line highlighted (or the one above).' },
+  { langs: ['java'], test: /error: incompatible types: (.+)/, title: 'Incompatible types', explain: (m) => `Java won't convert between these types automatically: ${m[1]}. Convert explicitly (for example Integer.parseInt(text)) or change the variable's type.` },
+  { langs: ['java'], test: /error: missing return statement/, title: 'Missing return', explain: () => 'This method promises to return a value, but some path through it ends without a return statement.' },
+  { langs: ['java'], test: /error: class (\w+) is public, should be declared in a file named/, title: 'Class name and file name differ', explain: (m) => `A public class must live in a file with the same name: ${m[1]}.java.` },
+  { langs: ['java', 'kotlin'], test: /Exception in thread "main" java\.lang\.(\w+Exception)(?:: (.*))?/, title: 'Runtime exception', explain: (m) => `Your program crashed with ${m[1]}${m[2] ? `: ${m[2]}` : ''}. ${m[1] === 'NullPointerException' ? 'Something was null when you used it.' : m[1] === 'ArrayIndexOutOfBoundsException' || m[1] === 'IndexOutOfBoundsException' ? 'You used a position that does not exist — indexes run from 0 to length − 1.' : m[1] === 'NumberFormatException' ? 'Text that is not a number was converted to a number.' : m[1] === 'ArithmeticException' ? 'Division by zero with whole numbers.' : 'Read the message and the line it points to.'}` },
+  { langs: ['kotlin'], test: /error: unresolved reference:? '?(\w+)'?/, title: 'Unknown name', explain: (m) => `Kotlin doesn't know anything called "${m[1]}". Check the spelling and that it's declared before use.` },
+  { langs: ['kotlin'], test: /error: [\w ]*type mismatch[:]?(.*)/i, title: 'Type mismatch', explain: (m) => `A value has a different type from the one expected${m[1] ? `:${m[1]}` : ''}. Convert it (toInt(), toString()…) or change the declared type.` },
+  { langs: ['kotlin'], test: /error: val cannot be reassigned/, title: 'Changing a val', explain: () => 'A val can only be assigned once. Use var if the value needs to change.' },
+  // C#
+  { langs: ['csharp'], test: /error CS0103: The name '(\w+)' does not exist/, title: 'Unknown name', explain: (m) => `C# doesn't know anything called "${m[1]}". Check the spelling (case matters) and that it's declared in this scope.` },
+  { langs: ['csharp'], test: /error CS1002: ; expected/, title: 'Missing semicolon', explain: () => 'C# statements end with a semicolon.' },
+  { langs: ['csharp'], test: /error CS0029: Cannot implicitly convert type '([^']+)' to '([^']+)'/, title: 'Incompatible types', explain: (m) => `A ${m[1]} can't be stored in a ${m[2]} automatically. Convert it, e.g. int.Parse(text) or value.ToString().` },
+  { langs: ['csharp'], test: /error CS0161: '([^']+)': not all code paths return a value/, title: 'Missing return', explain: (m) => `${m[1]} must return a value on every path.` },
+  { langs: ['csharp'], test: /Unhandled exception\. System\.(\w+Exception): (.*)/, title: 'Runtime exception', explain: (m) => `Your program crashed with ${m[1]}: ${m[2]}` },
+  // Go
+  { langs: ['go'], test: /undefined: (\w+)/, title: 'Unknown name', explain: (m) => `Go doesn't know anything called "${m[1]}". Check the spelling — and remember that exported names from packages start with a capital letter (fmt.Println).` },
+  { langs: ['go'], test: /declared and not used: (\w+)|(\w+) declared and not used/, title: 'Unused variable', explain: (m) => `Go refuses to compile when a variable ("${m[1] || m[2]}") is declared but never used. Use it, or remove it (or assign it to _).` },
+  { langs: ['go'], test: /"(\S+)" imported and not used/, title: 'Unused import', explain: (m) => `The package "${m[1]}" is imported but never used. Go treats this as an error — remove the import.` },
+  { langs: ['go'], test: /cannot use (.+) as (\S+) value/, title: 'Type mismatch', explain: (m) => `${m[1]} can't be used as a ${m[2]}. Go never converts types automatically — convert explicitly, e.g. float64(n) or strconv.Itoa(n).` },
+  { langs: ['go'], test: /missing return/, title: 'Missing return', explain: () => 'This function declares a result type but can finish without a return statement.' },
+  { langs: ['go'], test: /panic: runtime error: index out of range \[(\d+)\] with length (\d+)/, title: 'Index out of range', explain: (m) => `Index ${m[1]} was used on a slice of length ${m[2]}. Valid indexes are 0 to ${Number(m[2]) - 1}.` },
+  { langs: ['go'], test: /panic: (.*)/, title: 'Program panicked', explain: (m) => `Your program stopped with a panic: ${m[1]}` },
+  // Rust
+  { langs: ['rust'], test: /error\[E0425\]: cannot find value `(\w+)`/, title: 'Unknown name', explain: (m) => `Rust doesn't know any value called "${m[1]}" here. Check the spelling and that it's declared in this scope.` },
+  { langs: ['rust'], test: /error\[E0384\]: cannot assign twice to immutable variable `(\w+)`/, title: 'Changing an immutable variable', explain: (m) => `Variables are immutable by default. Declare it with let mut ${m[1]} if it needs to change.` },
+  { langs: ['rust'], test: /error\[E0308\]: mismatched types/, title: 'Mismatched types', explain: () => 'A value has a different type from the one expected. Read the "expected … found …" lines in the message below.' },
+  { langs: ['rust'], test: /error\[E0382\]: (?:borrow|use) of moved value: `(\w+)`/, title: 'Value used after it was moved', explain: (m) => `"${m[1]}" was moved (its ownership passed somewhere else) and then used again. Borrow it with & instead, or .clone() it if you really need two copies.` },
+  { langs: ['rust'], test: /error\[E0502\]|error\[E0499\]/, title: 'Borrowing conflict', explain: () => 'A value is borrowed in a way that conflicts with another borrow — you can have many & borrows or one &mut borrow at a time, not both.' },
+  { langs: ['rust'], test: /error: expected `;`/, title: 'Missing semicolon', explain: () => 'Rust statements end with a semicolon.' },
+  { langs: ['rust'], test: /panicked at[\s\S]*?\n(.*)/, title: 'Program panicked', explain: (m) => `Your program stopped with a panic: ${m[1].trim()}` },
+  // Dart
+  { langs: ['dart'], test: /Error: Undefined name '(\w+)'|Error: The getter '(\w+)' isn't defined/, title: 'Unknown name', explain: (m) => `Dart doesn't know anything called "${m[1] || m[2]}". Check the spelling and that it's declared before use.` },
+  { langs: ['dart'], test: /Error: Expected ';' after this/, title: 'Missing semicolon', explain: () => 'Dart statements end with a semicolon.' },
+  { langs: ['dart'], test: /Error: A value of type '([^']+)' can't be assigned to a variable of type '([^']+)'/, title: 'Incompatible types', explain: (m) => `A ${m[1]} can't be stored in a ${m[2]}. Convert it (int.parse, toString()…) or change the type.` },
+  { langs: ['dart'], test: /Null check operator used on a null value|Unhandled exception:\n(.*)/, title: 'Runtime error', explain: (m) => `Your program crashed${m[1] ? `: ${m[1]}` : ' — a value was null where one was needed.'}` },
+  // Scripting languages
+  { langs: ['ruby'], test: /undefined local variable or method '?`?(\w+)'/, title: 'Unknown name', explain: (m) => `Ruby doesn't know a variable or method called "${m[1]}". Check the spelling and that it's assigned before this line.` },
+  { langs: ['ruby'], test: /undefined method '?`?(\w+)'? for (?:an instance of )?(\w+)|undefined method '?`?(\w+)'? for nil/, title: 'No such method', explain: (m) => m[3] ? `"${m[3]}" was called on nil — a variable that has no value. Check where it was supposed to be set.` : `${m[2]} values don't have a method called "${m[1]}".` },
+  { langs: ['ruby'], test: /no implicit conversion of (\w+) into (\w+)|(\w+) can't be coerced into (\w+)/, title: 'Mixing types', explain: (m) => `Ruby won't combine a ${m[1] || m[3]} with a ${m[2] || m[4]} automatically. Convert with to_s, to_i or to_f, or use interpolation: "#{value}".` },
+  { langs: ['ruby'], test: /syntax error/, title: 'Syntax error', explain: () => 'Ruby could not understand the structure of the code. Check that every if, def, do, while and class has a matching end.' },
+  { langs: ['php'], test: /Parse error: syntax error, unexpected (.+?) in/, title: 'Syntax error', explain: (m) => `PHP found ${m[1]} where it didn't expect it. Often the line before is missing a semicolon or a closing bracket.` },
+  { langs: ['php'], test: /Undefined variable \$(\w+)/, title: 'Undefined variable', explain: (m) => `$${m[1]} is used before it's assigned. Check the spelling (variable names are case-sensitive) and that it's set first. Remember that functions can't see variables from outside unless they're passed in.` },
+  { langs: ['php'], test: /Call to undefined function (\w+)\(\)/, title: 'Unknown function', explain: (m) => `PHP doesn't know a function called ${m[1]}(). Check the spelling, and that it is defined.` },
+  { langs: ['php'], test: /Uncaught (\w+(?:Error|Exception)): (.*?) in /, title: 'Uncaught error', explain: (m) => `Your program stopped with ${m[1]}: ${m[2]}` },
+  { langs: ['lua'], test: /attempt to call a nil value \((?:global|local|field|method) '(\w+)'\)/, title: 'Calling something that does not exist', explain: (m) => `"${m[1]}" is nil, so it can't be called as a function. Check the spelling and that the function is defined before this line.` },
+  { langs: ['lua'], test: /attempt to perform arithmetic on a (\w+) value(?: \((?:global|local|field) '(\w+)'\))?/, title: 'Arithmetic on the wrong type', explain: (m) => `Maths was done with a ${m[1]} value${m[2] ? ` ("${m[2]}")` : ''}. Often a variable is nil because it was never set, or text needs tonumber().` },
+  { langs: ['lua'], test: /attempt to concatenate a (\w+) value(?: \((?:global|local|field) '(\w+)'\))?/, title: 'Joining text with the wrong type', explain: (m) => `.. was used with a ${m[1]} value${m[2] ? ` ("${m[2]}")` : ''}. Use tostring() for booleans and tables; a nil usually means the variable was never set.` },
+  { langs: ['lua'], test: /attempt to index a nil value(?: \((?:global|local|field) '(\w+)'\))?/, title: 'Indexing nil', explain: (m) => `${m[1] ? `"${m[1]}"` : 'A value'} is nil, so you can't use . or [ ] on it. Check it was created as a table first.` },
+  { langs: ['lua'], test: /'(end|then|do|=)' expected/, title: 'Missing keyword', explain: (m) => `Lua expected '${m[1]}' here. Every if needs then … end, every for/while needs do … end, and every function needs end.` },
+  { langs: ['r'], test: /object '([\w.]+)' not found/, title: 'Unknown name', explain: (m) => `R doesn't know anything called "${m[1]}". Check the spelling (R is case-sensitive) and that it's assigned before this line.` },
+  { langs: ['r'], test: /could not find function "([\w.]+)"/, title: 'Unknown function', explain: (m) => `R doesn't know a function called ${m[1]}(). Check the spelling, or define it before calling it.` },
+  { langs: ['r'], test: /non-numeric argument to binary operator/, title: 'Maths on text', explain: () => 'A calculation used text instead of numbers. Convert with as.numeric() first.' },
+  { langs: ['r'], test: /unexpected (.+?) in/, title: 'Syntax error', explain: (m) => `R found an unexpected ${m[1]}. Check brackets, commas and quotes on this line and the one before.` },
+  { langs: ['powershell'], test: /The term '([^']+)' is not recognized/, title: 'Unknown command', explain: (m) => `PowerShell doesn't know a command or function called "${m[1]}". Check the spelling, and define functions before the line that calls them.` },
+  { langs: ['powershell'], test: /Cannot convert value "([^"]*)" to type "([^"]+)"/, title: 'Conversion failed', explain: (m) => `"${m[1]}" can't be converted to ${m[2]}.` },
+  { langs: ['powershell'], test: /Missing closing '\}'|Missing closing '\)'/, title: 'Unclosed bracket', explain: () => 'An opening bracket has no matching closing bracket.' },
+  { langs: ['powershell'], test: /You cannot call a method on a null-valued expression/, title: 'Using a null value', explain: () => 'A method was called on $null — the variable was never set, or a command returned nothing.' },
+];
+
+const LOC: Record<string, RegExp> = {
+  c: /([\w.-]+\.(?:c|h)):(\d+):\d+: (?:fatal )?error/, cpp: /([\w.-]+\.(?:cpp|cc|cxx|h|hpp)):(\d+):\d+: (?:fatal )?error/,
+  java: /([\w.-]+\.java):(\d+): error/, kotlin: /([\w.-]+\.kt):(\d+):\d+: error|\(([\w.-]+\.kt):(\d+)\)/,
+  csharp: /([\w.-]+\.cs)\((\d+),\d+\): error/, go: /([\w.-]+\.go):(\d+):\d+/, rust: /--> ([\w.-]+\.rs):(\d+):\d+/,
+  dart: /([\w.-]+\.dart):(\d+):\d+/, ruby: /([\w.-]+\.rb):(\d+)/, php: /in (?:.*[\\/])?([\w.-]+\.php)(?: on line |:)(\d+)/,
+  lua: /([\w.-]+\.lua):(\d+):/, r: /\(([\w.-]+\.R)#(\d+)\)|at ([\w.-]+\.R):(\d+)/i, powershell: /([\w.-]+\.ps1):(\d+)/,
+};
+
+/** Plain-language explanation for a compiler or runtime error from the toolchain languages. */
+export function explainToolchainError(language: string, text: string, compile: boolean): FriendlyError | null {
+  if (!text?.trim()) return null;
+  const rule = T.find(r => (!r.langs || r.langs.includes(language)) && r.test.test(text));
+  let fe: FriendlyError;
+  if (rule) {
+    const m = text.match(rule.test)!;
+    fe = { title: rule.title, explanation: rule.explain(m) };
+    if (rule.suggest) fe.suggestion = rule.suggest(m);
+  } else {
+    const firstErr = text.split('\n').find(l => /error|exception|panic/i.test(l))?.trim();
+    fe = compile
+      ? { title: "Your code didn't compile", explanation: firstErr ? `The compiler reported: ${firstErr.replace(/^.*?error(\[\w+\])?:\s*/i, '')}` : 'The compiler found a problem. Read the first error message below — later errors are often caused by the first one.' }
+      : { title: 'Your program stopped with an error', explanation: firstErr ? firstErr : 'Read the error message below — it names the problem and usually the line.' };
+  }
+  const loc = LOC[language] && text.match(LOC[language]);
+  if (loc) {
+    const file = loc[1] ?? loc[3], line = loc[2] ?? loc[4];
+    if (file && line && !/^(codera|CoderaTest|zz_codera)/i.test(file)) { fe.file = file; fe.line = Number(line); }
+  }
+  return fe;
+}

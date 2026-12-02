@@ -27,6 +27,9 @@ const cfg: EngineConfig = {
   pythonExe: () => pythonExe,
   nodeExe: process.execPath,
   nodeEnv: {},
+  // Toolchains for compiled/scripting languages: CODERA_TOOLDIR_<RUNTIME>=folder laid out like the downloaded runtime.
+  toolDir: (id: string) => process.env[`CODERA_TOOLDIR_${id.toUpperCase()}`] || null,
+  bundledToolsDir: path.join(root, 'resources/tools'),
 };
 
 let errors = 0, checked = 0;

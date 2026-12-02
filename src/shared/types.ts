@@ -1,7 +1,8 @@
 // Shared types between the Electron main process, the renderer and the tooling scripts.
 // Course content lives in /content as YAML and is validated against these shapes.
 
-export type RuntimeKind = 'python' | 'node' | 'typescript' | 'sqljs' | 'browser';
+export type ToolchainLanguage = 'c' | 'cpp' | 'csharp' | 'dart' | 'go' | 'java' | 'kotlin' | 'lua' | 'php' | 'powershell' | 'r' | 'ruby' | 'rust';
+export type RuntimeKind = 'python' | 'node' | 'typescript' | 'sqljs' | 'browser' | ToolchainLanguage;
 export type LanguageStatus = 'full' | 'early' | 'development';
 export type Level = 'beginner' | 'intermediate' | 'advanced';
 export type LessonKind =
@@ -254,4 +255,12 @@ export const DEFAULT_ENTRY: Record<RuntimeKind, string> = {
   typescript: 'main.ts',
   sqljs: 'query.sql',
   browser: 'index.html',
+  c: 'main.c', cpp: 'main.cpp', csharp: 'Program.cs', dart: 'main.dart', go: 'main.go', java: 'Main.java',
+  kotlin: 'main.kt', lua: 'main.lua', php: 'main.php', powershell: 'main.ps1', r: 'main.R', ruby: 'main.rb', rust: 'main.rs',
+};
+
+/** Downloadable runtime each toolchain language needs (dependencies such as Kotlin → JDK are installed automatically). */
+export const LANGUAGE_RUNTIME: Partial<Record<RuntimeKind, string>> = {
+  python: 'python', c: 'zig', cpp: 'zig', csharp: 'dotnet', dart: 'dart', go: 'go', java: 'jdk', kotlin: 'kotlin',
+  php: 'php', powershell: 'pwsh', r: 'r', ruby: 'ruby', rust: 'rust',
 };

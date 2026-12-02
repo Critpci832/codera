@@ -1,0 +1,48 @@
+# Toolchain maintenance and end-to-end checks on real Windows.
+#  - pin: resolves Go, Rust, .NET, PHP, Dart and R to exact versions and confirms their
+#    official checksums by downloading each file (prints a new electron/runtimes/pinned.ts).
+#  - windows: installs every toolchain through CODERA's own runtime manager (download,
+#    checksum, extract, self-test) and runs every lesson's reference solution, alternative
+#    solutions and known-wrong answers on Windows.
+name: Runtimes
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/pin-runtimes.mjs'
+      - 'scripts/install-runtimes.ts'
+      - 'electron/runtimes/**'
+      - 'electron/runner/**'
+      - 'content/**'
+      - '.github/workflows/runtimes.yml'
+
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/pin-runtimes.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: pinned-runtimes, path: electron/runtimes/pinned.ts }
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: npm ci
+      - name: Install every toolchain through CODERA's runtime manager
+        run: npx tsx scripts/install-runtimes.ts "${{ runner.temp }}\codera-runtimes"
+      - name: Validate all course content on Windows
+        shell: pwsh
+        run: |
+          Get-Content "${{ runner.temp }}\codera-runtimes\tooldirs.env" | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item -Path "env:$k" -Value $v }
+          npx tsx scripts/validate-content.ts

@@ -1,0 +1,8 @@
+7-Zip standalone console (7za) 16.02
+Copyright (C) 1999-2016 Igor Pavlov.
+
+7za is licensed under the GNU Lesser General Public License (LGPL) v2.1 or later.
+Source code and full license: https://www.7-zip.org/ and https://www.7-zip.org/license.txt
+Binaries taken unmodified from the 7zip-bin npm package (https://github.com/develar/7zip-bin).
+
+CODERA uses 7za only to unpack official RubyInstaller archives (.7z) during runtime setup.

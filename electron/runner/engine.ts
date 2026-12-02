@@ -5,7 +5,9 @@ import path from 'node:path';
 import { runProcess, baseEnv, makeWorkspace, removeWorkspace, Handle } from './process';
 import { explainError } from './errors';
 import { compileTypeScript } from './tsc';
+import { isToolchainLanguage, startToolchainRun, runToolchainChecks, ToolMissingError } from './toolchain';
 import type { Check, CheckReport, CheckResult, FileMap, RunExit } from '../../src/shared/types';
+import { DEFAULT_ENTRY } from '../../src/shared/types';
 
 export interface EngineConfig {
   harnessDir: string;
@@ -14,6 +16,8 @@ export interface EngineConfig {
   nodeExe: string;                      // Electron binary (with ELECTRON_RUN_AS_NODE) or node
   nodeEnv: Record<string, string>;
   tsLibDir?: string;                    // packaged builds: folder with TypeScript's lib.*.d.ts
+  toolDir?: (runtimeId: string) => string | null;   // installed toolchains (Java, Go, …)
+  bundledToolsDir?: string;             // tools shipped with CODERA (Lua)
 }
 
 export const LIMITS = {
@@ -29,8 +33,9 @@ export class RuntimeMissingError extends Error {
 }
 
 function defaultEntry(language: string) {
-  return language === 'python' ? 'main.py' : language === 'typescript' ? 'main.ts' : 'main.js';
+  return (DEFAULT_ENTRY as Record<string, string>)[language] ?? 'main.js';
 }
+const toolCfg = (cfg: EngineConfig) => ({ toolDir: cfg.toolDir ?? (() => null), bundledDir: cfg.bundledToolsDir ?? '', sandboxRoot: cfg.sandboxRoot });
 
 function command(cfg: EngineConfig, language: string, ws: string, script: string, args: string[]) {
   if (language === 'python') {
@@ -55,6 +60,22 @@ export function startRun(
   cfg: EngineConfig, runId: string, language: string, files: FileMap, entry: string | undefined,
   onData: (stream: 'stdout' | 'stderr' | 'system', s: string) => void,
 ): RunHandle {
+  if (isToolchainLanguage(language)) {
+    let r;
+    try { r = startToolchainRun(toolCfg(cfg), runId, language, files, entry || defaultEntry(language), onData); }
+    catch (e) { if (e instanceof ToolMissingError) throw new RuntimeMissingError(e.runtimeId); throw e; }
+    // Input typed while the program is still compiling is queued and delivered when it starts.
+    let real: Handle | null = null, stopped = false, eof = false;
+    const queued: string[] = [];
+    r.handle.then(h => { real = h; if (!h) return; if (stopped) h.stop(); queued.forEach(d => h.write(d)); if (eof) h.closeStdin(); });
+    const proxy: Handle = {
+      promise: r.done.then(x => ({ code: x.code, signal: null, stdout: '', stderr: '', timedOut: !!x.timedOut, outputLimited: !!x.outputLimited, stopped: !!x.stopped, durationMs: x.durationMs })),
+      write: d => (real ? real.write(d) : queued.push(d)),
+      closeStdin: () => (real ? real.closeStdin() : (eof = true)),
+      stop: () => (real ? real.stop() : (stopped = true)),
+    };
+    return { handle: proxy, done: r.done };
+  }
   const ws = makeWorkspace(cfg.sandboxRoot, files);
   const ent = entry || defaultEntry(language);
   const t0 = Date.now();
@@ -112,6 +133,10 @@ function compareOutput(actual: string, check: Extract<Check, { type: 'output' }>
 
 /** Evaluates an exercise against its checks. Each check runs in a fresh process. */
 export async function runChecks(cfg: EngineConfig, language: string, files: FileMap, entry: string | undefined, checks: Check[]): Promise<CheckReport> {
+  if (isToolchainLanguage(language)) {
+    try { return await runToolchainChecks(toolCfg(cfg), language, files, entry || defaultEntry(language), checks); }
+    catch (e) { if (e instanceof ToolMissingError) throw new RuntimeMissingError(e.runtimeId); throw e; }
+  }
   const t0 = Date.now();
   const ent = entry || defaultEntry(language);
   const results: CheckResult[] = [];
