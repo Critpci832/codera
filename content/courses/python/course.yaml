@@ -1,0 +1,21 @@
+id: python
+language: python
+title: Python Programming
+description: From your very first line of code to classes, files, testing and multi-file projects. Every concept is explained before it's tested, and every exercise runs real Python.
+outcomes:
+  - Write, run and debug Python programs confidently
+  - Use variables, conditions, loops, functions and data structures
+  - Read and write files and handle errors gracefully
+  - Design programs with classes and split them into modules
+  - Test your own code and build complete multi-file projects
+modules:
+  - 01-first-steps.yaml
+  - 02-decisions.yaml
+  - 03-loops.yaml
+  - 04-strings-lists.yaml
+  - 05-functions.yaml
+  - 06-collections.yaml
+  - 07-errors-files.yaml
+  - 08-objects.yaml
+  - 09-advanced.yaml
+  - 10-capstone.yaml

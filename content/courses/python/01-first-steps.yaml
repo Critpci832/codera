@@ -1,0 +1,622 @@
+id: first-steps
+title: First steps
+level: beginner
+summary: Write and run your first programs — printing, text, variables, numbers and input.
+lessons:
+  - id: hello
+    kind: lesson
+    title: Your first program
+    objective: Use print() to display text, and run a program.
+    minutes: 8
+    body: |
+      A **program** is a list of instructions that a computer follows from top to bottom. In Python, the simplest instruction is `print()`, which displays something in the **console** — the output panel below the editor.
+
+      ```python
+      print("Hello, world!")
+      ```
+
+      - `print` is a **function**: a named command that does a job.
+      - The round brackets `( )` hold what you give to the function.
+      - The quotes `" "` mark the words as **text** (programmers call this a *string*). Without quotes, Python would think `Hello` is a name it should look up.
+
+      Each `print()` puts its output on a new line, and Python runs the lines in order.
+
+      Press **Run** (or **Ctrl+Enter**) to execute your program. Your code really runs — nothing is simulated.
+    example:
+      code: |
+        print("Hello, world!")
+        print("I am learning Python.")
+        print("Lines run from top to bottom.")
+      caption: Three print calls produce three lines of output.
+    terms:
+      - { term: program, meaning: Instructions a computer runs in order. }
+      - { term: function, meaning: "A named command, like print, that you call with brackets." }
+      - { term: string, meaning: "Text inside quotes, e.g. \"hello\"." }
+      - { term: console, meaning: Where your program's output appears. }
+    mistakes:
+      - { mistake: "`print(Hello)` — forgetting the quotes", fix: "Text needs quotes: `print(\"Hello\")`. Without them Python looks for a variable called Hello and raises a NameError." }
+      - { mistake: "`Print(\"Hi\")` — capital P", fix: "Python is case-sensitive. The function is `print`, all lower case." }
+    exercise:
+      prompt: |
+        Write a program that prints exactly these two lines:
+
+        ```
+        Welcome to CODERA!
+        Let's write some Python.
+        ```
+      starter: |
+        # Write your two print() lines below
+
+      checks:
+        - type: output
+          name: Prints the two lines in order
+          expect: |
+            Welcome to CODERA!
+            Let's write some Python.
+      hints:
+        - You need two separate `print()` calls, one for each line.
+        - "The second line contains an apostrophe. Wrap it in double quotes so the apostrophe doesn't end the string: `print(\"Let's ...\")`"
+      solution: |
+        print("Welcome to CODERA!")
+        print("Let's write some Python.")
+      alternatives:
+        - |
+          print("Welcome to CODERA!\nLet's write some Python.")
+      wrong:
+        - |
+          print("Welcome to CODERA!")
+
+  - id: strings-comments
+    kind: lesson
+    title: Text, quotes and comments
+    objective: Write strings with either quote style, use escape sequences and add comments.
+    minutes: 10
+    body: |
+      Python accepts strings in **double quotes** `"..."` or **single quotes** `'...'`. Pick whichever avoids clashing with the text inside:
+
+      ```python
+      print("It's sunny")        # apostrophe inside double quotes
+      print('She said "hi"')     # double quotes inside single quotes
+      ```
+
+      Some characters can't be typed directly inside a string, so Python uses **escape sequences** that start with a backslash:
+
+      | Escape | Meaning |
+      |---|---|
+      | `\n` | new line |
+      | `\t` | tab |
+      | `\"` or `\'` | a literal quote |
+      | `\\` | a literal backslash |
+
+      Anything after a `#` on a line is a **comment**. Python ignores comments — they're notes for humans explaining *why* the code does something.
+
+      `print()` can also take several values separated by commas; it puts a space between them:
+
+      ```python
+      print("Score:", 10)   # Score: 10
+      ```
+    example:
+      code: |
+        # This program shows different ways to write strings
+        print('Single quotes work')
+        print("So do \"escaped\" double quotes")
+        print("Line one\nLine two")
+        print("Name:\tAda")
+        print("Total:", 3, "items")
+    terms:
+      - { term: escape sequence, meaning: "A backslash code like \\n that stands for a special character." }
+      - { term: comment, meaning: "Text after # that Python ignores." }
+    mistakes:
+      - { mistake: "`print('It's late')`", fix: "The apostrophe ends the string early. Use double quotes: `print(\"It's late\")`." }
+    exercise:
+      prompt: |
+        Print this exact output **using only one `print()` call**, and add a comment above it explaining what the program does:
+
+        ```
+        Python says "hello"
+        It's easy to learn!
+        ```
+      starter: |
+        # TODO: add your comment and a single print() call
+
+      checks:
+        - type: output
+          name: Output matches exactly
+          expect: |
+            Python says "hello"
+            It's easy to learn!
+        - type: test
+          name: Uses a single print() call
+          code: |
+            code_only = "\n".join(l.split("#")[0] for l in source.splitlines())
+            assert code_only.count("print(") == 1, "Use exactly one print() call — the escape sequence \\n can create the line break."
+        - type: test
+          name: Includes a comment
+          code: |
+            assert "#" in source and any(l.strip().startswith("#") and len(l.strip()) > 3 for l in source.splitlines()), "Add a comment line starting with # that describes the program."
+      hints:
+        - "The line break between the two lines can be written as `\\n` inside the string."
+        - "The text contains both double quotes and an apostrophe. Use single quotes around the whole string and escape the apostrophe as `\\'`, or use double quotes and escape the inner quotes as `\\\"`."
+      solution: |
+        # Prints a short message about Python on two lines
+        print("Python says \"hello\"\nIt's easy to learn!")
+      alternatives:
+        - |
+          # two lines, one print
+          print('Python says "hello"\nIt\'s easy to learn!')
+      wrong:
+        - |
+          # two prints
+          print('Python says "hello"')
+          print("It's easy to learn!")
+
+  - id: variables
+    kind: lesson
+    title: Variables
+    objective: Store values in variables and use them in output.
+    minutes: 12
+    body: |
+      A **variable** is a name that refers to a value. You create one with `=`, which means *"store the value on the right under the name on the left"* — it is not the maths equals sign.
+
+      ```python
+      city = "Lisbon"
+      population = 545000
+      print(city, "has", population, "people")
+      ```
+
+      Variables can be **reassigned** — the name then refers to the new value:
+
+      ```python
+      score = 0
+      score = score + 5   # take the old value, add 5, store it back
+      print(score)        # 5
+      ```
+
+      ### Naming rules
+      - Letters, digits and underscores only, and it can't start with a digit.
+      - Case-sensitive: `Age` and `age` are different variables.
+      - Use descriptive `snake_case` names: `total_price`, not `tp`.
+
+      ### f-strings
+      To mix variables into text neatly, put an `f` before the opening quote and write variable names inside `{ }`:
+
+      ```python
+      name = "Ada"
+      print(f"Hello, {name}!")   # Hello, Ada!
+      ```
+    example:
+      code: |
+        name = "Grace"
+        language = "Python"
+        years = 3
+        print(f"{name} has been coding in {language} for {years} years.")
+        years = years + 1
+        print(f"Next year it will be {years} years.")
+      caption: The same variable can be updated and printed again.
+    terms:
+      - { term: variable, meaning: A name that refers to a value. }
+      - { term: assignment, meaning: "Storing a value in a variable with =." }
+      - { term: f-string, meaning: "A string starting with f where {name} is replaced by the variable's value." }
+    mistakes:
+      - { mistake: "`print(\"name\")` when you meant the variable", fix: "Quotes make it literal text. `print(name)` prints the variable's value." }
+      - { mistake: "`5 = x`", fix: "The variable goes on the left: `x = 5`." }
+    exercise:
+      prompt: |
+        Create two variables:
+        - `pet` holding the text `"Biscuit"`
+        - `age` holding the number `4`
+
+        Then print the sentence `Biscuit is 4 years old.` **using the variables** (with an f-string), not by typing the words directly.
+      starter: |
+        # Create the variables here
+
+
+        # Print the sentence using the variables
+
+      checks:
+        - type: test
+          name: Variables have the right values
+          code: |
+            assert pet == "Biscuit", f"pet should be \"Biscuit\" but it is {pet!r}"
+            assert age == 4, f"age should be the number 4 but it is {age!r}"
+        - type: output
+          name: Prints the sentence
+          expect: Biscuit is 4 years old.
+        - type: source
+          name: The sentence is built from the variables
+          pattern: "print\\([^)]*(\\{pet\\}|pet\\s*[,+)])"
+          message: Use the variables in your print — for example f"{pet} is {age} years old."
+      hints:
+        - "Create each variable on its own line: `pet = \"Biscuit\"` and `age = 4` (no quotes around a number)."
+        - "Inside an f-string, `{pet}` is replaced by the value of `pet`. Try `print(f\"{pet} is {age} years old.\")`."
+      solution: |
+        pet = "Biscuit"
+        age = 4
+        print(f"{pet} is {age} years old.")
+      alternatives:
+        - |
+          pet = "Biscuit"
+          age = 4
+          print(pet, "is", age, "years old.")
+      wrong:
+        - |
+          pet = "Biscuit"
+          age = 4
+          print("Biscuit is 4 years old.")
+
+  - id: numbers
+    kind: lesson
+    title: Numbers and arithmetic
+    objective: Do calculations with integers and decimals, including whole-number division and remainders.
+    minutes: 12
+    body: |
+      Python has two main number types:
+      - **int** — whole numbers like `7`, `-3`, `2025`
+      - **float** — numbers with a decimal point like `3.5`, `0.1`
+
+      | Operator | Meaning | Example | Result |
+      |---|---|---|---|
+      | `+` `-` `*` | add, subtract, multiply | `4 * 3` | `12` |
+      | `/` | division (always gives a float) | `7 / 2` | `3.5` |
+      | `//` | whole-number (floor) division | `7 // 2` | `3` |
+      | `%` | remainder (modulo) | `7 % 2` | `1` |
+      | `**` | power | `2 ** 10` | `1024` |
+
+      `//` and `%` work as a pair: *"how many whole times does it fit, and what's left over?"* That's perfect for converting units — 135 minutes is `135 // 60 = 2` hours and `135 % 60 = 15` minutes.
+
+      Python follows the usual order of operations (powers, then `* / // %`, then `+ -`). Use brackets to make your intention clear.
+
+      `round(x, 2)` rounds to 2 decimal places.
+    example:
+      code: |
+        total_seconds = 3725
+        hours = total_seconds // 3600
+        remaining = total_seconds % 3600
+        minutes = remaining // 60
+        seconds = remaining % 60
+        print(hours, "h", minutes, "min", seconds, "s")
+        print(10 / 4, 10 // 4, 10 % 4)
+        print(round(2 / 3, 2))
+    terms:
+      - { term: int, meaning: A whole number. }
+      - { term: float, meaning: A number with a decimal point. }
+      - { term: modulo (%), meaning: The remainder after division. }
+    mistakes:
+      - { mistake: "Expecting `7 / 2` to give `3`", fix: "`/` always gives a float (3.5). Use `//` for whole-number division." }
+    exercise:
+      prompt: |
+        A variable `eggs = 53` is defined in the starter code. Egg boxes hold 6 eggs each.
+
+        Calculate and print two lines, **using `//` and `%` with the variable** so your program would still work if the number of eggs changed:
+
+        ```
+        Full boxes: 8
+        Eggs left over: 5
+        ```
+      starter: |
+        eggs = 53
+        box_size = 6
+
+        # Calculate the number of full boxes and the leftover eggs
+
+      checks:
+        - type: output
+          name: Correct output for 53 eggs
+          expect: |
+            Full boxes: 8
+            Eggs left over: 5
+        - type: test
+          name: Works when the number of eggs changes
+          code: |
+            changed = source.replace("eggs = 53", "eggs = 100", 1)
+            assert changed != source, "Keep the line `eggs = 53` so the check can change it."
+            ns = {}
+            import io, contextlib
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                exec(changed, ns)
+            out = buf.getvalue().strip()
+            assert out == "Full boxes: 16\nEggs left over: 4", f"With 100 eggs your program printed:\n{out}\nIt should calculate the answers from the variables rather than typing the numbers."
+      hints:
+        - "`eggs // box_size` gives the number of full boxes; `eggs % box_size` gives the remainder."
+        - "Store each result in a variable, then print with an f-string: `print(f\"Full boxes: {full}\")`."
+      solution: |
+        eggs = 53
+        box_size = 6
+
+        full = eggs // box_size
+        left = eggs % box_size
+        print(f"Full boxes: {full}")
+        print(f"Eggs left over: {left}")
+      alternatives:
+        - |
+          eggs = 53
+          box_size = 6
+          full, left = divmod(eggs, box_size)
+          print("Full boxes:", full)
+          print("Eggs left over:", left)
+      wrong:
+        - |
+          eggs = 53
+          box_size = 6
+          print("Full boxes: 8")
+          print("Eggs left over: 5")
+
+  - id: input
+    kind: lesson
+    title: Getting input from the user
+    objective: Read text with input() and convert it to numbers with int() and float().
+    minutes: 14
+    body: |
+      `input()` pauses the program, waits for the user to type a line and press Enter, then gives back what they typed **as a string**. The text inside the brackets is shown as a prompt:
+
+      ```python
+      name = input("What is your name? ")
+      print(f"Nice to meet you, {name}!")
+      ```
+
+      When you click **Run**, type your answer into the input box under the console and press Enter.
+
+      ### Input is always text
+      Even if the user types `42`, `input()` returns the string `"42"`. You can't do maths with it until you **convert** it:
+
+      ```python
+      age = int(input("Age: "))       # whole number
+      price = float(input("Price: ")) # decimal number
+      ```
+
+      Converting with `int()` fails with a `ValueError` if the text isn't a whole number (for example `"4.5"` or `"four"`). You'll learn to handle that later.
+
+      > **Checks and prompts:** when CODERA checks your exercise it feeds in the input for you. The prompt text you pass to `input()` isn't compared — only what you `print()`.
+    example:
+      code: |
+        name = input("What is your name? ")
+        birth_year = int(input("What year were you born? "))
+        age = 2026 - birth_year
+        print(f"Hi {name}, you turn {age} this year.")
+      caption: Run it and type your answers in the box below the console.
+    terms:
+      - { term: input(), meaning: "Reads a line typed by the user and returns it as a string." }
+      - { term: type conversion, meaning: "Turning a value into another type, e.g. int(\"5\") gives 5." }
+    mistakes:
+      - { mistake: "`age = input(\"Age: \")` then `age + 1`", fix: "That adds a number to a string and raises TypeError. Convert first: `age = int(input(\"Age: \"))`." }
+    exercise:
+      prompt: |
+        Write a program that asks for a number of minutes and prints how many hours and minutes that is.
+
+        For example, if the user enters `135` the program prints:
+
+        ```
+        2 hours and 15 minutes
+        ```
+
+        If they enter `59` it prints `0 hours and 59 minutes`.
+      starter: |
+        minutes = input("Enter a number of minutes: ")
+
+      checks:
+        - type: output
+          name: "135 → 2 hours and 15 minutes"
+          stdin: "135\n"
+          expect: 2 hours and 15 minutes
+        - type: output
+          name: "59 → 0 hours and 59 minutes"
+          stdin: "59\n"
+          expect: 0 hours and 59 minutes
+        - type: output
+          name: "600 → 10 hours and 0 minutes"
+          stdin: "600\n"
+          expect: 10 hours and 0 minutes
+      hints:
+        - "`input()` returns text. Wrap it in `int(...)` before doing arithmetic."
+        - "Use `minutes // 60` for the hours and `minutes % 60` for what's left, then print with an f-string."
+      solution: |
+        minutes = int(input("Enter a number of minutes: "))
+        hours = minutes // 60
+        rest = minutes % 60
+        print(f"{hours} hours and {rest} minutes")
+      alternatives:
+        - |
+          total = int(input())
+          h, m = divmod(total, 60)
+          print(h, "hours and", m, "minutes")
+      wrong:
+        - |
+          minutes = int(input())
+          print(minutes / 60, "hours and", minutes % 60, "minutes")
+
+  - id: predict-arithmetic
+    kind: predict
+    title: "Predict: numbers and strings"
+    objective: Trace a program in your head before running it.
+    minutes: 6
+    body: |
+      Reading code and predicting its output is one of the most useful skills you can build — it's how programmers spot bugs without running anything. Take it slowly and work out each line.
+    predict:
+      code: |
+        a = 7
+        b = 2
+        print(a / b)
+        print(a // b, a % b)
+        print("7" + "2")
+        print("ha" * 3)
+        a = a + b
+        print(a)
+      explain: |
+        - `7 / 2` is true division, which always produces a float: **3.5**.
+        - `7 // 2` is floor division (**3**) and `7 % 2` is the remainder (**1**). `print` separates the two values with a space.
+        - `"7" + "2"` joins two *strings* — it doesn't add numbers — giving **72**.
+        - Multiplying a string by an int repeats it: **hahaha**.
+        - `a = a + b` updates `a` to 9, so the last line prints **9**.
+
+  - id: debug-age
+    kind: debug
+    title: "Debug: next year's age"
+    objective: Read an error message, find the line that caused it and fix it.
+    minutes: 10
+    body: |
+      Errors are normal — every programmer sees them all day. Python's error message (the **traceback**) tells you three things:
+
+      1. **Where**: the file and line number.
+      2. **What kind** of error: `NameError`, `TypeError`, `SyntaxError`, …
+      3. **Details** about what went wrong.
+
+      Read errors from the **bottom up**: the last line is the most important. CODERA also shows a plain-English explanation underneath the original message.
+
+      A common strategy is to fix **one error at a time** and run again — the next error may only appear after the first is fixed.
+    exercise:
+      prompt: |
+        This program should ask for a name and an age and print a sentence like:
+
+        ```
+        Sam will be 31 next year.
+        ```
+
+        (for the inputs `Sam` and `30`). It has **two bugs**. Run it, read the error, fix it, and repeat.
+      starter: |
+        name = input("Name: ")
+        age = input("Age: ")
+        next_year = age + 1
+        print(name + " will be " + next_year + " next year.")
+      checks:
+        - type: output
+          name: "Sam, 30 → Sam will be 31 next year."
+          stdin: "Sam\n30\n"
+          expect: Sam will be 31 next year.
+        - type: output
+          name: "Priya, 9 → Priya will be 10 next year."
+          stdin: "Priya\n9\n"
+          expect: Priya will be 10 next year.
+      hints:
+        - "The first error is a TypeError on line 3: `age` is a string, so `age + 1` doesn't work. Convert the input with `int()`."
+        - "The next error is on line 4: you can't join a number to strings with `+`. Use `str(next_year)`, or rewrite the line as an f-string."
+      solution: |
+        name = input("Name: ")
+        age = int(input("Age: "))
+        next_year = age + 1
+        print(f"{name} will be {next_year} next year.")
+      alternatives:
+        - |
+          name = input("Name: ")
+          age = int(input("Age: "))
+          next_year = age + 1
+          print(name + " will be " + str(next_year) + " next year.")
+
+  - id: receipt
+    kind: challenge
+    title: "Challenge: receipt calculator"
+    objective: Combine input, conversion, arithmetic and formatted output without step-by-step guidance.
+    minutes: 15
+    body: |
+      Time to combine everything from this module. One new tool: inside an f-string you can **format** a number by adding a colon and a format code:
+
+      ```python
+      price = 3.14159
+      print(f"{price:.2f}")   # 3.14  — two decimal places
+      ```
+
+      `.2f` means *"fixed-point with 2 decimals"*. It's the standard way to show money.
+    example:
+      code: |
+        cost = 12.5
+        print(f"Cost: £{cost:.2f}")
+        print(f"Third: {cost / 3:.2f}")
+    exercise:
+      prompt: |
+        Write a till program. It reads two lines of input:
+        1. the price of one item (a decimal number, e.g. `2.50`)
+        2. the quantity (a whole number, e.g. `4`)
+
+        It prints three lines. VAT is 20% of the subtotal. All amounts use 2 decimal places:
+
+        ```
+        Subtotal: 10.00
+        VAT: 2.00
+        Total: 12.00
+        ```
+      starter: |
+        # Your till program
+
+      checks:
+        - type: output
+          name: "2.50 × 4"
+          stdin: "2.50\n4\n"
+          expect: |
+            Subtotal: 10.00
+            VAT: 2.00
+            Total: 12.00
+        - type: output
+          name: "1.99 × 3"
+          stdin: "1.99\n3\n"
+          expect: |
+            Subtotal: 5.97
+            VAT: 1.19
+            Total: 7.16
+        - type: output
+          name: "0.35 × 10"
+          stdin: "0.35\n10\n"
+          expect: |
+            Subtotal: 3.50
+            VAT: 0.70
+            Total: 4.20
+      hints:
+        - "Use `float(input())` for the price and `int(input())` for the quantity."
+        - "`vat = subtotal * 0.2`, `total = subtotal + vat`, and print each with `:.2f` inside an f-string."
+      solution: |
+        price = float(input("Price: "))
+        quantity = int(input("Quantity: "))
+        subtotal = price * quantity
+        vat = subtotal * 0.2
+        total = subtotal + vat
+        print(f"Subtotal: {subtotal:.2f}")
+        print(f"VAT: {vat:.2f}")
+        print(f"Total: {total:.2f}")
+      alternatives:
+        - |
+          p = float(input())
+          q = int(input())
+          s = p * q
+          print("Subtotal: %.2f" % s)
+          print("VAT: %.2f" % (s * 0.2))
+          print("Total: %.2f" % (s * 1.2))
+      wrong:
+        - |
+          price = float(input())
+          quantity = int(input())
+          subtotal = price * quantity
+          print(f"Subtotal: {subtotal}")
+          print(f"VAT: {subtotal * 0.2}")
+          print(f"Total: {subtotal * 1.2}")
+
+  - id: quiz-first-steps
+    kind: quiz
+    title: "Quiz: first steps"
+    objective: Check your understanding of the basics before moving on.
+    minutes: 5
+    passMark: 70
+    body: Answer all the questions, then submit. You need 70% to pass and you can retry as often as you like.
+    quiz:
+      - q: What does this print?
+        code: |
+          x = 10
+          x = x + 5
+          print(x)
+        choices: ["10", "15", "x + 5", "An error"]
+        answer: 1
+        explain: "`x = x + 5` takes the current value (10), adds 5, and stores 15 back in `x`."
+      - q: Which line correctly reads a whole number from the user?
+        choices: ["`n = input(int(\"Number: \"))`", "`n = int(input(\"Number: \"))`", "`n = input(\"Number: \") + 0`", "`int n = input()`"]
+        answer: 1
+        explain: "`input()` runs first and returns text; `int()` then converts that text to a whole number."
+      - q: What is `17 % 5`?
+        choices: ["3.4", "3", "2", "85"]
+        answer: 2
+        explain: "17 divided by 5 is 3 remainder **2**; `%` gives the remainder."
+      - q: What happens when you run `print(Hello)` (no quotes)?
+        choices: ["It prints Hello", "It prints nothing", "NameError: name 'Hello' is not defined", "SyntaxError"]
+        answer: 2
+        explain: Without quotes Python treats Hello as a variable name, and no variable has that name.
+      - q: "Which f-string prints `Total: 4.50` when `t = 4.5`?"
+        choices: ["`f\"Total: {t}\"`", "`f\"Total: {t:.2f}\"`", "`\"Total: {t:.2f}\"`", "`f\"Total: t:.2f\"`"]
+        answer: 1
+        explain: "The `f` prefix enables `{ }` substitution, and `:.2f` formats to two decimal places."

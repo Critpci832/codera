@@ -1,0 +1,502 @@
+id: errors-files
+title: Errors and files
+level: intermediate
+summary: Handle exceptions, raise your own, and read and write text and CSV files.
+lessons:
+  - id: exceptions
+    kind: lesson
+    title: Handling exceptions
+    objective: Catch errors with try/except so programs recover instead of crashing.
+    minutes: 15
+    body: |
+      When something goes wrong at runtime Python **raises an exception**. If nothing handles it, the program stops with a traceback. A `try`/`except` block lets you **handle** it:
+
+      ```python
+      try:
+          age = int(input("Age: "))
+      except ValueError:
+          print("Please enter a whole number.")
+      ```
+
+      - Code in `try` runs normally. If an exception happens, Python jumps to the matching `except` block.
+      - Name the specific exception (`ValueError`, `ZeroDivisionError`, `KeyError`, `FileNotFoundError`…). A bare `except:` hides real bugs.
+      - `else:` runs if no exception happened; `finally:` always runs (great for clean-up).
+      - `except ValueError as e:` gives you the exception object to inspect.
+
+      A common pattern keeps asking until the input is valid:
+
+      ```python
+      while True:
+          try:
+              n = int(input("Number: "))
+              break
+          except ValueError:
+              print("Not a number, try again.")
+      ```
+    example:
+      code: |
+        def safe_divide(a, b):
+            try:
+                return a / b
+            except ZeroDivisionError:
+                return None
+
+        print(safe_divide(10, 4))
+        print(safe_divide(1, 0))
+        for text in ["42", "4.5", "abc"]:
+            try:
+                print(int(text) * 2)
+            except ValueError as e:
+                print("Problem:", e)
+    terms:
+      - { term: exception, meaning: An error raised while the program runs. }
+      - { term: try/except, meaning: Runs code and handles specific exceptions if they occur. }
+    exercise:
+      prompt: |
+        Write a program that keeps asking for a **positive whole number** until it gets one, then prints its square.
+
+        - If the input isn't a whole number, print `Not a whole number.` and ask again.
+        - If it's zero or negative, print `Must be positive.` and ask again.
+
+        For the inputs `abc`, `-4`, `7`:
+        ```
+        Not a whole number.
+        Must be positive.
+        49
+        ```
+      starter: |
+        # keep asking until valid
+
+      checks:
+        - { type: output, name: "abc, -4, 7", stdin: "abc\n-4\n7\n", expect: "Not a whole number.\nMust be positive.\n49" }
+        - { type: output, name: "valid first time", stdin: "3\n", expect: "9" }
+        - { type: output, name: "decimal then zero then 12", stdin: "2.5\n0\n12\n", expect: "Not a whole number.\nMust be positive.\n144" }
+        - type: source
+          name: Uses try/except ValueError
+          pattern: "except\\s+ValueError"
+          message: Catch the specific ValueError raised by int().
+      hints:
+        - "Inside `while True:`, put `n = int(input())` in a `try` and handle `except ValueError:` with a message and `continue`."
+        - "After the try/except, check `if n <= 0:` → message and `continue`; otherwise `break`. Print `n * n` after the loop."
+      solution: |
+        while True:
+            try:
+                n = int(input("Positive whole number: "))
+            except ValueError:
+                print("Not a whole number.")
+                continue
+            if n <= 0:
+                print("Must be positive.")
+                continue
+            break
+        print(n * n)
+      wrong:
+        - |
+          while True:
+              try:
+                  n = int(input())
+                  break
+              except:
+                  print("Not a whole number.")
+          print(n * n)
+
+  - id: raising
+    kind: lesson
+    title: Raising your own exceptions
+    objective: Validate inputs inside functions by raising exceptions with clear messages.
+    minutes: 13
+    body: |
+      Functions should **refuse bad input loudly** rather than return nonsense. Use `raise`:
+
+      ```python
+      def withdraw(balance, amount):
+          if amount <= 0:
+              raise ValueError("Amount must be positive")
+          if amount > balance:
+              raise ValueError("Insufficient funds")
+          return balance - amount
+      ```
+
+      The caller decides how to handle it:
+
+      ```python
+      try:
+          balance = withdraw(balance, 500)
+      except ValueError as e:
+          print("Error:", e)
+      ```
+
+      This separation is important: the function knows *what's wrong*; the caller knows *what to do about it* (show a message, ask again, log it…).
+
+      Choose a fitting built-in type: `ValueError` (right type, bad value), `TypeError` (wrong type), `KeyError`/`IndexError` (missing item).
+    example:
+      code: |
+        def parse_time(text):
+            parts = text.split(":")
+            if len(parts) != 2:
+                raise ValueError(f"Expected HH:MM, got {text!r}")
+            h, m = int(parts[0]), int(parts[1])
+            if not (0 <= h < 24 and 0 <= m < 60):
+                raise ValueError(f"Time out of range: {text}")
+            return h * 60 + m
+
+        for t in ["09:30", "25:00", "noon"]:
+            try:
+                print(t, "->", parse_time(t), "minutes")
+            except ValueError as e:
+                print("Invalid:", e)
+    exercise:
+      prompt: |
+        Write `make_account(owner, deposit)` that returns a dictionary `{"owner": owner, "balance": deposit}` **but** raises:
+
+        - `ValueError` with a message containing `"owner"` if `owner` is empty or only spaces
+        - `ValueError` with a message containing `"deposit"` if `deposit` is negative
+        - `TypeError` if `deposit` isn't an `int` or `float` (e.g. the string `"100"`)
+
+        The owner's name should be stored with surrounding spaces stripped.
+      starter: |
+        def make_account(owner, deposit):
+            pass
+
+      checks:
+        - type: test
+          name: Valid account
+          code: |
+            assert make_account("  Ada ", 50) == {"owner": "Ada", "balance": 50}, f"got {make_account('  Ada ', 50)!r}"
+            assert make_account("Lin", 0) == {"owner": "Lin", "balance": 0}
+        - type: test
+          name: Empty owner raises ValueError
+          code: |
+            try:
+                make_account("   ", 10)
+            except ValueError as e:
+                assert "owner" in str(e).lower(), f"message should mention 'owner': {e}"
+            else:
+                raise AssertionError("make_account('   ', 10) should raise ValueError")
+        - type: test
+          name: Negative deposit raises ValueError
+          code: |
+            try:
+                make_account("Ada", -5)
+            except ValueError as e:
+                assert "deposit" in str(e).lower(), f"message should mention 'deposit': {e}"
+            else:
+                raise AssertionError("a negative deposit should raise ValueError")
+        - type: test
+          name: Wrong type raises TypeError
+          code: |
+            try:
+                make_account("Ada", "100")
+            except TypeError:
+                pass
+            else:
+                raise AssertionError("a string deposit should raise TypeError")
+      hints:
+        - "Check the type first: `if not isinstance(deposit, (int, float)): raise TypeError(\"deposit must be a number\")`."
+        - "Then `owner = owner.strip()` and `if not owner: raise ValueError(\"owner is required\")`, and check `deposit < 0`."
+      solution: |
+        def make_account(owner, deposit):
+            if not isinstance(deposit, (int, float)):
+                raise TypeError("deposit must be a number")
+            owner = owner.strip()
+            if not owner:
+                raise ValueError("owner is required")
+            if deposit < 0:
+                raise ValueError("deposit cannot be negative")
+            return {"owner": owner, "balance": deposit}
+
+  - id: files
+    kind: lesson
+    title: Reading and writing files
+    objective: Save data to text files and read it back with open() and with.
+    minutes: 16
+    body: |
+      Variables disappear when a program ends. **Files** keep data between runs.
+
+      ```python
+      with open("notes.txt", "w") as f:     # "w" = write (creates/overwrites)
+          f.write("first line\n")
+          f.write("second line\n")
+
+      with open("notes.txt") as f:          # default mode "r" = read
+          for line in f:
+              print(line.strip())
+      ```
+
+      - `with` automatically **closes** the file when the block ends, even if an error happens. Always use it.
+      - Modes: `"r"` read, `"w"` write (**erases** existing content!), `"a"` append to the end.
+      - `f.read()` gives the whole file as one string; `f.readlines()` gives a list of lines; looping over `f` reads line by line (best for big files).
+      - Lines read from a file keep their `\n` — use `.strip()` or `.rstrip("\n")`.
+      - Reading a file that doesn't exist raises `FileNotFoundError`.
+
+      In CODERA your program runs inside its own private workspace folder, so files you create there are safe to experiment with. Add `encoding="utf-8"` for portable text files.
+    example:
+      code: |
+        tasks = ["buy milk", "write report", "call mum"]
+        with open("tasks.txt", "w", encoding="utf-8") as f:
+            for t in tasks:
+                f.write(t + "\n")
+
+        with open("tasks.txt", "a", encoding="utf-8") as f:
+            f.write("go running\n")
+
+        with open("tasks.txt", encoding="utf-8") as f:
+            for number, line in enumerate(f, start=1):
+                print(number, line.strip())
+    mistakes:
+      - { mistake: "Opening with \"w\" when you meant to add", fix: "\"w\" wipes the file first. Use \"a\" to append." }
+      - { mistake: Forgetting the newline in write(), fix: "`write` doesn't add `\\n` for you, unlike `print`." }
+    exercise:
+      prompt: |
+        Write two functions:
+
+        1. `save_lines(path, lines)` writes each string in `lines` to the file at `path`, one per line (replacing any existing content).
+        2. `load_lines(path)` returns the list of lines from the file **without** newline characters, skipping blank lines. If the file doesn't exist, return an empty list.
+      starter: |
+        def save_lines(path, lines):
+            pass
+
+
+        def load_lines(path):
+            pass
+
+      checks:
+        - type: test
+          name: Round trip
+          code: |
+            save_lines("t1.txt", ["alpha", "beta", "gamma"])
+            got = load_lines("t1.txt")
+            assert got == ["alpha", "beta", "gamma"], f"load_lines returned {got!r}"
+        - type: test
+          name: Saving replaces old content
+          code: |
+            save_lines("t2.txt", ["old", "data"])
+            save_lines("t2.txt", ["new"])
+            assert load_lines("t2.txt") == ["new"], f"got {load_lines('t2.txt')!r} — use mode 'w' to replace"
+        - type: test
+          name: Skips blank lines
+          code: |
+            with open("t3.txt", "w") as f:
+                f.write("a\n\n  \nb\n")
+            assert load_lines("t3.txt") == ["a", "b"], f"got {load_lines('t3.txt')!r}"
+        - type: test
+          name: Missing file gives []
+          code: |
+            assert load_lines("does_not_exist.txt") == []
+      hints:
+        - "`with open(path, \"w\", encoding=\"utf-8\") as f:` then `f.write(line + \"\\n\")` for each line."
+        - "In `load_lines`, wrap the read in `try`/`except FileNotFoundError: return []`, and keep only lines where `line.strip()` isn't empty."
+      solution: |
+        def save_lines(path, lines):
+            with open(path, "w", encoding="utf-8") as f:
+                for line in lines:
+                    f.write(line + "\n")
+
+
+        def load_lines(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    return [line.rstrip("\n") for line in f if line.strip()]
+            except FileNotFoundError:
+                return []
+      wrong:
+        - |
+          def save_lines(path, lines):
+              with open(path, "a") as f:
+                  for line in lines:
+                      f.write(line + "\n")
+
+          def load_lines(path):
+              try:
+                  with open(path) as f:
+                      return [l.strip() for l in f if l.strip()]
+              except FileNotFoundError:
+                  return []
+
+  - id: csv-files
+    kind: lesson
+    title: Working with CSV data
+    objective: Read and summarise spreadsheet-style CSV files with the csv module.
+    minutes: 16
+    body: |
+      **CSV** (comma-separated values) is the simplest spreadsheet format: one row per line, columns separated by commas, usually with a header row.
+
+      ```
+      date,category,amount
+      2026-01-03,food,12.50
+      ```
+
+      Python's built-in `csv` module handles the tricky parts (quoted values containing commas, etc.). `csv.DictReader` turns each row into a dictionary keyed by the header:
+
+      ```python
+      import csv
+
+      with open("expenses.csv", newline="", encoding="utf-8") as f:
+          for row in csv.DictReader(f):
+              print(row["category"], float(row["amount"]))
+      ```
+
+      Everything read from a CSV is a **string** — convert numbers yourself. To write, use `csv.writer(f).writerow([...])` or `csv.DictWriter`.
+
+      This lesson's workspace includes a `sales.csv` file — open its tab to look at it.
+    example:
+      code: |
+        import csv
+        rows = [["name", "score"], ["Ada", "91"], ["Lin", "78"]]
+        with open("scores.csv", "w", newline="", encoding="utf-8") as f:
+            csv.writer(f).writerows(rows)
+        with open("scores.csv", newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                print(f"{row['name']}: {int(row['score']) + 5}")
+    exercise:
+      prompt: |
+        `sales.csv` has columns `region,product,units,price`. Write `sales_by_region(path)` that returns a dictionary of region → total revenue (units × price), **rounded to 2 decimal places**.
+
+        Then, at the bottom of `main.py`, print each region and its revenue sorted by revenue (highest first), e.g. `North: 1234.50`.
+      files:
+        main.py: |
+          import csv
+
+
+          def sales_by_region(path):
+              pass
+
+        sales.csv: |
+          region,product,units,price
+          North,Widget,10,2.50
+          South,Widget,4,2.50
+          North,Gadget,3,19.99
+          East,Gizmo,7,5.25
+          South,Gadget,1,19.99
+          East,Widget,12,2.50
+      checks:
+        - type: test
+          name: Totals per region from sales.csv
+          code: |
+            r = sales_by_region("sales.csv")
+            assert r == {"North": 84.97, "South": 29.99, "East": 66.75}, f"got {r!r}"
+        - type: test
+          name: Works with a different file
+          code: |
+            with open("other.csv", "w") as f:
+                f.write("region,product,units,price\nWest,A,2,1.5\nWest,B,1,0.25\n")
+            assert sales_by_region("other.csv") == {"West": 3.25}, f"got {sales_by_region('other.csv')!r}"
+        - type: output
+          name: Prints sorted summary
+          expect: |
+            North: 84.97
+            East: 66.75
+            South: 29.99
+      hints:
+        - "Use `csv.DictReader` and for each row add `int(row[\"units\"]) * float(row[\"price\"])` to `totals[row[\"region\"]]` (with `.get(..., 0)`)."
+        - "Round at the end: `{r: round(v, 2) for r, v in totals.items()}`. For printing, sort the items by value descending and format with `:.2f`."
+      solution:
+        main.py: |
+          import csv
+
+
+          def sales_by_region(path):
+              totals = {}
+              with open(path, newline="", encoding="utf-8") as f:
+                  for row in csv.DictReader(f):
+                      revenue = int(row["units"]) * float(row["price"])
+                      totals[row["region"]] = totals.get(row["region"], 0) + revenue
+              return {region: round(total, 2) for region, total in totals.items()}
+
+
+          for region, total in sorted(sales_by_region("sales.csv").items(), key=lambda p: p[1], reverse=True):
+              print(f"{region}: {total:.2f}")
+
+  - id: debug-files
+    kind: debug
+    title: "Debug: the disappearing log"
+    objective: Fix file-mode and exception-handling bugs.
+    minutes: 12
+    body: |
+      File bugs are sneaky because the program often *runs* fine — the data is just wrong. Inspect the file contents after running (CODERA's workspace is reset for each check, so each check starts with only your project files).
+    exercise:
+      prompt: |
+        `log_event(path, message)` should **add** a line `"[n] message"` to the log, where `n` is the line number (starting at 1). `read_log(path)` should return the list of lines, or `[]` if there's no log yet.
+
+        Calling `log_event` three times should produce:
+        ```
+        [1] started
+        [2] working
+        [3] finished
+        ```
+        Fix the bugs.
+      starter: |
+        def read_log(path):
+            try:
+                with open(path) as f:
+                    return f.read().splitlines()
+            except ValueError:
+                return []
+
+
+        def log_event(path, message):
+            n = len(read_log(path)) + 1
+            with open(path, "w") as f:
+                f.write(f"[{n}] {message}")
+
+
+        log_event("app.log", "started")
+        log_event("app.log", "working")
+        log_event("app.log", "finished")
+        print("\n".join(read_log("app.log")))
+      checks:
+        - { type: output, name: Three events, expect: "[1] started\n[2] working\n[3] finished" }
+        - type: test
+          name: read_log with no file returns []
+          code: |
+            assert read_log("missing.log") == []
+      hints:
+        - "A missing file raises `FileNotFoundError`, not `ValueError` — catch the right exception."
+        - "Mode `\"w\"` wipes the log each time; use `\"a\"` to append. And `write` needs a `\\n` at the end of each line."
+      solution: |
+        def read_log(path):
+            try:
+                with open(path) as f:
+                    return f.read().splitlines()
+            except FileNotFoundError:
+                return []
+
+
+        def log_event(path, message):
+            n = len(read_log(path)) + 1
+            with open(path, "a") as f:
+                f.write(f"[{n}] {message}\n")
+
+
+        log_event("app.log", "started")
+        log_event("app.log", "working")
+        log_event("app.log", "finished")
+        print("\n".join(read_log("app.log")))
+
+  - id: quiz-errors-files
+    kind: quiz
+    title: "Quiz: errors and files"
+    objective: Check your understanding of exceptions and file handling.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: What does mode `"a"` do when opening a file?
+        choices: ["Reads it", "Erases it then writes", "Adds to the end without erasing", "Opens it as binary"]
+        answer: 2
+        explain: "\"a\" means append."
+      - q: Why use `with open(...) as f:`?
+        choices: ["It's faster", "It closes the file automatically, even if an error occurs", "It's required to read files", "It creates a backup"]
+        answer: 1
+        explain: "The with-statement guarantees clean-up."
+      - q: Which exception does `int("3.5")` raise?
+        choices: ["TypeError", "ValueError", "SyntaxError", "None — it returns 3"]
+        answer: 1
+        explain: "The argument is a string (right type) but not a valid whole number (bad value)."
+      - q: Why is a bare `except:` usually a bad idea?
+        choices: ["It's a syntax error", "It catches every error, including bugs you didn't expect, hiding them", "It's slower", "It only catches ValueError"]
+        answer: 1
+        explain: "Catch only the exceptions you can sensibly handle."
+      - q: What do values read with `csv.DictReader` look like?
+        choices: ["Numbers are converted automatically", "Each row is a dict of column name → string", "Each row is a list of numbers", "Each row is a tuple"]
+        answer: 1
+        explain: "CSV is text, so convert numbers with int() or float()."

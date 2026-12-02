@@ -1,0 +1,385 @@
+id: ts-types
+title: Type basics
+level: beginner
+summary: Annotations and inference, typed functions, arrays, tuples, unions and literal types.
+lessons:
+  - id: ts-annotations
+    kind: lesson
+    title: Types and inference
+    objective: Annotate variables and functions, and let TypeScript infer the rest.
+    minutes: 12
+    body: |
+      TypeScript is JavaScript plus **types**. Before your code runs, the compiler checks that values are used consistently — catching typos and mistakes that would otherwise be runtime bugs. The types are then removed and plain JavaScript runs.
+
+      ```ts
+      let city: string = "Oslo";
+      let population = 709_000;        // inferred as number — no annotation needed
+      population = "lots";             // ✗ error TS2322: Type 'string' is not assignable to type 'number'
+
+      function area(width: number, height: number): number {
+        return width * height;
+      }
+      area(3, "4");                    // ✗ error TS2345
+      ```
+
+      - Basic types: `string`, `number`, `boolean`, `null`, `undefined`.
+      - **Annotate function parameters** (TypeScript can't guess them). Return types are inferred, but writing them documents intent.
+      - Let TypeScript **infer** local variable types — annotating everything is noise.
+
+      CODERA compiles in **strict mode**, the setting professionals use. When there's a type error, the program doesn't run and you'll see the compiler's message plus an explanation.
+    example:
+      code: |
+        function greet(name: string, excited: boolean = false): string {
+          return `Hello, ${name}${excited ? "!" : "."}`;
+        }
+        const message = greet("Ada", true);   // message: string (inferred)
+        console.log(message);
+        console.log(greet("Lin"));
+        // Try uncommenting the next line and running:
+        // console.log(greet(42));
+    exercise:
+      prompt: |
+        Add type annotations so this file compiles in strict mode, and finish the functions:
+
+        - `fullName(first, last)` returns `"First Last"`
+        - `initials(first, last)` returns e.g. `"A.L."`
+        - `isAdult(age)` returns a boolean (18+)
+
+        Every parameter needs a type, and each function should declare its return type.
+      starter: |
+        function fullName(first, last) {
+
+        }
+
+        function initials(first, last) {
+
+        }
+
+        function isAdult(age) {
+
+        }
+
+        console.log(fullName("Ada", "Lovelace"), initials("Ada", "Lovelace"), isAdult(36));
+      checks:
+        - { type: output, name: Compiles and prints, expect: "Ada Lovelace A.L. true" }
+        - type: test
+          name: Functions behave correctly
+          code: |
+            assertEqual(fullName("Grace", "Hopper"), "Grace Hopper");
+            assertEqual(initials("grace", "hopper"), "G.H.");
+            assertEqual(isAdult(17), false); assertEqual(isAdult(18), true);
+        - type: source
+          name: Return types are declared
+          pattern: "fullName\\([^)]*\\)\\s*:\\s*string[\\s\\S]*initials\\([^)]*\\)\\s*:\\s*string[\\s\\S]*isAdult\\([^)]*\\)\\s*:\\s*boolean"
+          message: "Declare the return types, e.g. function isAdult(age: number): boolean"
+      hints:
+        - "Parameters: `first: string, last: string`, `age: number`. Return types go after the brackets: `): string {`."
+        - "`initials` can use `first[0].toUpperCase()`."
+      solution: |
+        function fullName(first: string, last: string): string {
+          return `${first} ${last}`;
+        }
+
+        function initials(first: string, last: string): string {
+          return `${first[0].toUpperCase()}.${last[0].toUpperCase()}.`;
+        }
+
+        function isAdult(age: number): boolean {
+          return age >= 18;
+        }
+
+        console.log(fullName("Ada", "Lovelace"), initials("Ada", "Lovelace"), isAdult(36));
+
+  - id: ts-arrays-tuples
+    kind: lesson
+    title: Arrays, tuples and objects
+    objective: Type collections and simple object shapes.
+    minutes: 13
+    body: |
+      ```ts
+      const scores: number[] = [90, 72];        // array of numbers (also: Array<number>)
+      const names = ["Ada", "Lin"];             // inferred string[]
+      scores.push("A");                         // ✗ not a number
+
+      const point: [number, number] = [3, 4];   // tuple: fixed length and types
+      const entry: [string, number] = ["age", 36];
+
+      const user: { name: string; age: number; email?: string } = { name: "Ada", age: 36 };
+      ```
+
+      - `T[]` is an array where every element has type `T`.
+      - A **tuple** fixes the length and the type of each position — great for pairs returned from functions.
+      - An object type lists its properties; `?` makes one optional (its type then includes `undefined`).
+
+      Array methods keep their types: `scores.map(s => s / 10)` is `number[]`; `names.find(n => n.startsWith("A"))` is `string | undefined` — because it might not find anything.
+    example:
+      code: |
+        function minMax(values: number[]): [number, number] {
+          return [Math.min(...values), Math.max(...values)];
+        }
+        const [lo, hi] = minMax([4, 9, 1]);
+        console.log(lo, hi);
+        const people: { name: string; langs: string[] }[] = [
+          { name: "Ada", langs: ["python"] },
+          { name: "Lin", langs: ["ts", "rust"] },
+        ];
+        console.log(people.flatMap(p => p.langs));
+    exercise:
+      prompt: |
+        Write:
+
+        1. `parsePair(text: string): [string, number]` — `"apples=3"` → `["apples", 3]`
+        2. `totals(pairs: [string, number][]): { name: string; total: number }[]` — sums quantities per name, in order of first appearance
+
+        ```ts
+        totals([["apples", 3], ["pears", 1], ["apples", 2]])
+        // [{ name: "apples", total: 5 }, { name: "pears", total: 1 }]
+        ```
+      starter: |
+        function parsePair(text: string): [string, number] {
+
+        }
+
+        function totals(pairs: [string, number][]): { name: string; total: number }[] {
+
+        }
+      checks:
+        - type: test
+          name: parsePair
+          code: |
+            assertEqual(parsePair("apples=3"), ["apples", 3]);
+            assertEqual(parsePair("x=10"), ["x", 10]);
+        - type: test
+          name: totals
+          code: |
+            assertEqual(totals([["apples", 3], ["pears", 1], ["apples", 2]]), [{ name: "apples", total: 5 }, { name: "pears", total: 1 }]);
+            assertEqual(totals([]), []);
+      hints:
+        - "`const [name, qty] = text.split(\"=\"); return [name, Number(qty)];`"
+        - "In `totals`, use a `Map<string, number>` to accumulate, then convert: `[...map].map(([name, total]) => ({ name, total }))`."
+      solution: |
+        function parsePair(text: string): [string, number] {
+          const [name, qty] = text.split("=");
+          return [name, Number(qty)];
+        }
+
+        function totals(pairs: [string, number][]): { name: string; total: number }[] {
+          const sums = new Map<string, number>();
+          for (const [name, qty] of pairs) {
+            sums.set(name, (sums.get(name) ?? 0) + qty);
+          }
+          return [...sums].map(([name, total]) => ({ name, total }));
+        }
+
+  - id: ts-unions
+    kind: lesson
+    title: Union and literal types
+    objective: Describe values that can be one of several types or exact values.
+    minutes: 14
+    body: |
+      A **union** type allows several types: `string | number`. To use a union value, TypeScript makes you check which one you have — this is called **narrowing**:
+
+      ```ts
+      function format(value: string | number): string {
+        if (typeof value === "number") {
+          return value.toFixed(2);     // here value is number
+        }
+        return value.toUpperCase();    // here value is string
+      }
+      ```
+
+      **Literal types** restrict a value to exact options — far safer than plain strings:
+
+      ```ts
+      type Direction = "north" | "south" | "east" | "west";
+      let heading: Direction = "north";
+      heading = "up";                  // ✗ error
+      ```
+
+      `type Name = ...` creates a **type alias** — a reusable name for a type.
+
+      With `strictNullChecks` (part of strict mode), `null` and `undefined` must be in the type explicitly: `string | null`. TypeScript then forces you to handle the missing case.
+    example:
+      code: |
+        type Size = "S" | "M" | "L";
+        const prices: Record<Size, number> = { S: 2.5, M: 3, L: 3.5 };
+
+        function describe(size: Size, extraShot: boolean | null): string {
+          const shot = extraShot === null ? "unknown" : extraShot ? "yes" : "no";
+          return `${size}: £${prices[size].toFixed(2)} (extra shot: ${shot})`;
+        }
+        console.log(describe("M", true));
+        console.log(describe("L", null));
+    exercise:
+      prompt: |
+        Write:
+
+        1. A type alias `Status = "todo" | "doing" | "done"`.
+        2. `nextStatus(s: Status): Status` — todo → doing → done → done.
+        3. `toMinutes(value: number | string): number` — numbers are already minutes; strings look like `"1h30"`, `"45m"` or `"2h"`.
+        4. `firstWord(text: string | null): string` — the first word, or `""` for null/empty.
+      starter: |
+        // 1. Status type
+
+        // 2.
+        function nextStatus(s) {
+
+        }
+
+        // 3.
+        function toMinutes(value) {
+
+        }
+
+        // 4.
+        function firstWord(text) {
+
+        }
+      checks:
+        - type: test
+          name: nextStatus
+          code: |
+            assertEqual([nextStatus("todo"), nextStatus("doing"), nextStatus("done")], ["doing", "done", "done"]);
+        - type: test
+          name: toMinutes
+          code: |
+            assertEqual(toMinutes(25), 25);
+            assertEqual(toMinutes("1h30"), 90);
+            assertEqual(toMinutes("45m"), 45);
+            assertEqual(toMinutes("2h"), 120);
+        - type: test
+          name: firstWord
+          code: |
+            assertEqual(firstWord("hello big world"), "hello");
+            assertEqual(firstWord(null), "");
+            assertEqual(firstWord("   "), "");
+        - type: source
+          name: Declares the Status union type
+          pattern: "type\\s+Status\\s*=\\s*\"(todo|doing|done)\"\\s*\\|"
+          message: 'Declare type Status = "todo" | "doing" | "done";'
+      hints:
+        - "`function nextStatus(s: Status): Status { if (s === \"todo\") return \"doing\"; return \"done\"; }`"
+        - "In `toMinutes`, narrow with `typeof value === \"number\"`. For strings, a regex like `/(?:(\\d+)h)?(?:(\\d+)m?)?/` or `split(\"h\")` works."
+      solution: |
+        type Status = "todo" | "doing" | "done";
+
+        function nextStatus(s: Status): Status {
+          if (s === "todo") return "doing";
+          return "done";
+        }
+
+        function toMinutes(value: number | string): number {
+          if (typeof value === "number") return value;
+          const match = value.match(/^(?:(\d+)h)?(?:(\d+)m?)?$/);
+          if (!match) return NaN;
+          return Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0);
+        }
+
+        function firstWord(text: string | null): string {
+          if (text === null) return "";
+          return text.trim().split(/\s+/)[0] ?? "";
+        }
+
+  - id: ts-debug-types
+    kind: debug
+    title: "Debug: read the compiler's errors"
+    objective: Use TypeScript error messages to find and fix bugs before running.
+    minutes: 12
+    body: |
+      TypeScript errors look like:
+
+      ```
+      main.ts:4:7 - error TS2322: Type 'string' is not assignable to type 'number'.
+      ```
+
+      - `main.ts:4:7` — file, line, column.
+      - `TS2322` — the error code (searchable online).
+      - The message names the types involved. Read it slowly: *"X is not assignable to Y"* means you're putting an X where a Y is required.
+
+      Fix errors **from the top**: one mistake can cause several follow-on errors.
+
+      Don't silence errors with `any` or `// @ts-ignore` — that throws away the protection TypeScript gives you.
+    exercise:
+      prompt: |
+        This program has **four type errors** that each hide a real bug. Fix them properly (no `any`, no `@ts-ignore`, no `!` non-null assertions). Expected output:
+
+        ```
+        Ada: 3 items, total £14.50
+        Lin: 0 items, total £0.00
+        ```
+      starter: |
+        type Order = { customer: string; prices: number[] };
+
+        function total(order: Order): number {
+          let sum = "0";
+          for (const p of order.prices) sum += p;
+          return sum;
+        }
+
+        function summary(order: Order) {
+          const count: string = order.prices.length;
+          return `${order.customer}: ${count} items, total £${total(order).toFixed(2)}`;
+        }
+
+        const orders: Order[] = [
+          { customer: "Ada", prices: [4.5, "6", 4] },
+          { customer: "Lin" },
+        ];
+        for (const o of orders) console.log(summary(o));
+      checks:
+        - { type: output, name: Compiles and prints the summaries, expect: "Ada: 3 items, total £14.50\nLin: 0 items, total £0.00" }
+        - type: source
+          name: No escape hatches
+          pattern: "\\bany\\b|@ts-ignore|@ts-expect-error|\\w!\\."
+          absent: true
+          message: Fix the types properly instead of using any, @ts-ignore or ! assertions.
+      hints:
+        - "`sum` should start as the number `0`; `count` is a number. The price `\"6\"` should be the number `6`."
+        - "Lin's order is missing `prices` — give it an empty array `prices: []` (the type says it's required)."
+      solution: |
+        type Order = { customer: string; prices: number[] };
+
+        function total(order: Order): number {
+          let sum = 0;
+          for (const p of order.prices) sum += p;
+          return sum;
+        }
+
+        function summary(order: Order): string {
+          const count: number = order.prices.length;
+          return `${order.customer}: ${count} items, total £${total(order).toFixed(2)}`;
+        }
+
+        const orders: Order[] = [
+          { customer: "Ada", prices: [4.5, 6, 4] },
+          { customer: "Lin", prices: [] },
+        ];
+        for (const o of orders) console.log(summary(o));
+
+  - id: ts-quiz-types
+    kind: quiz
+    title: "Quiz: type basics"
+    objective: Check your understanding of TypeScript basics.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: When does TypeScript report type errors?
+        choices: ["While the program runs", "Before it runs, when compiling", "Only in browsers", "Never — they're warnings"]
+        answer: 1
+        explain: "Types are checked at compile time and then removed."
+      - q: "What is the type of `[1, 2, 3].find(n => n > 5)`?"
+        choices: ["number", "number[]", "number | undefined", "boolean"]
+        answer: 2
+        explain: "find might not find anything."
+      - q: "Which declares a tuple of a string then a number?"
+        choices: ["(string, number)", "[string, number]", "string & number", "Array<string | number>"]
+        answer: 1
+        explain: "Tuple types use square brackets with per-position types."
+      - q: Why prefer `"S" | "M" | "L"` over `string` for a size?
+        choices: ["It's shorter", "The compiler rejects invalid sizes and editors can autocomplete", "Strings are slow", "No difference"]
+        answer: 1
+        explain: "Literal unions make invalid states unrepresentable."
+      - q: What's the problem with annotating something as `any`?
+        choices: ["It's a syntax error", "It turns off type checking for that value", "It makes code slower", "Nothing"]
+        answer: 1
+        explain: "any opts out of the safety TypeScript provides. Prefer unknown and narrow it."

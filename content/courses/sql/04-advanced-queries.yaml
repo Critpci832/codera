@@ -1,0 +1,264 @@
+id: sql-advanced
+title: Subqueries, CTEs and window functions
+level: intermediate
+summary: Nest queries, name intermediate results with WITH, and compute rankings and running totals.
+lessons:
+  - id: sql-subqueries
+    kind: lesson
+    title: Subqueries
+    objective: Use the result of one query inside another.
+    minutes: 15
+    body: |
+      A **subquery** is a query in brackets inside another query.
+
+      **As a single value** — compare against a computed number:
+
+      ```sql
+      SELECT title, price FROM books
+      WHERE price > (SELECT AVG(price) FROM books);
+      ```
+
+      **As a list** — with `IN`:
+
+      ```sql
+      SELECT name FROM customers
+      WHERE id IN (SELECT customer_id FROM orders WHERE status = 'pending');
+      ```
+
+      **With EXISTS** — true if the subquery returns any row. It can refer to the outer query (a *correlated* subquery):
+
+      ```sql
+      SELECT a.name FROM authors a
+      WHERE NOT EXISTS (SELECT 1 FROM books b WHERE b.author_id = a.id AND b.stock > 0);
+      ```
+
+      Watch out: `NOT IN (subquery)` returns nothing if the subquery contains a NULL. `NOT EXISTS` doesn't have that problem.
+    example:
+      code: |
+        SELECT title, price, ROUND(price - (SELECT AVG(price) FROM books), 2) AS vs_avg
+        FROM books
+        ORDER BY vs_avg DESC LIMIT 4;
+
+        SELECT name FROM customers c
+        WHERE EXISTS (SELECT 1 FROM orders o WHERE o.customer_id = c.id AND o.status = 'shipped');
+    exercise:
+      prompt: |
+        Find the books that have **never been ordered** (in any order, including cancelled ones). Return `title` and `stock`, sorted by title.
+      starter: |
+        SELECT title, stock FROM books
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Books never ordered, ordered: true }
+      hints:
+        - "Ordered books are the `book_id`s in `order_items`."
+        - "`WHERE id NOT IN (SELECT book_id FROM order_items)` — or a `NOT EXISTS` correlated subquery — then `ORDER BY title`."
+      solution: |
+        SELECT title, stock FROM books
+        WHERE id NOT IN (SELECT book_id FROM order_items)
+        ORDER BY title;
+      alternatives:
+        - |
+          SELECT b.title, b.stock FROM books b
+          WHERE NOT EXISTS (SELECT 1 FROM order_items oi WHERE oi.book_id = b.id)
+          ORDER BY b.title;
+        - |
+          SELECT b.title, b.stock FROM books b LEFT JOIN order_items oi ON oi.book_id = b.id
+          WHERE oi.book_id IS NULL ORDER BY b.title;
+
+  - id: sql-cte
+    kind: lesson
+    title: Common table expressions (WITH)
+    objective: Break complex queries into named steps with WITH.
+    minutes: 15
+    body: |
+      A **common table expression** (CTE) names a subquery so you can use it like a table. It makes complex queries read top-to-bottom:
+
+      ```sql
+      WITH order_values AS (
+        SELECT order_id, SUM(qty * unit_price) AS value
+        FROM order_items
+        GROUP BY order_id
+      )
+      SELECT o.customer_id, ROUND(SUM(v.value), 2) AS spent
+      FROM orders o
+      JOIN order_values v ON v.order_id = o.id
+      GROUP BY o.customer_id;
+      ```
+
+      You can define several CTEs separated by commas, and each can use the ones before it:
+
+      ```sql
+      WITH a AS (...), b AS (SELECT ... FROM a) SELECT ... FROM b;
+      ```
+
+      CTEs are the SQL equivalent of giving intermediate variables good names.
+    example:
+      code: |
+        WITH genre_stats AS (
+          SELECT genre, AVG(price) AS avg_price FROM books GROUP BY genre
+        )
+        SELECT b.title, b.genre, b.price, ROUND(g.avg_price, 2) AS genre_avg
+        FROM books b JOIN genre_stats g ON g.genre = b.genre
+        WHERE b.price > g.avg_price
+        ORDER BY b.genre, b.price DESC;
+    exercise:
+      prompt: |
+        Using CTEs, find each **city's** total spending on non-cancelled orders. Return `city` and `spent` (rounded to 2 dp), highest first. Exclude customers whose city is unknown.
+      starter: |
+        WITH order_values AS (
+          -- value of each order
+        )
+        SELECT
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Spending per city, ordered: true }
+        - type: source
+          name: Uses WITH
+          pattern: "\\bWITH\\b"
+          message: Structure the query with a common table expression (WITH ...).
+      hints:
+        - "`order_values`: `SELECT order_id, SUM(qty * unit_price) AS value FROM order_items GROUP BY order_id`."
+        - "Then join `orders` (status <> 'cancelled') and `customers` (city IS NOT NULL), `GROUP BY c.city`."
+      solution: |
+        WITH order_values AS (
+          SELECT order_id, SUM(qty * unit_price) AS value
+          FROM order_items
+          GROUP BY order_id
+        )
+        SELECT c.city, ROUND(SUM(v.value), 2) AS spent
+        FROM order_values v
+        JOIN orders o ON o.id = v.order_id
+        JOIN customers c ON c.id = o.customer_id
+        WHERE o.status <> 'cancelled' AND c.city IS NOT NULL
+        GROUP BY c.city
+        ORDER BY spent DESC;
+
+  - id: sql-window
+    kind: lesson
+    title: Window functions
+    objective: Rank rows and compute running totals without collapsing rows.
+    minutes: 18
+    body: |
+      Aggregates with `GROUP BY` collapse rows. **Window functions** compute across related rows but **keep every row**:
+
+      ```sql
+      SELECT title, genre, price,
+             RANK() OVER (PARTITION BY genre ORDER BY price DESC) AS price_rank
+      FROM books;
+      ```
+
+      - `OVER (...)` turns a function into a window function.
+      - `PARTITION BY` splits rows into groups (like GROUP BY, but rows stay).
+      - `ORDER BY` inside OVER defines the order within each partition.
+
+      Useful window functions:
+
+      | Function | Gives |
+      |---|---|
+      | `ROW_NUMBER()` | 1, 2, 3… (no ties) |
+      | `RANK()` / `DENSE_RANK()` | rank with ties (1, 1, 3 / 1, 1, 2) |
+      | `SUM(x) OVER (ORDER BY ...)` | running total |
+      | `LAG(x)` / `LEAD(x)` | previous / next row's value |
+      | `AVG(x) OVER (PARTITION BY ...)` | group average on every row |
+
+      To filter on a window result (e.g. "top 2 per genre"), compute it in a CTE, then filter in the outer query.
+    example:
+      code: |
+        SELECT ordered_at, id,
+               ROW_NUMBER() OVER (ORDER BY ordered_at) AS n,
+               COUNT(*) OVER (ORDER BY ordered_at) AS running_count,
+               LAG(ordered_at) OVER (ORDER BY ordered_at) AS previous
+        FROM orders
+        LIMIT 6;
+    exercise:
+      prompt: |
+        Return the **two most expensive books in each genre**: `genre`, `title`, `price`. If prices tie, the alphabetically first title wins. Order by genre, then price descending.
+      starter: |
+        WITH ranked AS (
+          SELECT genre, title, price
+          FROM books
+        )
+        SELECT genre, title, price FROM ranked
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Top two per genre, ordered: true }
+      hints:
+        - "Add `ROW_NUMBER() OVER (PARTITION BY genre ORDER BY price DESC, title) AS rn` inside the CTE."
+        - "Outer query: `WHERE rn <= 2 ORDER BY genre, price DESC`."
+      solution: |
+        WITH ranked AS (
+          SELECT genre, title, price,
+                 ROW_NUMBER() OVER (PARTITION BY genre ORDER BY price DESC, title) AS rn
+          FROM books
+        )
+        SELECT genre, title, price FROM ranked
+        WHERE rn <= 2
+        ORDER BY genre, price DESC, title;
+
+  - id: sql-running-totals
+    kind: challenge
+    title: "Challenge: monthly revenue trend"
+    objective: Combine CTEs, date functions and window functions for a time-series report.
+    minutes: 18
+    body: |
+      SQLite stores dates as text like `'2024-03-01'`. `strftime('%Y-%m', ordered_at)` extracts the year-month, and `substr(ordered_at, 1, 7)` works too.
+
+      Time-series reports usually need per-period values **and** a running total — a perfect use of window functions over an aggregated CTE.
+    exercise:
+      prompt: |
+        For non-cancelled orders, produce one row per month (`month` as `YYYY-MM`) with:
+
+        - `revenue` — that month's revenue (rounded to 2 dp)
+        - `running` — cumulative revenue up to and including that month (rounded to 2 dp)
+        - `change` — revenue minus the previous month's revenue (rounded to 2 dp; NULL for the first month)
+
+        Order by month.
+      starter: |
+        -- monthly revenue with running total and month-on-month change
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Monthly trend, ordered: true }
+      hints:
+        - "First CTE: monthly revenue by joining orders and order_items, `GROUP BY strftime('%Y-%m', o.ordered_at)`."
+        - "Outer query: `SUM(revenue) OVER (ORDER BY month)` and `revenue - LAG(revenue) OVER (ORDER BY month)`, each wrapped in ROUND."
+      solution: |
+        WITH monthly AS (
+          SELECT strftime('%Y-%m', o.ordered_at) AS month,
+                 SUM(oi.qty * oi.unit_price) AS revenue
+          FROM orders o
+          JOIN order_items oi ON oi.order_id = o.id
+          WHERE o.status <> 'cancelled'
+          GROUP BY month
+        )
+        SELECT month,
+               ROUND(revenue, 2) AS revenue,
+               ROUND(SUM(revenue) OVER (ORDER BY month), 2) AS running,
+               ROUND(revenue - LAG(revenue) OVER (ORDER BY month), 2) AS change
+        FROM monthly
+        ORDER BY month;
+
+  - id: sql-quiz-advanced
+    kind: quiz
+    title: "Quiz: advanced queries"
+    objective: Check your understanding of subqueries, CTEs and windows.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: How do window functions differ from GROUP BY aggregates?
+        choices: ["They're slower", "They keep every row instead of collapsing groups", "They can't use ORDER BY", "They only work on numbers"]
+        answer: 1
+        explain: "Each row gets a value computed over its window."
+      - q: Why might `WHERE id NOT IN (SELECT x FROM t)` return no rows unexpectedly?
+        choices: ["NOT IN is not valid SQL", "If the subquery returns a NULL, NOT IN is never true", "Subqueries can't be used in WHERE", "It needs DISTINCT"]
+        answer: 1
+        explain: "Comparisons with NULL are unknown. NOT EXISTS avoids this."
+      - q: "What does `RANK()` give three rows tied for first?"
+        choices: ["1, 2, 3", "1, 1, 1 — and the next row gets 4", "1, 1, 1 — and the next gets 2", "Error"]
+        answer: 1
+        explain: "RANK leaves gaps after ties; DENSE_RANK doesn't."
+      - q: Where must you filter on a window function's result?
+        choices: ["In WHERE of the same query", "In HAVING", "In an outer query (e.g. via a CTE)", "You can't"]
+        answer: 2
+        explain: "Window functions are evaluated after WHERE, so wrap them first."

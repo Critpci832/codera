@@ -1,0 +1,504 @@
+id: web-capstone
+title: Capstone
+level: advanced
+summary: Build a complete, responsive, interactive landing page, then take the final assessment.
+lessons:
+  - id: web-project-landing
+    kind: project
+    title: "Project: product landing page"
+    objective: Build a polished multi-file website from structure to styling to interactivity.
+    minutes: 90
+    project:
+      entry: index.html
+      brief: |
+        You'll build a landing page for **Orbit**, a (fictional) habit-tracking app, across `index.html`, `style.css` and `script.js`. Each milestone adds a layer — semantic structure, layout, responsiveness, then interactivity — just like building a real site.
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Orbit — build better habits</title>
+              <link rel="stylesheet" href="style.css">
+            </head>
+            <body>
+              <!-- Milestone 1: build the page structure here -->
+
+              <script src="script.js"></script>
+            </body>
+          </html>
+        style.css: |
+          *, *::before, *::after { box-sizing: border-box; }
+          body { margin: 0; font-family: system-ui, sans-serif; color: #0f172a; line-height: 1.6; }
+        script.js: |
+          // Milestone 4
+      steps:
+        - title: Semantic structure
+          instructions: |
+            Build the page skeleton in `index.html` with semantic elements:
+
+            - `<header>` containing a `.logo` element with the text `Orbit` and a `<nav>` with **three** links to `#features`, `#pricing` and `#faq`
+            - `<main>` containing:
+              - a `<section class="hero">` with an `<h1>` and a paragraph
+              - `<section id="features">` with an `<h2>` and **three** `<article class="feature">` items, each with an `<h3>` and a `<p>`
+              - `<section id="pricing">` with an `<h2>` and **two** `.plan` articles, each containing a `.price` element
+              - `<section id="faq">` with an `<h2>` and at least **two** `<details>` elements (each with a `<summary>`)
+            - `<footer>` with a paragraph
+          checks:
+            - type: dom
+              name: Header and navigation
+              code: |
+                assert(text("header .logo") === "Orbit", "Add an element with class logo containing Orbit in the header.");
+                const hrefs = $$("header nav a").map(a => a.getAttribute("href"));
+                assert(hrefs.join(",") === "#features,#pricing,#faq", `Nav links should point to #features, #pricing, #faq (found ${hrefs.join(", ")}).`);
+            - type: dom
+              name: Main sections
+              code: |
+                assert($("main section.hero h1") && $("main section.hero p"), "Add a .hero section with an h1 and a paragraph.");
+                assert($$("#features article.feature").length === 3 && $$("#features article.feature").every(a => a.querySelector("h3") && a.querySelector("p")), "#features needs three article.feature items, each with h3 and p.");
+                assert($$("#pricing .plan").length === 2 && $$("#pricing .plan").every(p => p.querySelector(".price")), "#pricing needs two .plan items, each with a .price.");
+                assert($$("#faq details summary").length >= 2, "#faq needs at least two <details> with <summary>.");
+            - type: dom
+              name: Footer and a single h1
+              code: |
+                assert($("footer p"), "Add a footer with a paragraph.");
+                assert($$("h1").length === 1, "Use exactly one h1.");
+          hints:
+            - "Start with `<header><div class=\"logo\">Orbit</div><nav>...</nav></header><main>...</main><footer>...</footer>`."
+            - "FAQ items: `<details><summary>Is it free?</summary><p>Yes, the basic plan is.</p></details>`."
+          solution:
+            index.html: |
+              <!DOCTYPE html>
+              <html lang="en">
+                <head>
+                  <meta charset="UTF-8">
+                  <meta name="viewport" content="width=device-width, initial-scale=1">
+                  <title>Orbit — build better habits</title>
+                  <link rel="stylesheet" href="style.css">
+                </head>
+                <body>
+                  <header>
+                    <div class="logo">Orbit</div>
+                    <nav>
+                      <a href="#features">Features</a>
+                      <a href="#pricing">Pricing</a>
+                      <a href="#faq">FAQ</a>
+                    </nav>
+                  </header>
+                  <main>
+                    <section class="hero">
+                      <h1>Small habits, big orbit.</h1>
+                      <p>Track the habits that matter and watch your streaks grow.</p>
+                    </section>
+                    <section id="features">
+                      <h2>Features</h2>
+                      <article class="feature"><h3>Streaks</h3><p>See your progress day by day.</p></article>
+                      <article class="feature"><h3>Reminders</h3><p>Gentle nudges at the right time.</p></article>
+                      <article class="feature"><h3>Insights</h3><p>Understand what helps you stick with it.</p></article>
+                    </section>
+                    <section id="pricing">
+                      <h2>Pricing</h2>
+                      <article class="plan"><h3>Free</h3><p class="price">£0</p><p>Three habits.</p></article>
+                      <article class="plan"><h3>Pro</h3><p class="price">£4/month</p><p>Unlimited habits and insights.</p></article>
+                    </section>
+                    <section id="faq">
+                      <h2>FAQ</h2>
+                      <details><summary>Is there a free plan?</summary><p>Yes — track up to three habits for free.</p></details>
+                      <details><summary>Can I cancel anytime?</summary><p>Of course. No contracts.</p></details>
+                    </section>
+                  </main>
+                  <footer><p>© 2026 Orbit Labs</p></footer>
+                  <script src="script.js"></script>
+                </body>
+              </html>
+        - title: Layout and styling
+          instructions: |
+            In `style.css`:
+
+            - `header`: flex container, logo left and nav right (`space-between`), vertically centred, `16px 24px` padding, background `#0f172a`, white text (and white nav links)
+            - `header nav`: flex with a `20px` gap
+            - `.hero`: centred text, `64px` vertical padding
+            - `#features` and `#pricing`: content within `1000px` max-width, centred (`margin: 0 auto`), `24px` padding
+            - `.feature` and `.plan`: `1px solid #e2e8f0` border, `12px` radius, `20px` padding
+          checks:
+            - type: dom
+              name: Header
+              code: |
+                assert(css("header", "display") === "flex" && css("header", "justify-content") === "space-between" && css("header", "align-items") === "center", "header: display flex, space-between, align-items center.");
+                assert(css("header", "padding-top") === "16px" && css("header", "padding-left") === "24px", "header padding: 16px 24px.");
+                assert(css("header", "background-color") === rgb("#0f172a"), "header background #0f172a.");
+                assert(css("header nav a", "color") === rgb("white"), "Make nav links white.");
+                assert(css("header nav", "display") === "flex" && css("header nav", "column-gap") === "20px", "header nav: flex with gap 20px.");
+            - type: dom
+              name: Hero and sections
+              code: |
+                assert(css(".hero", "text-align") === "center" && css(".hero", "padding-top") === "64px", ".hero: centred text, 64px vertical padding.");
+                for (const s of ["#features", "#pricing"]) {
+                  assert(css(s, "max-width") === "1000px", `${s}: max-width 1000px.`);
+                  const r = $(s).getBoundingClientRect();
+                  assert(Math.abs(r.left - (document.documentElement.clientWidth - r.right)) <= 1, `${s} should be centred.`);
+                  assert(css(s, "padding-left") === "24px", `${s}: 24px padding.`);
+                }
+            - type: dom
+              name: Cards
+              code: |
+                for (const c of [...$$(".feature"), ...$$(".plan")]) {
+                  assert(css(c, "border-top-style") === "solid" && css(c, "border-top-width") === "1px" && css(c, "border-top-color") === rgb("#e2e8f0"), "Cards need a 1px solid #e2e8f0 border.");
+                  assert(css(c, "border-top-left-radius") === "12px" && css(c, "padding-top") === "20px", "Cards need 12px radius and 20px padding.");
+                }
+          hints:
+            - "`header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; background: #0f172a; color: white; } header a { color: white; }`"
+            - "`#features, #pricing { max-width: 1000px; margin: 0 auto; padding: 24px; }` and `.feature, .plan { border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; }`"
+          solution:
+            style.css: |
+              *, *::before, *::after { box-sizing: border-box; }
+              body { margin: 0; font-family: system-ui, sans-serif; color: #0f172a; line-height: 1.6; }
+              header {
+                display: flex; justify-content: space-between; align-items: center;
+                padding: 16px 24px; background: #0f172a; color: white;
+              }
+              header a { color: white; text-decoration: none; }
+              header nav { display: flex; gap: 20px; }
+              .logo { font-weight: 800; letter-spacing: 0.05em; }
+              .hero { text-align: center; padding: 64px 24px; background: linear-gradient(135deg, #dbeafe, #f0f9ff); }
+              #features, #pricing { max-width: 1000px; margin: 0 auto; padding: 24px; }
+              .feature, .plan { border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; }
+              .price { font-size: 1.5rem; font-weight: 700; color: #2563eb; }
+              #faq { max-width: 1000px; margin: 0 auto; padding: 24px; }
+              footer { text-align: center; padding: 24px; color: #64748b; }
+        - title: Responsive grids
+          instructions: |
+            Make the card sections responsive, mobile first:
+
+            - `#features` and `#pricing` are grids with a `16px` gap and **one** column by default. Their `<h2>` must span the full width (`grid-column: 1 / -1`).
+            - From `min-width: 760px`: `#features` has **3** equal columns and `#pricing` has **2**.
+          checks:
+            - type: dom
+              name: Desktop columns
+              code: |
+                const topsF = $$(".feature").map(f => Math.round(f.getBoundingClientRect().top));
+                assert(new Set(topsF).size === 1, "At desktop width the three features should be in one row.");
+                const topsP = $$(".plan").map(f => Math.round(f.getBoundingClientRect().top));
+                assert(new Set(topsP).size === 1, "At desktop width the two plans should be side by side.");
+                assert(css("#features", "display") === "grid" && css("#features", "row-gap") === "16px", "#features: display grid, gap 16px.");
+                const h2 = $("#features h2").getBoundingClientRect(), sec = $("#features").getBoundingClientRect();
+                assert(h2.width > sec.width - 60, "The section heading should span all columns.");
+            - type: dom
+              name: Mobile-first media query
+              code: |
+                const rules = [...document.styleSheets].flatMap(s => [...s.cssRules]);
+                const mq = rules.find(r => r.media && r.conditionText.replace(/\s/g, "") === "(min-width:760px)");
+                assert(mq, "Add @media (min-width: 760px).");
+                const inner = [...mq.cssRules].map(r => r.cssText).join(" ");
+                assert(/#features[^{]*\{[^}]*grid-template-columns/.test(inner) && /#pricing[^{]*\{[^}]*grid-template-columns/.test(inner), "Set the column counts inside the media query.");
+                const base = rules.filter(r => !r.media && /#features/.test(r.selectorText || ""));
+                assert(!base.some(r => r.style.gridTemplateColumns && /repeat\(3|1fr 1fr 1fr/.test(r.style.gridTemplateColumns)), "The base (mobile) style should stay one column.");
+          hints:
+            - "`#features, #pricing { display: grid; gap: 16px; } #features h2, #pricing h2 { grid-column: 1 / -1; }`"
+            - "`@media (min-width: 760px) { #features { grid-template-columns: repeat(3, 1fr); } #pricing { grid-template-columns: repeat(2, 1fr); } }`"
+          solution:
+            style.css: |
+              *, *::before, *::after { box-sizing: border-box; }
+              body { margin: 0; font-family: system-ui, sans-serif; color: #0f172a; line-height: 1.6; }
+              header {
+                display: flex; justify-content: space-between; align-items: center;
+                padding: 16px 24px; background: #0f172a; color: white;
+              }
+              header a { color: white; text-decoration: none; }
+              header nav { display: flex; gap: 20px; }
+              .logo { font-weight: 800; letter-spacing: 0.05em; }
+              .hero { text-align: center; padding: 64px 24px; background: linear-gradient(135deg, #dbeafe, #f0f9ff); }
+              #features, #pricing { max-width: 1000px; margin: 0 auto; padding: 24px; display: grid; gap: 16px; }
+              #features h2, #pricing h2 { grid-column: 1 / -1; }
+              .feature, .plan { border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; }
+              .price { font-size: 1.5rem; font-weight: 700; color: #2563eb; }
+              #faq { max-width: 1000px; margin: 0 auto; padding: 24px; }
+              footer { text-align: center; padding: 24px; color: #64748b; }
+              @media (min-width: 760px) {
+                #features { grid-template-columns: repeat(3, 1fr); }
+                #pricing { grid-template-columns: repeat(2, 1fr); }
+              }
+        - title: Interactivity
+          instructions: |
+            In `script.js`, add a **billing toggle** to the pricing section:
+
+            1. Create (with JavaScript) a `<button id="billing">` and insert it right after the `#pricing` `<h2>`. Its text is `Show yearly prices`.
+            2. Store each plan's monthly price as numbers in your script: Free = 0, Pro = 4.
+            3. Clicking the button switches between monthly and yearly: yearly prices are **10 × monthly** (two months free). Display as `£0` / `£4/month` (monthly) and `£0` / `£40/year` (yearly), and update the button text to `Show monthly prices` / `Show yearly prices`.
+            4. Set `aria-pressed` on the button to `"true"` when yearly prices are shown, `"false"` otherwise.
+          checks:
+            - type: dom
+              name: Button is created after the heading
+              code: |
+                const b = $("#billing");
+                assert(b && b.tagName === "BUTTON", "Create a <button id=\"billing\"> with JavaScript.");
+                assert(b.previousElementSibling === $("#pricing h2"), "Insert the button right after the pricing h2.");
+                assert(b.textContent.trim() === "Show yearly prices" && b.getAttribute("aria-pressed") === "false", "Start in monthly mode with aria-pressed=\"false\".");
+            - type: dom
+              name: Toggles prices
+              code: |
+                const prices = () => $$(".plan .price").map(p => p.textContent.trim());
+                $("#billing").click();
+                assert(prices().join("|") === "£0|£40/year", `Yearly prices shown: ${prices().join(", ")}`);
+                assert($("#billing").textContent.trim() === "Show monthly prices" && $("#billing").getAttribute("aria-pressed") === "true", "Update the button text and aria-pressed.");
+                $("#billing").click();
+                assert(prices().join("|") === "£0|£4/month", `Monthly prices shown: ${prices().join(", ")}`);
+          hints:
+            - "`const btn = document.createElement(\"button\"); btn.id = \"billing\"; document.querySelector(\"#pricing h2\").after(btn);`"
+            - "Keep `let yearly = false;` and a `render()` that formats each `.price` from an array `[0, 4]`: `amount === 0 ? \"£0\" : yearly ? `£${amount * 10}/year` : `£${amount}/month``."
+          solution:
+            script.js: |
+              const monthly = [0, 4];
+              let yearly = false;
+
+              const button = document.createElement("button");
+              button.id = "billing";
+              button.type = "button";
+              document.querySelector("#pricing h2").after(button);
+
+              function format(amount) {
+                if (amount === 0) return "£0";
+                return yearly ? `£${amount * 10}/year` : `£${amount}/month`;
+              }
+
+              function render() {
+                document.querySelectorAll(".plan .price").forEach((el, i) => {
+                  el.textContent = format(monthly[i]);
+                });
+                button.textContent = yearly ? "Show monthly prices" : "Show yearly prices";
+                button.setAttribute("aria-pressed", String(yearly));
+              }
+
+              button.addEventListener("click", () => {
+                yearly = !yearly;
+                render();
+              });
+              render();
+
+  - id: web-final-assessment
+    kind: assessment
+    title: Final assessment
+    objective: Demonstrate your web skills in a knowledge check and three build tasks.
+    minutes: 50
+    passMark: 75
+    body: |
+      Part 1: an 8-question knowledge check (75% to pass). Part 2: three small builds.
+    quiz:
+      - q: Which is the most appropriate element for the site's main navigation links?
+        choices: ["<div class=\"nav\">", "<nav>", "<menu>", "<header>"]
+        answer: 1
+        explain: "<nav> is the semantic landmark for navigation."
+      - q: How do you make an absolutely positioned badge sit relative to its card?
+        choices: ["Give the badge position: relative", "Give the card position: relative", "Use z-index", "Use float"]
+        answer: 1
+        explain: "Absolute positioning is measured from the nearest positioned ancestor."
+      - q: "What does `grid-template-columns: repeat(3, 1fr)` create?"
+        choices: ["Three rows", "Three equal-width columns", "Three 1px columns", "A 3×3 grid"]
+        answer: 1
+        explain: "1fr is one share of the free space."
+      - q: "In mobile-first CSS, the media queries usually use…"
+        choices: ["max-width", "min-width", "orientation only", "device names"]
+        answer: 1
+        explain: "Base styles target small screens; min-width queries add styles for larger ones."
+      - q: Why prefer `textContent` over `innerHTML` for user-supplied text?
+        choices: ["It's shorter", "innerHTML parses HTML, which can execute injected markup", "textContent is faster to type", "No reason"]
+        answer: 1
+        explain: "Treat user input as text to avoid cross-site scripting."
+      - q: "What does `event.preventDefault()` do in a form's submit handler?"
+        choices: ["Stops other listeners", "Stops the browser's default submission/page reload", "Clears the form", "Validates the form"]
+        answer: 1
+        explain: "You then handle the data yourself in JavaScript."
+      - q: Which is the best alt text for a decorative divider image?
+        choices: ["alt=\"image\"", "alt=\"divider.png\"", "alt=\"\"", "No alt attribute"]
+        answer: 2
+        explain: "An empty alt tells screen readers to skip it."
+      - q: Which selector has the highest specificity?
+        choices: ["div p", ".card .title", "#hero h1", "*"]
+        answer: 2
+        explain: "The id selector wins."
+    tasks:
+      - title: Profile card
+        prompt: |
+          Build a profile card in `index.html`/`style.css`:
+
+          - an `<article class="profile">` containing an `<img>` with alt text, an `<h2>` name, a `<p class="role">` and a `<ul class="links">` with 2–4 links
+          - `.profile`: flex container in a **row**, items vertically centred, `16px` gap, `24px` padding, `1px solid #e2e8f0` border, `16px` radius, `max-width: 480px`
+          - `.profile img`: `96px` wide and tall with `border-radius: 50%`
+        files:
+          index.html: |
+            <!DOCTYPE html>
+            <html lang="en">
+              <head><meta charset="UTF-8"><title>Profile</title><link rel="stylesheet" href="style.css"></head>
+              <body>
+
+              </body>
+            </html>
+          style.css: |
+            body { font-family: system-ui, sans-serif; padding: 24px; }
+        entry: index.html
+        checks:
+          - type: dom
+            name: Structure
+            code: |
+              assert($("article.profile img") && ($("article.profile img").getAttribute("alt") || "").trim(), "Add an img with alt text inside article.profile.");
+              assert($("article.profile h2") && $("article.profile p.role"), "Add an h2 and p.role.");
+              const n = $$("article.profile ul.links a").length;
+              assert(n >= 2 && n <= 4, `ul.links should contain 2–4 links (found ${n}).`);
+          - type: dom
+            name: Card styles
+            code: |
+              assert(css(".profile", "display") === "flex" && css(".profile", "flex-direction") === "row" && css(".profile", "align-items") === "center", ".profile: flex row, items centred.");
+              assert(css(".profile", "column-gap") === "16px" && css(".profile", "padding-top") === "24px", "gap 16px, padding 24px.");
+              assert(css(".profile", "border-top-color") === rgb("#e2e8f0") && css(".profile", "border-top-left-radius") === "16px" && css(".profile", "max-width") === "480px", "border, radius and max-width as specified.");
+              const img = $(".profile img").getBoundingClientRect();
+              assert(Math.round(img.width) === 96 && Math.round(img.height) === 96 && css(".profile img", "border-top-left-radius") === "50%", "img: 96×96 with border-radius 50%.");
+        hints:
+          - "The image needs both `width: 96px; height: 96px;` (and `object-fit: cover` looks nice) — and `flex-shrink: 0` stops flexbox squashing it."
+          - "`.profile { display: flex; align-items: center; gap: 16px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; max-width: 480px; }`"
+        solution:
+          index.html: |
+            <!DOCTYPE html>
+            <html lang="en">
+              <head><meta charset="UTF-8"><title>Profile</title><link rel="stylesheet" href="style.css"></head>
+              <body>
+                <article class="profile">
+                  <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%2393c5fd'/%3E%3C/svg%3E" alt="Portrait of Ada">
+                  <div>
+                    <h2>Ada Lovelace</h2>
+                    <p class="role">Analyst & programmer</p>
+                    <ul class="links"><li><a href="https://example.com/blog">Blog</a></li><li><a href="https://example.com/notes">Notes</a></li></ul>
+                  </div>
+                </article>
+              </body>
+            </html>
+          style.css: |
+            body { font-family: system-ui, sans-serif; padding: 24px; }
+            .profile { display: flex; flex-direction: row; align-items: center; gap: 16px; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; max-width: 480px; }
+            .profile img { width: 96px; height: 96px; border-radius: 50%; flex-shrink: 0; object-fit: cover; }
+      - title: Tabs component
+        prompt: |
+          In `script.js`, make the tabs work:
+
+          - clicking a `[role=tab]` button shows its panel (the element whose id is in the tab's `aria-controls`) and hides all other panels using the `hidden` attribute
+          - the selected tab gets `aria-selected="true"`; others `"false"`
+          - initially, the first tab is selected and only its panel is visible
+        files:
+          index.html: |
+            <!DOCTYPE html>
+            <html lang="en">
+              <head><meta charset="UTF-8"><title>Tabs</title></head>
+              <body>
+                <div role="tablist">
+                  <button role="tab" aria-controls="p-overview">Overview</button>
+                  <button role="tab" aria-controls="p-specs">Specs</button>
+                  <button role="tab" aria-controls="p-reviews">Reviews</button>
+                </div>
+                <section id="p-overview" role="tabpanel">Overview text</section>
+                <section id="p-specs" role="tabpanel">Specs text</section>
+                <section id="p-reviews" role="tabpanel">Reviews text</section>
+                <script src="script.js"></script>
+              </body>
+            </html>
+          script.js: |
+            // tabs
+        entry: index.html
+        checks:
+          - type: dom
+            name: Initial state
+            code: |
+              const tabs = $$("[role=tab]");
+              assert(tabs.map(t => t.getAttribute("aria-selected")).join(",") === "true,false,false", "Initially only the first tab is selected.");
+              assert($$("[role=tabpanel]").map(p => p.hidden).join(",") === "false,true,true", "Initially only the first panel is visible.");
+          - type: dom
+            name: Switching tabs
+            code: |
+              const tabs = $$("[role=tab]");
+              tabs[2].click();
+              assert(tabs.map(t => t.getAttribute("aria-selected")).join(",") === "false,false,true", "Clicking the third tab should select it.");
+              assert($$("[role=tabpanel]").map(p => p.hidden).join(",") === "true,true,false", "Only the third panel should be visible.");
+              tabs[1].click();
+              assert($$("[role=tabpanel]").map(p => p.hidden).join(",") === "true,false,true");
+        hints:
+          - "Write `select(tab)`: loop over all tabs setting `aria-selected` to `String(t === tab)` and each panel's `hidden` to whether it isn't the tab's `aria-controls` target."
+          - "Attach a click listener to every tab that calls `select(tab)`, then call `select(tabs[0])`."
+        solution:
+          script.js: |
+            const tabs = [...document.querySelectorAll("[role=tab]")];
+            function select(tab) {
+              for (const t of tabs) {
+                const selected = t === tab;
+                t.setAttribute("aria-selected", String(selected));
+                document.getElementById(t.getAttribute("aria-controls")).hidden = !selected;
+              }
+            }
+            tabs.forEach(t => t.addEventListener("click", () => select(t)));
+            select(tabs[0]);
+      - title: Filterable list
+        prompt: |
+          In `script.js`, render the `products` array into `#list` as `<li>` elements with the text `Name — £price` (price with 2 decimals), and make the `#search` input filter the list **as the user types** (case-insensitive match on the name). `#count` shows `N shown`.
+        files:
+          index.html: |
+            <!DOCTYPE html>
+            <html lang="en">
+              <head><meta charset="UTF-8"><title>Filter</title></head>
+              <body>
+                <label for="search">Search</label>
+                <input id="search">
+                <p id="count"></p>
+                <ul id="list"></ul>
+                <script src="script.js"></script>
+              </body>
+            </html>
+          script.js: |
+            const products = [
+              { name: "Desk lamp", price: 24 },
+              { name: "Lamp shade", price: 9.5 },
+              { name: "Office chair", price: 89.99 },
+              { name: "Desk", price: 150 },
+            ];
+        entry: index.html
+        checks:
+          - type: dom
+            name: Initial render
+            code: |
+              const items = $$("#list li").map(li => li.textContent.trim());
+              assert(items.join("|") === "Desk lamp — £24.00|Lamp shade — £9.50|Office chair — £89.99|Desk — £150.00", `Rendered: ${items.join(" | ")}`);
+              assert(text("#count") === "4 shown");
+          - type: dom
+            name: Filtering as you type
+            code: |
+              const s = $("#search");
+              s.value = "LAMP"; s.dispatchEvent(new Event("input", { bubbles: true }));
+              assert($$("#list li").map(li => li.textContent.trim().split(" — ")[0]).join(",") === "Desk lamp,Lamp shade", "Searching LAMP should show the two lamps.");
+              assert(text("#count") === "2 shown");
+              s.value = "zzz"; s.dispatchEvent(new Event("input", { bubbles: true }));
+              assert($$("#list li").length === 0 && text("#count") === "0 shown");
+        hints:
+          - "Write `render(query)` that filters `products` with `p.name.toLowerCase().includes(query.toLowerCase())` and rebuilds the list with `replaceChildren`."
+          - "Format with `p.price.toFixed(2)`. Listen for `input` on `#search` and call `render(search.value)`; call `render(\"\")` at start."
+        solution:
+          script.js: |
+            const products = [
+              { name: "Desk lamp", price: 24 },
+              { name: "Lamp shade", price: 9.5 },
+              { name: "Office chair", price: 89.99 },
+              { name: "Desk", price: 150 },
+            ];
+            const list = document.querySelector("#list");
+            const count = document.querySelector("#count");
+            const search = document.querySelector("#search");
+
+            function render(query) {
+              const q = query.trim().toLowerCase();
+              const shown = products.filter(p => p.name.toLowerCase().includes(q));
+              list.replaceChildren(...shown.map(p => {
+                const li = document.createElement("li");
+                li.textContent = `${p.name} — £${p.price.toFixed(2)}`;
+                return li;
+              }));
+              count.textContent = `${shown.length} shown`;
+            }
+
+            search.addEventListener("input", () => render(search.value));
+            render("");

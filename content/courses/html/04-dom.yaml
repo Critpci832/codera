@@ -1,0 +1,487 @@
+id: dom-scripting
+title: Interactive pages with JavaScript
+level: intermediate
+summary: Select and change elements, handle events, build elements from data and validate forms.
+lessons:
+  - id: dom-select-change
+    kind: lesson
+    title: Selecting and changing elements
+    objective: Find elements with querySelector and change their text, classes and styles.
+    minutes: 14
+    body: |
+      JavaScript in a page can read and change the HTML through the **DOM** (Document Object Model) — the browser's tree of element objects.
+
+      ```html
+      <script src="script.js"></script>   <!-- at the end of <body>, so the elements exist -->
+      ```
+
+      ```js
+      const title = document.querySelector("h1");          // first match (CSS selector)
+      const items = document.querySelectorAll(".item");     // all matches
+
+      title.textContent = "Updated!";                       // change text
+      title.classList.add("highlight");                     // add a CSS class
+      title.classList.toggle("hidden");                     // add/remove
+      title.style.color = "tomato";                          // inline style (prefer classes)
+      title.setAttribute("data-state", "ready");
+      ```
+
+      Prefer **`textContent`** for text. `innerHTML` parses HTML and can introduce security holes if it ever contains user input.
+
+      Anything you `console.log` appears in the **Console** tab under the preview.
+    example:
+      code: |
+        <h1>Hello</h1>
+        <ul><li class="item">One</li><li class="item">Two</li><li class="item">Three</li></ul>
+        <style>.done { text-decoration: line-through; color: #94a3b8; }</style>
+        <script>
+          document.querySelector("h1").textContent = "Changed by JavaScript";
+          const items = document.querySelectorAll(".item");
+          items[1].classList.add("done");
+          console.log(`There are ${items.length} items`);
+        </script>
+    exercise:
+      prompt: |
+        In `script.js` (already linked), use DOM methods to:
+
+        1. set the `<h1>` text to `Dashboard`
+        2. add the class `active` to the **second** link in the nav
+        3. set the text of `#count` to the number of `.task` elements on the page
+        4. add the class `overdue` to every `.task` whose `data-days` attribute is negative
+
+        Don't edit `index.html`.
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head><meta charset="UTF-8"><title>DOM</title><link rel="stylesheet" href="style.css"></head>
+            <body>
+              <h1>Loading…</h1>
+              <nav><a href="#">Home</a><a href="#">Tasks</a><a href="#">Settings</a></nav>
+              <p>Tasks: <span id="count">?</span></p>
+              <ul>
+                <li class="task" data-days="3">Write report</li>
+                <li class="task" data-days="-2">Pay invoice</li>
+                <li class="task" data-days="0">Call Sam</li>
+                <li class="task" data-days="-1">Renew domain</li>
+              </ul>
+              <script src="script.js"></script>
+            </body>
+          </html>
+        style.css: |
+          .active { font-weight: bold; }
+          .overdue { color: #dc2626; }
+        script.js: |
+          // your code here
+      entry: index.html
+      checks:
+        - type: dom
+          name: Heading and active link
+          code: |
+            assert(text("h1") === "Dashboard", "Set the h1 text to Dashboard.");
+            const links = $$("nav a");
+            assert(links[1].classList.contains("active") && !links[0].classList.contains("active") && !links[2].classList.contains("active"), "Only the second nav link should have the class active.");
+        - type: dom
+          name: Task count and overdue tasks
+          code: |
+            assert(text("#count") === "4", `#count shows "${text("#count")}" — set it from the number of .task elements.`);
+            const overdue = $$(".task.overdue").map(t => t.textContent);
+            assert(overdue.join("|") === "Pay invoice|Renew domain", `Overdue tasks: ${overdue.join(", ") || "none"}`);
+        - type: source
+          name: index.html is unchanged
+          file: index.html
+          pattern: "<h1>Loading…</h1>"
+          message: Make the changes from script.js, not by editing the HTML.
+      hints:
+        - "`document.querySelector(\"h1\").textContent = \"Dashboard\";` and `document.querySelectorAll(\"nav a\")[1].classList.add(\"active\");`"
+        - "Loop over `document.querySelectorAll(\".task\")`; `Number(task.dataset.days) < 0` reads the data attribute."
+      solution:
+        script.js: |
+          document.querySelector("h1").textContent = "Dashboard";
+          document.querySelectorAll("nav a")[1].classList.add("active");
+          const tasks = document.querySelectorAll(".task");
+          document.querySelector("#count").textContent = tasks.length;
+          for (const task of tasks) {
+            if (Number(task.dataset.days) < 0) task.classList.add("overdue");
+          }
+
+  - id: dom-events
+    kind: lesson
+    title: Events
+    objective: Respond to clicks and input with event listeners.
+    minutes: 15
+    body: |
+      Pages react to the user through **events**:
+
+      ```js
+      const button = document.querySelector("#like");
+      let likes = 0;
+      button.addEventListener("click", () => {
+        likes++;
+        button.textContent = `♥ ${likes}`;
+      });
+      ```
+
+      Common events: `click`, `input` (every keystroke in a field), `change`, `submit`, `keydown`, `mouseenter`.
+
+      The listener receives an **event object**: `event.target` is the element that triggered it; `event.preventDefault()` stops the default action (like a form submitting and reloading the page).
+
+      **Event delegation**: instead of one listener per item, put one listener on the parent and check `event.target` — this also works for items added later:
+
+      ```js
+      list.addEventListener("click", (e) => {
+        if (e.target.matches("button.remove")) e.target.closest("li").remove();
+      });
+      ```
+    example:
+      code: |
+        <input id="name" placeholder="Type your name">
+        <p id="greeting">Hello, stranger!</p>
+        <button id="reset">Reset</button>
+        <script>
+          const input = document.querySelector("#name");
+          const greeting = document.querySelector("#greeting");
+          input.addEventListener("input", () => {
+            greeting.textContent = `Hello, ${input.value || "stranger"}!`;
+          });
+          document.querySelector("#reset").addEventListener("click", () => {
+            input.value = "";
+            greeting.textContent = "Hello, stranger!";
+          });
+        </script>
+    exercise:
+      prompt: |
+        Make the counter work in `script.js`:
+
+        - `#plus` adds 1, `#minus` subtracts 1, `#reset` sets it to 0 — show the value in `#value`
+        - the value can't go below **0** — when it's 0, `#minus` should be **disabled**
+        - when the value is 10 or more, add the class `big` to `#value` (remove it again below 10)
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head><meta charset="UTF-8"><title>Counter</title><link rel="stylesheet" href="style.css"></head>
+            <body>
+              <div class="counter">
+                <button id="minus">−</button>
+                <span id="value">0</span>
+                <button id="plus">+</button>
+              </div>
+              <button id="reset">Reset</button>
+              <script src="script.js"></script>
+            </body>
+          </html>
+        style.css: |
+          .counter { display: flex; gap: 12px; align-items: center; font: 24px system-ui; }
+          .big { color: #dc2626; font-weight: 700; }
+        script.js: |
+          // counter logic
+      entry: index.html
+      checks:
+        - type: dom
+          name: Plus, minus and reset
+          code: |
+            const v = () => text("#value");
+            $("#plus").click(); $("#plus").click(); $("#plus").click();
+            assert(v() === "3", `After three clicks on + the value is "${v()}".`);
+            $("#minus").click();
+            assert(v() === "2", `After clicking − the value is "${v()}".`);
+            $("#reset").click();
+            assert(v() === "0", "Reset should set the value to 0.");
+        - type: dom
+          name: Minus is disabled at zero
+          code: |
+            assert($("#minus").disabled, "At 0, the minus button should be disabled (also on page load).");
+            $("#minus").click();
+            assert(text("#value") === "0", "The value must not go below 0.");
+            $("#plus").click();
+            assert(!$("#minus").disabled, "Above 0, minus should be enabled again.");
+        - type: dom
+          name: big class from 10
+          code: |
+            $("#reset").click();
+            for (let i = 0; i < 10; i++) $("#plus").click();
+            assert($("#value").classList.contains("big"), "At 10 the value should have the class big.");
+            $("#minus").click();
+            assert(!$("#value").classList.contains("big"), "Below 10 the big class should be removed.");
+      hints:
+        - "Keep `let count = 0;` and write a `render()` function that updates `#value`, sets `minus.disabled = count === 0` and `valueEl.classList.toggle(\"big\", count >= 10)`."
+        - "Each listener changes `count` then calls `render()`. Call `render()` once at the start too."
+      solution:
+        script.js: |
+          let count = 0;
+          const valueEl = document.querySelector("#value");
+          const minus = document.querySelector("#minus");
+
+          function render() {
+            valueEl.textContent = count;
+            minus.disabled = count === 0;
+            valueEl.classList.toggle("big", count >= 10);
+          }
+
+          document.querySelector("#plus").addEventListener("click", () => { count++; render(); });
+          minus.addEventListener("click", () => { if (count > 0) count--; render(); });
+          document.querySelector("#reset").addEventListener("click", () => { count = 0; render(); });
+          render();
+
+  - id: dom-create
+    kind: lesson
+    title: Building elements from data
+    objective: Create, insert and remove elements to render lists from JavaScript data.
+    minutes: 16
+    body: |
+      Most interactive apps keep their **data** in JavaScript and **render** HTML from it:
+
+      ```js
+      const fruits = ["apple", "pear"];
+      const list = document.querySelector("#list");
+
+      function render() {
+        list.replaceChildren();                 // clear
+        for (const f of fruits) {
+          const li = document.createElement("li");
+          li.textContent = f;
+          list.append(li);
+        }
+      }
+      ```
+
+      - `document.createElement(tag)` makes a new element; `append` / `prepend` insert it.
+      - `element.remove()` deletes an element.
+      - Store extra info on elements with `data-*` attributes: `li.dataset.id = 3`.
+
+      Keeping data as the single source of truth and re-rendering avoids the page and your variables getting out of sync.
+    example:
+      code: |
+        <ul id="list"></ul>
+        <button id="add">Add random number</button>
+        <script>
+          const nums = [];
+          const list = document.querySelector("#list");
+          function render() {
+            list.replaceChildren(...nums.map((n, i) => {
+              const li = document.createElement("li");
+              li.textContent = `#${i + 1}: ${n}`;
+              return li;
+            }));
+          }
+          document.querySelector("#add").addEventListener("click", () => {
+            nums.push(Math.floor(Math.random() * 100));
+            render();
+          });
+        </script>
+    exercise:
+      prompt: |
+        Build a to-do list in `script.js`:
+
+        - submitting the form adds the input's text (trimmed) as a new `<li>` in `#todos`, then clears the input; **empty** text is ignored; use `preventDefault()` so the page doesn't reload
+        - each `<li>` contains a `<span>` with the text and a `<button class="remove">Remove</button>` that deletes that item
+        - clicking the span toggles the class `done` on the `<li>`
+        - `#left` always shows how many items are **not** done, e.g. `2 left`
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head><meta charset="UTF-8"><title>To-do</title><link rel="stylesheet" href="style.css"></head>
+            <body>
+              <form id="new-todo">
+                <label for="text">New task</label>
+                <input id="text" autocomplete="off">
+                <button type="submit">Add</button>
+              </form>
+              <ul id="todos"></ul>
+              <p id="left">0 left</p>
+              <script src="script.js"></script>
+            </body>
+          </html>
+        style.css: |
+          .done span { text-decoration: line-through; color: #94a3b8; }
+          #todos li { display: flex; gap: 8px; align-items: center; }
+        script.js: |
+          // to-do list logic
+      entry: index.html
+      checks:
+        - type: dom
+          name: Adding items
+          code: |
+            const add = (t) => { $("#text").value = t; $("#new-todo").requestSubmit(); };
+            add("  Buy milk  "); add(""); add("Walk dog");
+            const items = $$("#todos li");
+            assert(items.length === 2, `Expected 2 items (blank text ignored), found ${items.length}.`);
+            assert(items[0].querySelector("span")?.textContent === "Buy milk", "Each item needs a <span> containing the trimmed text.");
+            assert($("#text").value === "", "Clear the input after adding.");
+            assert(text("#left") === "2 left", `#left shows "${text("#left")}".`);
+        - type: dom
+          name: Toggling done
+          code: |
+            const add = (t) => { $("#text").value = t; $("#new-todo").requestSubmit(); };
+            add("A"); add("B");
+            $$("#todos li span")[0].click();
+            assert($$("#todos li")[0].classList.contains("done"), "Clicking the span should add class done to the li.");
+            assert(text("#left") === "1 left", `#left shows "${text("#left")}" after completing one of two.`);
+            $$("#todos li span")[0].click();
+            assert(!$$("#todos li")[0].classList.contains("done"), "Clicking again should toggle it off.");
+        - type: dom
+          name: Removing items
+          code: |
+            const add = (t) => { $("#text").value = t; $("#new-todo").requestSubmit(); };
+            add("x"); add("y"); add("z");
+            $$("#todos li button.remove")[1].click();
+            assert($$("#todos li span").map(s => s.textContent).join(",") === "x,z", "Remove should delete the right item.");
+            assert(text("#left") === "2 left");
+      hints:
+        - "`form.addEventListener(\"submit\", (e) => { e.preventDefault(); const t = input.value.trim(); if (!t) return; ... })`"
+        - "Create `li`, `span` and `button` elements, append them, attach click listeners (or use delegation on `#todos`), and call an `updateLeft()` function that counts `#todos li:not(.done)`."
+      solution:
+        script.js: |
+          const form = document.querySelector("#new-todo");
+          const input = document.querySelector("#text");
+          const list = document.querySelector("#todos");
+          const left = document.querySelector("#left");
+
+          function updateLeft() {
+            left.textContent = `${list.querySelectorAll("li:not(.done)").length} left`;
+          }
+
+          form.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const text = input.value.trim();
+            if (!text) return;
+            const li = document.createElement("li");
+            const span = document.createElement("span");
+            span.textContent = text;
+            const remove = document.createElement("button");
+            remove.className = "remove";
+            remove.type = "button";
+            remove.textContent = "Remove";
+            li.append(span, remove);
+            list.append(li);
+            input.value = "";
+            updateLeft();
+          });
+
+          list.addEventListener("click", (e) => {
+            const li = e.target.closest("li");
+            if (!li) return;
+            if (e.target.matches("button.remove")) li.remove();
+            else if (e.target.matches("span")) li.classList.toggle("done");
+            updateLeft();
+          });
+
+  - id: dom-forms
+    kind: challenge
+    title: "Challenge: live form validation"
+    objective: Combine events, DOM updates and accessibility to validate a form as the user types.
+    minutes: 18
+    body: |
+      Good validation helps instead of scolding: it explains the problem next to the field, updates as the user fixes it, and exposes the state to assistive technology with `aria-invalid="true"` and `aria-describedby` pointing at the message.
+
+      `input.validity.valid` and `input.checkValidity()` use the browser's built-in rules (`required`, `type="email"`…), so you don't have to re-implement them. One catch: `minlength`/`maxlength` are only enforced on text the user actually typed, not on values set by a script — check lengths yourself when it matters.
+    exercise:
+      prompt: |
+        In `script.js`, validate the sign-up form **on every `input` event**:
+
+        - For each field, if it's invalid, set `aria-invalid="true"` on it and show its message in the matching `.error` element (`#email-error`, `#password-error`, `#confirm-error`); if valid, remove `aria-invalid` and empty the message.
+        - Messages: email → `Enter a valid email address`; password (min 8 chars) → `Use at least 8 characters`; confirm → `Passwords don't match` (the confirm field is invalid when it differs from the password).
+        - The submit button is **disabled** until all three fields are valid.
+
+        Note: messages should only appear once the user has typed in that field (fields untouched on page load show no error), but the button starts disabled.
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head><meta charset="UTF-8"><title>Sign up</title><link rel="stylesheet" href="style.css"></head>
+            <body>
+              <form id="signup" novalidate>
+                <label for="email">Email</label>
+                <input id="email" type="email" required aria-describedby="email-error">
+                <p class="error" id="email-error"></p>
+                <label for="password">Password</label>
+                <input id="password" type="password" required minlength="8" aria-describedby="password-error">
+                <p class="error" id="password-error"></p>
+                <label for="confirm">Confirm password</label>
+                <input id="confirm" type="password" required aria-describedby="confirm-error">
+                <p class="error" id="confirm-error"></p>
+                <button type="submit" id="submit">Create account</button>
+              </form>
+              <script src="script.js"></script>
+            </body>
+          </html>
+        style.css: |
+          .error { color: #b91c1c; min-height: 1.2em; margin: 2px 0 10px; }
+          [aria-invalid="true"] { border-color: #b91c1c; }
+        script.js: |
+          // validation logic
+      entry: index.html
+      checks:
+        - type: dom
+          name: Starts clean with the button disabled
+          code: |
+            assert($("#submit").disabled, "The submit button should start disabled.");
+            assert($$(".error").every(e => e.textContent === ""), "Don't show errors before the user types.");
+        - type: dom
+          name: Shows and clears field errors
+          code: |
+            const type = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
+            type("#email", "nope");
+            assert(text("#email-error") === "Enter a valid email address", `email error: "${text("#email-error")}"`);
+            assert($("#email").getAttribute("aria-invalid") === "true", "Set aria-invalid=\"true\" on invalid fields.");
+            type("#email", "ada@example.com");
+            assert(text("#email-error") === "" && !$("#email").hasAttribute("aria-invalid"), "Clear the message and aria-invalid once valid.");
+            type("#password", "short");
+            assert(text("#password-error") === "Use at least 8 characters");
+        - type: dom
+          name: Confirm and submit state
+          code: |
+            const type = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); };
+            type("#email", "ada@example.com");
+            type("#password", "longenough");
+            type("#confirm", "different1");
+            assert(text("#confirm-error") === "Passwords don't match");
+            assert($("#submit").disabled, "Button stays disabled while a field is invalid.");
+            type("#confirm", "longenough");
+            assert(text("#confirm-error") === "", "Matching passwords clear the error.");
+            assert(!$("#submit").disabled, "All valid → enable the button.");
+            type("#password", "longenough2");
+            assert(text("#confirm-error") === "Passwords don't match" && $("#submit").disabled, "Changing the password should re-check the confirmation.");
+      hints:
+        - "Write `validateField(input, ok, message)` that sets/removes `aria-invalid` and the message text. For email use `email.checkValidity()`; for the password check `password.value.length >= 8` (browsers only enforce `minlength` on text the user typed, not values set by script); for confirm compare values."
+        - "Listen for `input` on the form (`form.addEventListener(\"input\", ...)`), remember which fields were touched (a `Set`), re-validate all touched fields, and set `submit.disabled = !(allValid)`."
+      solution:
+        script.js: |
+          const form = document.querySelector("#signup");
+          const email = document.querySelector("#email");
+          const password = document.querySelector("#password");
+          const confirm = document.querySelector("#confirm");
+          const submit = document.querySelector("#submit");
+          const touched = new Set();
+
+          const rules = [
+            [email, () => email.checkValidity(), "Enter a valid email address"],
+            [password, () => password.value.length >= 8, "Use at least 8 characters"],
+            [confirm, () => confirm.value !== "" && confirm.value === password.value, "Passwords don't match"],
+          ];
+
+          function update() {
+            let allValid = true;
+            for (const [input, isValid, message] of rules) {
+              const ok = isValid();
+              if (!ok) allValid = false;
+              const error = document.getElementById(input.id + "-error");
+              if (!touched.has(input)) continue;
+              if (ok) {
+                input.removeAttribute("aria-invalid");
+                error.textContent = "";
+              } else {
+                input.setAttribute("aria-invalid", "true");
+                error.textContent = message;
+              }
+            }
+            submit.disabled = !allValid;
+          }
+
+          form.addEventListener("input", (e) => {
+            touched.add(e.target);
+            update();
+          });
+          update();

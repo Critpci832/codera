@@ -1,0 +1,291 @@
+id: sql-querying
+title: Querying data
+level: beginner
+summary: SELECT columns, filter rows with WHERE, sort and limit results, and handle NULL.
+lessons:
+  - id: sql-select
+    kind: lesson
+    title: Your first query
+    objective: Retrieve columns from a table with SELECT ... FROM.
+    minutes: 10
+    body: |
+      A **database** stores data in **tables**. Each table has named **columns** and any number of **rows** — like a spreadsheet with strict rules. **SQL** (Structured Query Language) is how you ask a database questions.
+
+      This lesson's database is an online bookshop. Open the **Schema** tab under the editor to see its tables: `books`, `authors`, `customers`, `orders` and `order_items`.
+
+      The most fundamental statement is `SELECT`:
+
+      ```sql
+      SELECT title, price FROM books;
+      ```
+
+      - `SELECT` lists the columns you want, separated by commas.
+      - `FROM` names the table.
+      - `SELECT *` means "all columns" — handy for exploring, but name the columns you need in real queries.
+      - End statements with `;`. SQL keywords aren't case-sensitive, but writing them in CAPITALS is a common convention.
+
+      You can also compute new columns and give them names with `AS`:
+
+      ```sql
+      SELECT title, price * 1.2 AS price_with_vat FROM books;
+      ```
+
+      Press **Run** to execute your SQL against the database. It's a real SQLite database — nothing is simulated — and **Reset DB** restores the original data.
+    example:
+      code: |
+        SELECT * FROM authors;
+
+        SELECT name, country FROM authors;
+
+        SELECT title, price, price * 1.2 AS with_vat FROM books;
+      caption: Running several statements shows a result table for each SELECT.
+    terms:
+      - { term: table, meaning: "Rows of data with named columns." }
+      - { term: query, meaning: A SELECT statement asking the database for data. }
+      - { term: alias, meaning: "A new name for a column, given with AS." }
+    exercise:
+      prompt: |
+        Write a query that returns the `name`, `city` and `joined` columns of **every customer**, in that order.
+      starter: |
+        -- Write your SELECT query below
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Returns name, city and joined for all customers }
+      hints:
+        - "Columns go after SELECT, separated by commas; the table goes after FROM."
+        - "`SELECT name, city, joined FROM customers;`"
+      solution: |
+        SELECT name, city, joined FROM customers;
+      alternatives:
+        - |
+          select c.name, c.city, c.joined from customers as c
+      wrong:
+        - |
+          SELECT * FROM customers;
+        - |
+          SELECT name, city FROM customers;
+
+  - id: sql-where
+    kind: lesson
+    title: Filtering with WHERE
+    objective: Return only the rows that match conditions.
+    minutes: 14
+    body: |
+      `WHERE` keeps only the rows for which a condition is true:
+
+      ```sql
+      SELECT title, price FROM books WHERE price < 9;
+      SELECT name FROM authors WHERE country = 'Nigeria';
+      ```
+
+      - Text values go in **single quotes**: `'Nigeria'`.
+      - Comparison operators: `=`, `<>` (or `!=`), `<`, `>`, `<=`, `>=`.
+      - Combine conditions with `AND`, `OR`, `NOT`, and brackets.
+
+      Handy shortcuts:
+
+      | Operator | Example |
+      |---|---|
+      | `IN (...)` | `genre IN ('fantasy', 'sci-fi')` |
+      | `BETWEEN a AND b` (inclusive) | `published BETWEEN 1980 AND 1989` |
+      | `LIKE` pattern | `title LIKE 'The %'` — `%` matches any text, `_` one character |
+
+      In SQLite, `LIKE` is case-insensitive for English letters.
+    example:
+      code: |
+        SELECT title, genre, price FROM books
+        WHERE genre = 'fantasy' AND price < 8.5;
+
+        SELECT title, published FROM books
+        WHERE published BETWEEN 1980 AND 1989 OR title LIKE '%Sun%';
+    mistakes:
+      - { mistake: "`WHERE country = Nigeria`", fix: "Text must be quoted: `'Nigeria'`. Without quotes SQL looks for a column called Nigeria." }
+      - { mistake: "Using double quotes for text", fix: "In standard SQL, double quotes are for identifiers (column/table names); use single quotes for text." }
+    exercise:
+      prompt: |
+        Find books that are **in stock** (stock greater than 0) **and** are either `sci-fi` or `fantasy`, and cost **less than 10**. Return `title`, `genre` and `price`.
+      starter: |
+        SELECT title, genre, price
+        FROM books
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Correct books }
+      hints:
+        - "You need three conditions joined with AND; the genre part can use `IN ('sci-fi', 'fantasy')`."
+        - "`WHERE stock > 0 AND genre IN ('sci-fi', 'fantasy') AND price < 10`"
+      solution: |
+        SELECT title, genre, price
+        FROM books
+        WHERE stock > 0 AND genre IN ('sci-fi', 'fantasy') AND price < 10;
+      alternatives:
+        - |
+          SELECT title, genre, price FROM books
+          WHERE (genre = 'sci-fi' OR genre = 'fantasy') AND price < 10 AND stock <> 0;
+      wrong:
+        - |
+          SELECT title, genre, price FROM books
+          WHERE stock > 0 AND genre = 'sci-fi' OR genre = 'fantasy' AND price < 10;
+
+  - id: sql-order-limit
+    kind: lesson
+    title: Sorting and limiting
+    objective: Order results with ORDER BY and return the top rows with LIMIT.
+    minutes: 12
+    body: |
+      Without `ORDER BY`, a database may return rows in **any** order. When order matters, say so:
+
+      ```sql
+      SELECT title, price FROM books ORDER BY price DESC;
+      ```
+
+      - `ASC` (ascending, the default) or `DESC` (descending).
+      - Sort by several columns: `ORDER BY genre, price DESC` sorts by genre, then by price within each genre.
+      - You can sort by a computed alias: `ORDER BY with_vat`.
+
+      `LIMIT n` returns only the first n rows — combine it with `ORDER BY` for "top N" questions. `LIMIT n OFFSET m` skips m rows first (used for paging).
+
+      `SELECT DISTINCT column` removes duplicate rows from the result.
+    example:
+      code: |
+        SELECT title, price FROM books ORDER BY price DESC LIMIT 3;
+
+        SELECT DISTINCT genre FROM books ORDER BY genre;
+
+        SELECT name, born FROM authors ORDER BY born LIMIT 2 OFFSET 2;
+    exercise:
+      prompt: |
+        Return the `title` and `published` year of the **5 most recently published** books. If two books share a year, list them alphabetically by title. Ignore books with no published year.
+      starter: |
+        -- the five most recent books
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Five newest books in the right order, ordered: true }
+      hints:
+        - "Filter out missing years with `WHERE published IS NOT NULL`."
+        - "`ORDER BY published DESC, title ASC LIMIT 5`"
+      solution: |
+        SELECT title, published FROM books
+        WHERE published IS NOT NULL
+        ORDER BY published DESC, title
+        LIMIT 5;
+      wrong:
+        - |
+          SELECT title, published FROM books WHERE published IS NOT NULL ORDER BY published DESC, title DESC LIMIT 5;
+        - |
+          SELECT title, published FROM books WHERE published IS NOT NULL ORDER BY published LIMIT 5;
+
+  - id: sql-null
+    kind: lesson
+    title: Working with NULL
+    objective: Find and handle missing values correctly with IS NULL and COALESCE.
+    minutes: 12
+    body: |
+      `NULL` means **unknown or missing** — it's not zero and not an empty string. It behaves strangely in comparisons: `NULL = NULL` is not true, it's NULL! So:
+
+      ```sql
+      WHERE email = NULL      -- ✗ never matches anything
+      WHERE email IS NULL     -- ✓
+      WHERE email IS NOT NULL -- ✓
+      ```
+
+      Any arithmetic with NULL gives NULL: `price + NULL` is NULL.
+
+      `COALESCE(a, b, ...)` returns the first non-NULL value — useful for defaults in output:
+
+      ```sql
+      SELECT name, COALESCE(city, 'Unknown') AS city FROM customers;
+      ```
+
+      Look out for NULLs in this database: one customer has no email, one has no city, and one book has no author or publication year.
+    example:
+      code: |
+        SELECT name, email FROM customers WHERE email IS NULL;
+
+        SELECT title, COALESCE(published, 0) AS year FROM books ORDER BY year LIMIT 3;
+
+        SELECT NULL = NULL AS equals, NULL IS NULL AS is_null;
+    exercise:
+      prompt: |
+        List every customer's `name` and their contact detail as a column called `contact`: their email if they have one, otherwise the text `no email`. Only include customers whose city is **known**, and sort by name.
+      starter: |
+        -- customers with a known city
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Correct contacts for customers with a city, ordered: true }
+      hints:
+        - "`COALESCE(email, 'no email') AS contact`"
+        - "Filter with `WHERE city IS NOT NULL` and finish with `ORDER BY name`."
+      solution: |
+        SELECT name, COALESCE(email, 'no email') AS contact
+        FROM customers
+        WHERE city IS NOT NULL
+        ORDER BY name;
+      alternatives:
+        - |
+          SELECT name, CASE WHEN email IS NULL THEN 'no email' ELSE email END AS contact
+          FROM customers WHERE NOT city IS NULL ORDER BY name ASC;
+      wrong:
+        - |
+          SELECT name, COALESCE(email, 'no email') AS contact FROM customers WHERE city != NULL ORDER BY name;
+
+  - id: sql-debug-where
+    kind: debug
+    title: "Debug: the missing books"
+    objective: Spot operator-precedence and quoting mistakes in WHERE clauses.
+    minutes: 10
+    body: |
+      `AND` binds more tightly than `OR` — just like × before + in arithmetic. So
+
+      ```sql
+      WHERE a OR b AND c
+      ```
+
+      means `a OR (b AND c)`. When you mix them, **always use brackets** to say what you mean.
+    exercise:
+      prompt: |
+        The manager wants: **literary** books by authors with id **4 or 5** that cost **at most 11**, showing `title` and `price`, cheapest first. The query below runs but gives the wrong answer — fix it.
+      starter: |
+        SELECT title, price FROM books
+        WHERE genre = "literary" AND author_id = 4 OR author_id = 5 AND price < 11
+        ORDER BY price DESC;
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Correct books, cheapest first, ordered: true }
+      hints:
+        - "`AND` is evaluated before `OR`. Group the author condition: `author_id IN (4, 5)` or `(author_id = 4 OR author_id = 5)`."
+        - "'At most 11' is `<= 11`, cheapest first is ascending order, and text should use single quotes."
+      solution: |
+        SELECT title, price FROM books
+        WHERE genre = 'literary' AND author_id IN (4, 5) AND price <= 11
+        ORDER BY price;
+
+  - id: sql-quiz-querying
+    kind: quiz
+    title: "Quiz: querying"
+    objective: Check your understanding of basic queries.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: Which query returns books whose title starts with "The"?
+        choices: ["`WHERE title = 'The%'`", "`WHERE title LIKE 'The%'`", "`WHERE title LIKE '%The'`", "`WHERE title STARTS 'The'`"]
+        answer: 1
+        explain: "% matches any sequence of characters after 'The'."
+      - q: How do you find rows where `email` is missing?
+        choices: ["`email = NULL`", "`email = ''`", "`email IS NULL`", "`email == NULL`"]
+        answer: 2
+        explain: "Comparisons with NULL are never true; use IS NULL."
+      - q: "What does `ORDER BY genre, price DESC` do?"
+        choices: ["Sorts by price only", "Sorts by genre A→Z, then by price high→low within each genre", "Sorts both descending", "It's invalid"]
+        answer: 1
+        explain: "DESC applies only to the column right before it."
+      - q: "Without ORDER BY, the order of rows is…"
+        choices: ["Always insertion order", "Alphabetical", "Not guaranteed", "By primary key"]
+        answer: 2
+        explain: "Never rely on an order you didn't ask for."
+      - q: "`price BETWEEN 5 AND 10` includes…"
+        choices: ["5 and 10", "Neither 5 nor 10", "Only 5", "Only 10"]
+        answer: 0
+        explain: "BETWEEN is inclusive at both ends."

@@ -1,0 +1,600 @@
+id: advanced
+title: Organising and testing code
+level: advanced
+summary: Split programs into modules, use higher-order functions, generators and recursion, and test with unittest.
+lessons:
+  - id: modules
+    kind: lesson
+    title: Modules and imports
+    objective: Split a program across several files and import between them.
+    minutes: 15
+    body: |
+      As programs grow, one long file becomes hard to navigate. A **module** is simply another `.py` file. Put related functions in it and **import** them:
+
+      ```python
+      # geometry.py
+      PI = 3.14159
+      def circle_area(r):
+          return PI * r ** 2
+      ```
+
+      ```python
+      # main.py
+      import geometry
+      print(geometry.circle_area(2))
+
+      from geometry import circle_area   # or import just one name
+      print(circle_area(3))
+      ```
+
+      ### `if __name__ == "__main__":`
+      When a file is imported, all its top-level code runs. To have code that runs **only** when the file is executed directly (not when imported), guard it:
+
+      ```python
+      if __name__ == "__main__":
+          print(circle_area(1))   # quick manual test
+      ```
+
+      The standard library is a huge collection of modules: `math`, `random`, `datetime`, `json`, `csv`, `statistics`, `pathlib`… All are available offline in CODERA.
+
+      This exercise has **two files** — use the tabs above the editor to switch between them.
+    example:
+      code: |
+        import math
+        import statistics
+        from datetime import date
+
+        print(math.sqrt(144), math.floor(3.9))
+        print(statistics.median([3, 1, 4, 1, 5]))
+        print(date(2026, 12, 25).strftime("%A"))
+    exercise:
+      prompt: |
+        This project has two files:
+
+        - In `textutils.py`, write `slugify(text)` that turns a title into a URL slug: lower case, words joined by `-`, and **only** letters, digits and hyphens kept. `slugify("Hello, World! 2026")` → `"hello-world-2026"`. Also write `word_count(text)`.
+        - In `main.py`, import from `textutils` and print the slug and word count for the title `"Learning Python: The Fun Way"`:
+
+        ```
+        learning-python-the-fun-way
+        5
+        ```
+
+        `textutils.py` must not print anything when imported.
+      entry: main.py
+      files:
+        main.py: |
+          # import your functions from textutils and use them here
+
+        textutils.py: |
+          def slugify(text):
+              pass
+
+
+          def word_count(text):
+              pass
+      checks:
+        - { type: output, name: main.py prints slug and count, expect: "learning-python-the-fun-way\n5" }
+        - type: test
+          name: slugify handles punctuation and spaces
+          code: |
+            import textutils
+            for t, s in [("Hello, World! 2026", "hello-world-2026"), ("  many   spaces  ", "many-spaces"), ("C++ & Python", "c-python")]:
+                assert textutils.slugify(t) == s, f"slugify({t!r}) = {textutils.slugify(t)!r}, expected {s!r}"
+        - type: source
+          name: main.py imports textutils
+          pattern: "^\\s*(from\\s+textutils\\s+import|import\\s+textutils)"
+          message: Import your functions from textutils in main.py.
+          file: main.py
+        - type: test
+          name: Importing textutils prints nothing
+          code: |
+            import importlib, sys
+            sys.modules.pop("textutils", None)
+            _, printed = capture(importlib.import_module, "textutils")
+            assert printed == "", f"Importing textutils printed {printed!r}. Put manual tests under if __name__ == '__main__':"
+      hints:
+        - "In `slugify`: lower-case, then keep characters that are `isalnum()` or spaces, then `\"-\".join(cleaned.split())`."
+        - "In `main.py`: `from textutils import slugify, word_count`."
+      solution:
+        main.py: |
+          from textutils import slugify, word_count
+
+          title = "Learning Python: The Fun Way"
+          print(slugify(title))
+          print(word_count(title))
+        textutils.py: |
+          def slugify(text):
+              kept = "".join(ch for ch in text.lower() if ch.isalnum() or ch.isspace())
+              return "-".join(kept.split())
+
+
+          def word_count(text):
+              return len(text.split())
+
+
+          if __name__ == "__main__":
+              print(slugify("Self test, OK?"))
+
+  - id: higher-order
+    kind: lesson
+    title: Functions as values and lambdas
+    objective: Pass functions as arguments and use key functions with sorted, min and max.
+    minutes: 15
+    body: |
+      In Python, functions are values. You can store them in variables, put them in lists and **pass them to other functions**:
+
+      ```python
+      def shout(s): return s.upper() + "!"
+      def whisper(s): return s.lower() + "..."
+
+      def apply_all(funcs, text):
+          return [f(text) for f in funcs]
+
+      apply_all([shout, whisper], "Hi")   # ['HI!', 'hi...']
+      ```
+
+      A **lambda** is a small anonymous function written inline: `lambda x: x * 2`. They're most useful as **key functions**:
+
+      ```python
+      people = [("Ada", 36), ("Lin", 29), ("Grace", 85)]
+      sorted(people, key=lambda p: p[1])          # by age
+      max(people, key=lambda p: len(p[0]))        # longest name
+      ```
+
+      A key function receives one item and returns the value to compare by. Returning a tuple sorts by several things: `key=lambda p: (p.surname, p.first)`.
+    example:
+      code: |
+        words = ["banana", "Kiwi", "apple", "Cherry", "fig"]
+        print(sorted(words))
+        print(sorted(words, key=str.lower))
+        print(sorted(words, key=len))
+        print(sorted(words, key=lambda w: (len(w), w.lower())))
+        print(min(words, key=lambda w: w[-1]))
+    exercise:
+      prompt: |
+        Write these functions (one line each is possible):
+
+        1. `sort_by_last_name(names)` — names are `"First Last"`; return them sorted by last name, then first name.
+        2. `apply_n(func, value, n)` — apply `func` to `value` n times. `apply_n(lambda x: x * 2, 1, 5)` → `32`.
+        3. `compose(f, g)` — return a **new function** that computes `f(g(x))`.
+      starter: |
+        def sort_by_last_name(names):
+            pass
+
+
+        def apply_n(func, value, n):
+            pass
+
+
+        def compose(f, g):
+            pass
+
+      checks:
+        - type: test
+          name: sort_by_last_name
+          code: |
+            r = sort_by_last_name(["Grace Hopper", "Ada Lovelace", "Alan Turing", "Bob Hopper"])
+            assert r == ["Bob Hopper", "Grace Hopper", "Ada Lovelace", "Alan Turing"], f"got {r!r}"
+        - type: test
+          name: apply_n
+          code: |
+            assert apply_n(lambda x: x * 2, 1, 5) == 32
+            assert apply_n(str.upper, "hi", 0) == "hi"
+            assert apply_n(lambda s: s + "!", "go", 3) == "go!!!"
+        - type: test
+          name: compose returns a function
+          code: |
+            inc_then_double = compose(lambda x: x * 2, lambda x: x + 1)
+            assert callable(inc_then_double), "compose should return a function"
+            assert inc_then_double(3) == 8, f"compose(double, inc)(3) should be 8, got {inc_then_double(3)}"
+      hints:
+        - "`sorted(names, key=lambda n: (n.split()[1], n.split()[0]))`."
+        - "For `compose`, define and return an inner function: `def h(x): return f(g(x))` then `return h` — or `return lambda x: f(g(x))`."
+      solution: |
+        def sort_by_last_name(names):
+            return sorted(names, key=lambda n: (n.split()[-1], n.split()[0]))
+
+
+        def apply_n(func, value, n):
+            for _ in range(n):
+                value = func(value)
+            return value
+
+
+        def compose(f, g):
+            return lambda x: f(g(x))
+
+  - id: generators
+    kind: lesson
+    title: Generators and iteration
+    objective: Produce values lazily with yield and generator expressions.
+    minutes: 15
+    body: |
+      A **generator** function uses `yield` instead of `return`. Each `yield` hands out one value and *pauses* the function; it resumes from the same spot when the next value is requested:
+
+      ```python
+      def countdown(n):
+          while n > 0:
+              yield n
+              n -= 1
+
+      for x in countdown(3):
+          print(x)          # 3, 2, 1
+      ```
+
+      Generators are **lazy**: values are computed only when needed. That means they can represent huge or even infinite sequences without using lots of memory, and they can process files line by line.
+
+      A **generator expression** looks like a list comprehension with round brackets: `sum(x * x for x in range(1_000_000))` never builds the million-item list.
+
+      Useful helpers: `next(gen)` gets one value; `itertools.islice(gen, 5)` takes the first five; `list(gen)` collects everything (only for finite generators!).
+    example:
+      code: |
+        from itertools import islice
+
+        def fibonacci():
+            a, b = 0, 1
+            while True:
+                yield a
+                a, b = b, a + b
+
+        print(list(islice(fibonacci(), 10)))
+        evens = (n for n in range(10) if n % 2 == 0)
+        print(next(evens), next(evens), list(evens))
+    exercise:
+      prompt: |
+        Write two generator functions:
+
+        1. `chunks(items, size)` — yields successive lists of up to `size` items: `list(chunks([1,2,3,4,5], 2))` → `[[1, 2], [3, 4], [5]]`.
+        2. `primes()` — an **infinite** generator of prime numbers 2, 3, 5, 7, 11, …
+
+        Both must use `yield`.
+      starter: |
+        def chunks(items, size):
+            pass
+
+
+        def primes():
+            pass
+
+      checks:
+        - type: test
+          name: chunks
+          code: |
+            assert list(chunks([1, 2, 3, 4, 5], 2)) == [[1, 2], [3, 4], [5]], f"got {list(chunks([1, 2, 3, 4, 5], 2))!r}"
+            assert list(chunks([], 3)) == []
+            assert list(chunks("abcdef", 3)) == [["a", "b", "c"], ["d", "e", "f"]] or list(chunks("abcdef", 3)) == ["abc", "def"]
+        - type: test
+          name: primes is infinite and correct
+          code: |
+            from itertools import islice
+            assert list(islice(primes(), 10)) == [2, 3, 5, 7, 11, 13, 17, 19, 23, 29], f"got {list(islice(primes(), 10))}"
+            assert list(islice(primes(), 100))[-1] == 541
+        - type: source
+          name: Uses yield
+          pattern: "\\byield\\b"
+          message: Write these as generator functions using yield.
+      hints:
+        - "`for i in range(0, len(items), size): yield list(items[i:i + size])`."
+        - "For primes, loop `n = 2, 3, 4…` forever; `n` is prime if no number from 2 to `int(n ** 0.5)` divides it."
+      solution: |
+        def chunks(items, size):
+            for i in range(0, len(items), size):
+                yield list(items[i:i + size])
+
+
+        def primes():
+            n = 2
+            while True:
+                if all(n % d for d in range(2, int(n ** 0.5) + 1)):
+                    yield n
+                n += 1
+
+  - id: recursion
+    kind: lesson
+    title: Recursion
+    objective: Solve problems by having a function call itself on smaller inputs.
+    minutes: 16
+    body: |
+      A **recursive** function calls itself. Every recursive function needs:
+
+      1. A **base case** that returns directly without recursing.
+      2. A **recursive case** that calls itself on a **smaller** problem, moving towards the base case.
+
+      ```python
+      def factorial(n):
+          if n <= 1:            # base case
+              return 1
+          return n * factorial(n - 1)   # smaller problem
+      ```
+
+      Recursion is natural for **nested** structures — folders inside folders, lists inside lists, trees — where you don't know how deep things go:
+
+      ```python
+      def total(nested):
+          result = 0
+          for item in nested:
+              if isinstance(item, list):
+                  result += total(item)   # recurse into the sub-list
+              else:
+                  result += item
+          return result
+      ```
+
+      Forget the base case (or fail to shrink the problem) and you get `RecursionError: maximum recursion depth exceeded`.
+    example:
+      code: |
+        def count_down(n):
+            if n == 0:
+                print("Go!")
+                return
+            print(n)
+            count_down(n - 1)
+
+        def depth(nested):
+            if not isinstance(nested, list):
+                return 0
+            return 1 + max((depth(x) for x in nested), default=0)
+
+        count_down(3)
+        print(depth([1, [2, [3, [4]]]]))
+    exercise:
+      prompt: |
+        Write recursive functions (no loops needed — but loops inside are allowed where natural):
+
+        1. `flatten(nested)` — turns arbitrarily nested lists into one flat list: `flatten([1, [2, [3, 4]], 5])` → `[1, 2, 3, 4, 5]`.
+        2. `power_set(items)` — returns a list of all subsets (as lists) of `items`, in any order. `power_set([1, 2])` contains `[]`, `[1]`, `[2]`, `[1, 2]`.
+      starter: |
+        def flatten(nested):
+            pass
+
+
+        def power_set(items):
+            pass
+
+      checks:
+        - type: test
+          name: flatten
+          code: |
+            assert flatten([1, [2, [3, 4]], 5]) == [1, 2, 3, 4, 5], f"got {flatten([1, [2, [3, 4]], 5])!r}"
+            assert flatten([]) == []
+            assert flatten([[[["deep"]]]]) == ["deep"]
+        - type: test
+          name: power_set
+          code: |
+            got = sorted(sorted(s) for s in power_set([1, 2, 3]))
+            want = sorted(sorted(s) for s in [[], [1], [2], [3], [1, 2], [1, 3], [2, 3], [1, 2, 3]])
+            assert got == want, f"got {got}"
+            assert power_set([]) == [[]]
+        - type: test
+          name: Uses recursion
+          code: |
+            import sys
+            calls = {"n": 0}
+            def tracer(frame, event, arg):
+                if event == "call" and frame.f_code.co_name in ("flatten", "power_set"):
+                    calls["n"] += 1
+                return None
+            sys.setprofile(tracer)
+            flatten([1, [2, [3]]]); power_set([1, 2])
+            sys.setprofile(None)
+            assert calls["n"] > 2, "flatten and power_set should call themselves."
+      hints:
+        - "flatten: loop over items; if an item is a list, `result.extend(flatten(item))`, otherwise `append` it."
+        - "power_set: base case `[]` → `[[]]`. Otherwise take `rest = power_set(items[1:])` and return `rest + [[items[0]] + s for s in rest]`."
+      solution: |
+        def flatten(nested):
+            result = []
+            for item in nested:
+                if isinstance(item, list):
+                    result.extend(flatten(item))
+                else:
+                    result.append(item)
+            return result
+
+
+        def power_set(items):
+            if not items:
+                return [[]]
+            rest = power_set(items[1:])
+            return rest + [[items[0]] + subset for subset in rest]
+
+  - id: unittest
+    kind: lesson
+    title: Testing with unittest
+    objective: Write organised automated tests with Python's unittest framework.
+    minutes: 18
+    body: |
+      `assert` statements are fine for quick checks. For real projects, Python's built-in **unittest** framework organises tests into classes, reports every failure, and runs them all with one command.
+
+      ```python
+      import unittest
+
+      def add(a, b):
+          return a + b
+
+      class TestAdd(unittest.TestCase):
+          def test_positive(self):
+              self.assertEqual(add(2, 3), 5)
+
+          def test_negative(self):
+              self.assertEqual(add(-1, -1), -2)
+
+          def test_type_error(self):
+              with self.assertRaises(TypeError):
+                  add(1, "x")
+
+      if __name__ == "__main__":
+          unittest.main()
+      ```
+
+      - Each test is a method whose name starts with `test_`.
+      - Use the assert methods: `assertEqual`, `assertTrue`, `assertIn`, `assertAlmostEqual` (for floats), `assertRaises`.
+      - Tests should be **independent** — each sets up what it needs.
+
+      A good test suite **fails when the code is wrong**. In this exercise CODERA will run *your tests* against a deliberately broken version of the function to check they catch the bugs.
+    example:
+      code: |
+        import unittest
+
+        def mean(nums):
+            if not nums:
+                raise ValueError("empty")
+            return sum(nums) / len(nums)
+
+        class TestMean(unittest.TestCase):
+            def test_simple(self):
+                self.assertEqual(mean([1, 2, 3]), 2)
+
+            def test_float(self):
+                self.assertAlmostEqual(mean([0.1, 0.2]), 0.15)
+
+            def test_empty(self):
+                with self.assertRaises(ValueError):
+                    mean([])
+
+        unittest.main(argv=["x"], exit=False, verbosity=2)
+    exercise:
+      prompt: |
+        `discount.py`-style function `apply_discount(price, percent)` is given in `main.py`. It should:
+        - return the price reduced by `percent`, rounded to 2 dp
+        - raise `ValueError` if `percent` is below 0 or above 100
+
+        Write a `unittest.TestCase` subclass called `TestDiscount` with **at least 4 test methods** covering normal values, 0% and 100%, rounding, and both invalid cases.
+
+        Your tests must **pass** for the correct function and **fail** for several buggy versions CODERA will swap in.
+      starter: |
+        import unittest
+
+
+        def apply_discount(price, percent):
+            if percent < 0 or percent > 100:
+                raise ValueError("percent must be between 0 and 100")
+            return round(price * (1 - percent / 100), 2)
+
+
+        class TestDiscount(unittest.TestCase):
+            def test_example(self):
+                pass  # replace with real tests
+
+
+        if __name__ == "__main__":
+            unittest.main()
+      checks:
+        - type: test
+          name: Your tests pass on the correct function
+          code: |
+            import unittest
+            suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestDiscount)
+            assert suite.countTestCases() >= 4, f"Write at least 4 test methods (found {suite.countTestCases()})."
+            res = unittest.TextTestRunner(stream=__import__("io").StringIO()).run(suite)
+            assert res.wasSuccessful(), "Some of your tests fail on the correct implementation: " + "; ".join(str(t[0]) for t in res.failures + res.errors)
+        - type: test
+          name: Your tests catch buggy implementations
+          code: |
+            import unittest, io
+            mod = __import__("__main__")
+            bugs = {
+                "ignores the upper limit": lambda p, pc: (_ for _ in ()).throw(ValueError()) if pc < 0 else round(p * (1 - pc / 100), 2),
+                "ignores the lower limit": lambda p, pc: (_ for _ in ()).throw(ValueError()) if pc > 100 else round(p * (1 - pc / 100), 2),
+                "doesn't round": lambda p, pc: (_ for _ in ()).throw(ValueError()) if not 0 <= pc <= 100 else p * (1 - pc / 100),
+                "adds instead of subtracting": lambda p, pc: (_ for _ in ()).throw(ValueError()) if not 0 <= pc <= 100 else round(p * (1 + pc / 100), 2),
+            }
+            original = TestDiscount.__dict__.get("apply_discount")
+            g = TestDiscount.test_example.__globals__ if hasattr(TestDiscount, "test_example") else next(v for k, v in vars(TestDiscount).items() if k.startswith("test_")).__globals__
+            real = g["apply_discount"]
+            missed = []
+            for name, bug in bugs.items():
+                g["apply_discount"] = bug
+                suite = unittest.defaultTestLoader.loadTestsFromTestCase(TestDiscount)
+                res = unittest.TextTestRunner(stream=io.StringIO()).run(suite)
+                if res.wasSuccessful():
+                    missed.append(name)
+            g["apply_discount"] = real
+            assert not missed, "Your tests didn't catch a version that " + " / ".join(missed) + ". Add a test for that case."
+      hints:
+        - "Test a typical value (`apply_discount(80, 25)` → `60.0`), 0% and 100%, and a value that needs rounding like `apply_discount(9.99, 33)` → `6.69`."
+        - "For invalid values use `with self.assertRaises(ValueError): apply_discount(10, 101)` and the same for `-1`."
+      solution: |
+        import unittest
+
+
+        def apply_discount(price, percent):
+            if percent < 0 or percent > 100:
+                raise ValueError("percent must be between 0 and 100")
+            return round(price * (1 - percent / 100), 2)
+
+
+        class TestDiscount(unittest.TestCase):
+            def test_typical(self):
+                self.assertEqual(apply_discount(80, 25), 60.0)
+
+            def test_zero_and_full(self):
+                self.assertEqual(apply_discount(50, 0), 50)
+                self.assertEqual(apply_discount(50, 100), 0)
+
+            def test_rounding(self):
+                self.assertEqual(apply_discount(9.99, 33), 6.69)
+
+            def test_invalid(self):
+                with self.assertRaises(ValueError):
+                    apply_discount(10, 101)
+                with self.assertRaises(ValueError):
+                    apply_discount(10, -1)
+
+
+        if __name__ == "__main__":
+            unittest.main()
+      wrong:
+        - |
+          import unittest
+
+          def apply_discount(price, percent):
+              if percent < 0 or percent > 100:
+                  raise ValueError("bad")
+              return round(price * (1 - percent / 100), 2)
+
+          class TestDiscount(unittest.TestCase):
+              def test_a(self):
+                  self.assertEqual(apply_discount(80, 25), 60.0)
+              def test_b(self):
+                  self.assertEqual(apply_discount(100, 50), 50.0)
+              def test_c(self):
+                  self.assertEqual(apply_discount(10, 0), 10)
+              def test_d(self):
+                  with self.assertRaises(ValueError):
+                      apply_discount(10, -5)
+
+          if __name__ == "__main__":
+              unittest.main()
+
+  - id: predict-advanced
+    kind: predict
+    title: "Predict: generators, scope and closures"
+    objective: Reason about lazy evaluation and closures.
+    minutes: 8
+    body: These are tricky! Think about *when* each line actually runs.
+    predict:
+      code: |
+        def gen():
+            print("start")
+            yield 1
+            print("middle")
+            yield 2
+
+        g = gen()
+        print("created")
+        print(next(g))
+        print(next(g))
+
+        def make_multiplier(n):
+            def multiply(x):
+                return x * n
+            return multiply
+
+        triple = make_multiplier(3)
+        print(triple(5))
+      explain: |
+        - Calling `gen()` **doesn't run any of its body** — it just creates a generator. So **created** prints first.
+        - The first `next(g)` runs until the first `yield`: prints **start**, then the yielded **1** is printed.
+        - The second `next(g)` resumes after the first yield: **middle**, then **2**.
+        - `make_multiplier(3)` returns the inner function, which *remembers* `n = 3` (a **closure**). `triple(5)` → **15**.

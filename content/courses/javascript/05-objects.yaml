@@ -1,0 +1,464 @@
+id: js-objects
+title: Objects and array methods
+level: intermediate
+summary: Objects, destructuring and spread, map/filter/reduce, sorting and JSON.
+lessons:
+  - id: js-objects-basics
+    kind: lesson
+    title: Objects
+    objective: Group related data in objects and access, add and loop over properties.
+    minutes: 15
+    body: |
+      An **object** groups related values under named **properties**:
+
+      ```js
+      const book = {
+        title: "Dune",
+        author: "Frank Herbert",
+        pages: 412,
+        tags: ["sci-fi", "classic"],
+      };
+      book.title;            // dot notation
+      book["author"];        // bracket notation (use when the key is in a variable)
+      book.year = 1965;      // add a property
+      delete book.tags;      // remove one
+      "pages" in book;       // true
+      ```
+
+      Objects can contain **methods** — functions as properties:
+
+      ```js
+      const counter = {
+        count: 0,
+        increment() { this.count++; },   // `this` is the object
+      };
+      ```
+
+      Loop over an object with `Object.keys(obj)`, `Object.values(obj)` or `Object.entries(obj)` (which gives `[key, value]` pairs):
+
+      ```js
+      for (const [key, value] of Object.entries(book)) { ... }
+      ```
+
+      Reading a missing property gives `undefined`. **Optional chaining** `user.address?.city` safely returns `undefined` instead of throwing when `address` is missing; `??` supplies a default: `user.nickname ?? "anon"`.
+    example:
+      code: |
+        const scores = { ana: 12, ben: 7 };
+        scores.cy = 15;
+        scores.ben += 3;
+        for (const [name, pts] of Object.entries(scores)) {
+          console.log(`${name}: ${pts}`);
+        }
+        const user = { name: "Ada" };
+        console.log(user.address?.city ?? "no city");
+    exercise:
+      prompt: |
+        Write `countBy(items, keyFn)` that returns an object counting how many items produce each key. For example:
+
+        ```js
+        countBy(["apple", "avocado", "banana"], w => w[0])
+        // { a: 2, b: 1 }
+        countBy([1, 2, 3, 4, 5], n => (n % 2 === 0 ? "even" : "odd"))
+        // { odd: 3, even: 2 }
+        ```
+
+        And `invert(obj)` that swaps keys and values: `invert({ a: "x", b: "y" })` → `{ x: "a", y: "b" }`.
+      starter: |
+        function countBy(items, keyFn) {
+
+        }
+
+        function invert(obj) {
+
+        }
+      checks:
+        - type: test
+          name: countBy
+          code: |
+            assertEqual(countBy(["apple", "avocado", "banana"], w => w[0]), { a: 2, b: 1 });
+            assertEqual(countBy([1, 2, 3, 4, 5], n => (n % 2 === 0 ? "even" : "odd")), { odd: 3, even: 2 });
+            assertEqual(countBy([], x => x), {});
+        - type: test
+          name: invert
+          code: |
+            assertEqual(invert({ a: "x", b: "y" }), { x: "a", y: "b" });
+            assertEqual(invert({}), {});
+      hints:
+        - "Start with `const counts = {};` and for each item: `const k = keyFn(item); counts[k] = (counts[k] ?? 0) + 1;`."
+        - "For invert, loop `for (const [k, v] of Object.entries(obj)) out[v] = k;`."
+      solution: |
+        function countBy(items, keyFn) {
+          const counts = {};
+          for (const item of items) {
+            const key = keyFn(item);
+            counts[key] = (counts[key] ?? 0) + 1;
+          }
+          return counts;
+        }
+
+        function invert(obj) {
+          const out = {};
+          for (const [key, value] of Object.entries(obj)) out[value] = key;
+          return out;
+        }
+
+  - id: js-destructuring
+    kind: lesson
+    title: Destructuring and spread
+    objective: Unpack arrays and objects, and copy or merge them with spread.
+    minutes: 14
+    body: |
+      **Destructuring** pulls values out of arrays and objects into variables:
+
+      ```js
+      const [first, second, ...rest] = [10, 20, 30, 40];   // rest = [30, 40]
+      const { name, age = 0 } = user;                      // default if missing
+      const { name: userName } = user;                     // rename
+      ```
+
+      It works in function parameters too — great for "options" objects:
+
+      ```js
+      function createUser({ name, role = "member" }) { ... }
+      createUser({ name: "Ada" });
+      ```
+
+      The **spread** syntax `...` expands an array or object:
+
+      ```js
+      const all = [...a, ...b];                  // join arrays (copy)
+      const updated = { ...user, age: 37 };      // copy and override
+      ```
+
+      Spread copies are **shallow**: nested objects/arrays are still shared.
+
+      Preferring copies over changing things in place (**immutability**) makes code easier to reason about — the original data is never surprised.
+    example:
+      code: |
+        const point = { x: 3, y: 4 };
+        const { x, y } = point;
+        console.log(Math.hypot(x, y));
+        const moved = { ...point, x: 10 };
+        console.log(point, moved);
+        const [winner, ...others] = ["ana", "ben", "cy"];
+        console.log(winner, others);
+        function label({ name, unit = "kg", value }) {
+          return `${name}: ${value}${unit}`;
+        }
+        console.log(label({ name: "Flour", value: 2 }));
+    exercise:
+      prompt: |
+        Write these without modifying any input:
+
+        1. `updateUser(user, changes)` — returns a new user object with `changes` applied and an `updatedAt` property set to the string `"now"`.
+        2. `swapFirstLast(arr)` — returns a new array with the first and last items swapped (arrays of length 0 or 1 are returned as copies).
+        3. `describe({ name, price, currency = "£" })` — returns `"name costs £price"` with price to 2 decimals.
+      starter: |
+        function updateUser(user, changes) {
+
+        }
+
+        function swapFirstLast(arr) {
+
+        }
+
+        function describe() {
+
+        }
+      checks:
+        - type: test
+          name: updateUser returns a new object
+          code: |
+            const u = { name: "Ada", age: 36 };
+            const v = updateUser(u, { age: 37 });
+            assertEqual(v, { name: "Ada", age: 37, updatedAt: "now" });
+            assertEqual(u, { name: "Ada", age: 36 }, "the original user must not change");
+        - type: test
+          name: swapFirstLast
+          code: |
+            assertEqual(swapFirstLast([1, 2, 3, 4]), [4, 2, 3, 1]);
+            assertEqual(swapFirstLast([7]), [7]);
+            assertEqual(swapFirstLast([]), []);
+            const a = [1, 2]; swapFirstLast(a); assertEqual(a, [1, 2]);
+        - type: test
+          name: describe with destructured parameters
+          code: |
+            assertEqual(describe({ name: "Tea", price: 2.5 }), "Tea costs £2.50");
+            assertEqual(describe({ name: "Cake", price: 4, currency: "€" }), "Cake costs €4.00");
+      hints:
+        - "`return { ...user, ...changes, updatedAt: \"now\" };`"
+        - "For swapping, copy first: `const copy = [...arr];` then `[copy[0], copy[copy.length - 1]] = [copy[copy.length - 1], copy[0]];` (guard length < 2)."
+      solution: |
+        function updateUser(user, changes) {
+          return { ...user, ...changes, updatedAt: "now" };
+        }
+
+        function swapFirstLast(arr) {
+          const copy = [...arr];
+          if (copy.length < 2) return copy;
+          const last = copy.length - 1;
+          [copy[0], copy[last]] = [copy[last], copy[0]];
+          return copy;
+        }
+
+        function describe({ name, price, currency = "£" }) {
+          return `${name} costs ${currency}${price.toFixed(2)}`;
+        }
+
+  - id: js-map-filter-reduce
+    kind: lesson
+    title: map, filter and reduce
+    objective: Transform and summarise arrays with the core array methods.
+    minutes: 16
+    body: |
+      These three methods replace most hand-written loops:
+
+      | Method | Returns |
+      |---|---|
+      | `arr.map(fn)` | new array of `fn(item)` — same length |
+      | `arr.filter(fn)` | new array of items where `fn(item)` is truthy |
+      | `arr.reduce(fn, start)` | a single value built up from all items |
+
+      ```js
+      const prices = [4, 12, 7];
+      prices.map(p => p * 1.2);              // [4.8, 14.4, 8.4]
+      prices.filter(p => p > 5);             // [12, 7]
+      prices.reduce((sum, p) => sum + p, 0); // 23
+      ```
+
+      They **chain** into readable pipelines:
+
+      ```js
+      orders
+        .filter(o => o.status === "paid")
+        .map(o => o.total)
+        .reduce((a, b) => a + b, 0);
+      ```
+
+      Also handy: `find` (first match or `undefined`), `some` / `every` (booleans), `includes`, `flatMap`, and `Object.fromEntries` to turn `[key, value]` pairs back into an object.
+    example:
+      code: |
+        const people = [
+          { name: "Ana", age: 31, city: "Lisbon" },
+          { name: "Ben", age: 17, city: "Leeds" },
+          { name: "Cy", age: 45, city: "Lisbon" },
+        ];
+        const adults = people.filter(p => p.age >= 18).map(p => p.name);
+        console.log(adults);
+        const totalAge = people.reduce((sum, p) => sum + p.age, 0);
+        console.log(totalAge / people.length);
+        console.log(people.find(p => p.city === "Leeds")?.name);
+        console.log(people.every(p => p.age > 10), people.some(p => p.age > 40));
+    exercise:
+      prompt: |
+        `orders` is an array of objects like `{ id: 1, customer: "ana", items: [{ name: "pen", price: 1.5, qty: 2 }], status: "paid" }`.
+
+        Using array methods (no `for` loops), write:
+
+        1. `orderTotal(order)` — sum of `price * qty`.
+        2. `paidRevenue(orders)` — total of paid orders, rounded to 2 decimals.
+        3. `topCustomers(orders, n)` — names of the `n` customers with the highest paid totals, highest first.
+      starter: |
+        function orderTotal(order) {
+
+        }
+
+        function paidRevenue(orders) {
+
+        }
+
+        function topCustomers(orders, n) {
+
+        }
+      checks:
+        - type: test
+          name: Totals
+          code: |
+            const orders = [
+              { id: 1, customer: "ana", status: "paid", items: [{ name: "pen", price: 1.5, qty: 2 }, { name: "pad", price: 3, qty: 1 }] },
+              { id: 2, customer: "ben", status: "pending", items: [{ name: "ink", price: 9.99, qty: 1 }] },
+              { id: 3, customer: "cy", status: "paid", items: [{ name: "pen", price: 1.5, qty: 10 }] },
+              { id: 4, customer: "ana", status: "paid", items: [{ name: "tape", price: 2.2, qty: 3 }] },
+            ];
+            assertEqual(orderTotal(orders[0]), 6);
+            assertEqual(paidRevenue(orders), 27.6);
+            assertEqual(topCustomers(orders, 2), ["cy", "ana"]);
+            assertEqual(topCustomers(orders, 5), ["cy", "ana"]);
+        - type: source
+          name: Uses array methods instead of loops
+          pattern: "\\bfor\\s*\\("
+          absent: true
+          message: Solve this with map/filter/reduce rather than for loops.
+      hints:
+        - "`order.items.reduce((sum, i) => sum + i.price * i.qty, 0)`; filter paid orders then reduce with `orderTotal`."
+        - "For top customers, reduce paid orders into an object of name → total, then `Object.entries(...).sort((a, b) => b[1] - a[1]).slice(0, n).map(([name]) => name)`."
+      solution: |
+        function orderTotal(order) {
+          return order.items.reduce((sum, item) => sum + item.price * item.qty, 0);
+        }
+
+        function paidRevenue(orders) {
+          const total = orders.filter(o => o.status === "paid").reduce((sum, o) => sum + orderTotal(o), 0);
+          return Math.round(total * 100) / 100;
+        }
+
+        function topCustomers(orders, n) {
+          const totals = orders
+            .filter(o => o.status === "paid")
+            .reduce((acc, o) => ({ ...acc, [o.customer]: (acc[o.customer] ?? 0) + orderTotal(o) }), {});
+          return Object.entries(totals)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, n)
+            .map(([name]) => name);
+        }
+
+  - id: js-json
+    kind: lesson
+    title: JSON and sorting objects
+    objective: Convert data to and from JSON and sort arrays of objects.
+    minutes: 13
+    body: |
+      **JSON** (JavaScript Object Notation) is the standard text format for exchanging data between programs and servers:
+
+      ```js
+      const text = JSON.stringify({ name: "Ada", langs: ["js"] });
+      // '{"name":"Ada","langs":["js"]}'
+      const data = JSON.parse(text);   // back to an object
+      JSON.stringify(obj, null, 2);     // pretty-printed with 2-space indent
+      ```
+
+      JSON keys must be in double quotes, and it can't contain functions, `undefined` or comments. `JSON.parse` throws a `SyntaxError` on invalid input.
+
+      ### Sorting objects
+      `sort` takes a compare function returning negative (a first), positive (b first) or zero:
+
+      ```js
+      users.sort((a, b) => a.age - b.age);                  // numbers
+      users.sort((a, b) => a.name.localeCompare(b.name));   // strings
+      users.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)); // tie-break
+      ```
+
+      `sort` changes the array in place — use `[...users].sort(...)` (or `toSorted`) to keep the original.
+    example:
+      code: |
+        const raw = '[{"name":"Lin","score":88},{"name":"Ada","score":95},{"name":"Bo","score":88}]';
+        const players = JSON.parse(raw);
+        const ranked = [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+        console.log(ranked.map(p => p.name));
+        console.log(JSON.stringify(ranked[0], null, 2));
+    exercise:
+      prompt: |
+        Write `rankJson(jsonText)` that takes a JSON string containing an array of `{ "name": ..., "score": ... }` objects and returns a JSON string of the array sorted by score (highest first), ties broken by name alphabetically, with a `rank` property (1, 2, 3…) added to each object.
+
+        If the input isn't valid JSON or isn't an array, return the string `"[]"`.
+      starter: |
+        function rankJson(jsonText) {
+
+        }
+      checks:
+        - type: test
+          name: Sorted with ranks
+          code: |
+            const out = JSON.parse(rankJson('[{"name":"Lin","score":88},{"name":"Ada","score":95},{"name":"Bo","score":88}]'));
+            assertEqual(out, [{ name: "Ada", score: 95, rank: 1 }, { name: "Bo", score: 88, rank: 2 }, { name: "Lin", score: 88, rank: 3 }]);
+        - type: test
+          name: Invalid input
+          code: |
+            assertEqual(rankJson("not json"), "[]");
+            assertEqual(rankJson('{"a":1}'), "[]");
+        - type: test
+          name: Returns a string
+          code: |
+            assertEqual(typeof rankJson("[]"), "string");
+      hints:
+        - "Wrap `JSON.parse` in `try { ... } catch { return \"[]\"; }` and check `Array.isArray(data)`."
+        - "Sort with `(a, b) => b.score - a.score || a.name.localeCompare(b.name)`, then `.map((p, i) => ({ ...p, rank: i + 1 }))` and `JSON.stringify`."
+      solution: |
+        function rankJson(jsonText) {
+          let data;
+          try {
+            data = JSON.parse(jsonText);
+          } catch {
+            return "[]";
+          }
+          if (!Array.isArray(data)) return "[]";
+          const ranked = [...data]
+            .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+            .map((p, i) => ({ ...p, rank: i + 1 }));
+          return JSON.stringify(ranked);
+        }
+
+  - id: js-review-objects
+    kind: review
+    title: "Review: grade book data"
+    objective: Revisit loops, functions, objects and array methods in a new problem.
+    minutes: 15
+    body: |
+      This review combines functions, objects and array methods. If you get stuck, revisit *map, filter and reduce* and *Objects*.
+    exercise:
+      prompt: |
+        `students` is an array like `[{ name: "Ana", scores: [80, 92, 71] }, ...]`. Write `report(students)` that returns an array of strings, sorted by average (highest first, ties alphabetical), formatted:
+
+        ```
+        Ana: 81.0 (B)
+        ```
+
+        Averages have one decimal. Grade: A ≥ 90, B ≥ 80, C ≥ 70, otherwise D. A student with no scores has average 0.
+      starter: |
+        function report(students) {
+
+        }
+      checks:
+        - type: test
+          name: Report lines
+          code: |
+            const s = [{ name: "Ana", scores: [80, 92, 71] }, { name: "Ben", scores: [95, 90] }, { name: "Cy", scores: [] }, { name: "Abe", scores: [81, 81, 81] }];
+            assertEqual(report(s), ["Ben: 92.5 (A)", "Abe: 81.0 (B)", "Ana: 81.0 (B)", "Cy: 0.0 (D)"]);
+      hints:
+        - "First `map` each student to `{ name, avg }` (guard against empty score arrays)."
+        - "Sort with `b.avg - a.avg || a.name.localeCompare(b.name)` and `map` to strings using `avg.toFixed(1)`."
+      solution: |
+        function grade(avg) {
+          if (avg >= 90) return "A";
+          if (avg >= 80) return "B";
+          if (avg >= 70) return "C";
+          return "D";
+        }
+
+        function report(students) {
+          return students
+            .map(({ name, scores }) => ({
+              name,
+              avg: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0,
+            }))
+            .sort((a, b) => b.avg - a.avg || a.name.localeCompare(b.name))
+            .map(({ name, avg }) => `${name}: ${avg.toFixed(1)} (${grade(avg)})`);
+        }
+
+  - id: js-quiz-objects
+    kind: quiz
+    title: "Quiz: objects and arrays"
+    objective: Check your understanding of objects and array methods.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: "What is `[1, 2, 3].map(n => n * 2).filter(n => n > 2)`?"
+        choices: ["[2, 4, 6]", "[4, 6]", "[3]", "[2]"]
+        answer: 1
+        explain: "map gives [2, 4, 6], then filter keeps values above 2."
+      - q: "What does `{ ...a, x: 1 }` do?"
+        choices: ["Changes a", "Creates a new object with a's properties and x set to 1", "Merges deeply", "Throws if a has x"]
+        answer: 1
+        explain: "Spread copies properties; later properties override earlier ones."
+      - q: "What does `user.address?.city` return if `user.address` is undefined?"
+        choices: ["Throws TypeError", "undefined", "null", "\"\""]
+        answer: 1
+        explain: "Optional chaining short-circuits to undefined."
+      - q: "What does `[3, 20, 100].sort()` return?"
+        choices: ["[3, 20, 100]", "[100, 20, 3]", "[3, 100, 20]", "It throws an error"]
+        answer: 1
+        explain: "Without a compare function, items are compared as strings: \"100\" < \"20\" < \"3\"."
+      - q: Which method returns the first matching element?
+        choices: ["filter", "find", "some", "indexOf"]
+        answer: 1
+        explain: "find returns the element itself (or undefined)."

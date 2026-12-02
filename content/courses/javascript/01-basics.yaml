@@ -1,0 +1,385 @@
+id: js-basics
+title: First steps in JavaScript
+level: beginner
+summary: Output, values and types, variables, template literals and reading input.
+lessons:
+  - id: js-hello
+    kind: lesson
+    title: Hello, JavaScript
+    objective: Print output with console.log and run a JavaScript program.
+    minutes: 8
+    body: |
+      JavaScript is the language of the web, but it also runs outside the browser. CODERA runs your programs on **Node.js**, the same engine used by servers and developer tools.
+
+      The basic way to show output is `console.log()`:
+
+      ```js
+      console.log("Hello, world!");
+      ```
+
+      - `console.log` prints whatever you put in the brackets, followed by a new line.
+      - Text goes in quotes — `"double"`, `'single'` or `` `backticks` `` all work.
+      - Statements usually end with a semicolon `;`. JavaScript can often guess where they go, but writing them is a good habit.
+      - `//` starts a comment.
+
+      You can log several values at once; they're separated by spaces: `console.log("Total:", 42);`
+    example:
+      code: |
+        // My first JavaScript program
+        console.log("Hello, world!");
+        console.log("JavaScript runs on Node.js here.");
+        console.log("Score:", 10, "out of", 12);
+    terms:
+      - { term: console.log, meaning: Prints values to the console. }
+      - { term: statement, meaning: "One instruction, usually ending with ;" }
+    exercise:
+      prompt: |
+        Print exactly these three lines:
+
+        ```
+        Hello from JavaScript!
+        2 + 3 = 5
+        Ready to learn.
+        ```
+
+        Compute the `5` with JavaScript (`2 + 3`) rather than typing it.
+      starter: |
+        // Write your code here
+
+      checks:
+        - { type: output, name: Three lines of output, expect: "Hello from JavaScript!\n2 + 3 = 5\nReady to learn." }
+        - type: source
+          name: Calculates 2 + 3
+          pattern: "console\\.log\\([^)]*,\\s*2\\s*\\+\\s*3|\\$\\{\\s*2\\s*\\+\\s*3\\s*\\}"
+          message: "Let JavaScript do the sum, e.g. console.log(\"2 + 3 =\", 2 + 3);"
+      hints:
+        - "Use one `console.log` per line."
+        - "`console.log(\"2 + 3 =\", 2 + 3);` prints the text, a space, then the result of the calculation."
+      solution: |
+        console.log("Hello from JavaScript!");
+        console.log("2 + 3 =", 2 + 3);
+        console.log("Ready to learn.");
+      alternatives:
+        - |
+          console.log("Hello from JavaScript!");
+          console.log(`2 + 3 = ${2 + 3}`);
+          console.log("Ready to learn.");
+      wrong:
+        - |
+          console.log("Hello from JavaScript!");
+          console.log("2 + 3 = 5");
+          console.log("Ready to learn.");
+
+  - id: js-variables
+    kind: lesson
+    title: Variables with let and const
+    objective: Store values in variables and choose between let and const.
+    minutes: 12
+    body: |
+      Declare variables with `let` or `const`:
+
+      ```js
+      const name = "Ada";     // can't be reassigned
+      let score = 0;          // can change
+      score = score + 10;
+      ```
+
+      **Use `const` by default** and switch to `let` only when the value needs to change. This makes code easier to reason about — you know a `const` always holds the same value. (You may see `var` in older code; avoid it.)
+
+      Names are case-sensitive and written in **camelCase**: `totalPrice`, `isLoggedIn`.
+
+      ### Template literals
+      Backtick strings can embed expressions with `${...}`:
+
+      ```js
+      console.log(`${name} has ${score} points`);
+      ```
+    example:
+      code: |
+        const city = "Nairobi";
+        let visitors = 1200;
+        visitors += 300;
+        console.log(`${city} had ${visitors} visitors.`);
+        const doubled = visitors * 2;
+        console.log(`Next year we hope for ${doubled}.`);
+    mistakes:
+      - { mistake: "Reassigning a `const`", fix: "`TypeError: Assignment to constant variable.` Use `let` if the value must change." }
+      - { mistake: "Using `${}` inside normal quotes", fix: "Interpolation only works in backtick strings: `` `Hi ${name}` ``." }
+    exercise:
+      prompt: |
+        Create a `const` called `item` set to `"notebook"`, a `const` called `price` set to `3.5`, and a `let` called `quantity` set to `2`. Then increase `quantity` by `3` and print, using a template literal:
+
+        ```
+        5 x notebook = 17.5
+        ```
+      starter: |
+        // declare your variables
+
+
+      checks:
+        - { type: output, name: Prints the line, expect: "5 x notebook = 17.5" }
+        - type: test
+          name: Correct declarations
+          code: |
+            assert(item === "notebook", `item should be "notebook"`);
+            assert(price === 3.5, "price should be 3.5");
+            assert(quantity === 5, `quantity should end up as 5, got ${quantity}`);
+            assert(/const\s+item\b/.test(source) && /const\s+price\b/.test(source), "Declare item and price with const");
+            assert(/let\s+quantity\b/.test(source), "Declare quantity with let, because it changes");
+        - type: source
+          name: Uses a template literal
+          pattern: "`[^`]*\\$\\{[^`]*`"
+          message: "Build the line with a template literal using backticks and ${...}."
+      hints:
+        - "`quantity += 3;` updates it."
+        - "Print with `` console.log(`${quantity} x ${item} = ${quantity * price}`); ``"
+      solution: |
+        const item = "notebook";
+        const price = 3.5;
+        let quantity = 2;
+        quantity += 3;
+        console.log(`${quantity} x ${item} = ${quantity * price}`);
+      wrong:
+        - |
+          const item = "notebook";
+          const price = 3.5;
+          let quantity = 5;
+          console.log("5 x notebook = 17.5");
+
+  - id: js-types
+    kind: lesson
+    title: Types and conversions
+    objective: Recognise JavaScript's basic types and convert between strings and numbers.
+    minutes: 14
+    body: |
+      Every value has a **type**. Check it with `typeof`:
+
+      | Value | `typeof` |
+      |---|---|
+      | `42`, `3.14`, `NaN` | `"number"` (one type for all numbers) |
+      | `"hi"` | `"string"` |
+      | `true`, `false` | `"boolean"` |
+      | `undefined` | `"undefined"` — a variable with no value |
+      | `null` | `"object"` (a famous historical quirk) — "intentionally empty" |
+
+      JavaScript **converts types automatically** in some operations, which can surprise you:
+
+      ```js
+      "5" + 2   // "52"  — + with a string joins text
+      "5" * 2   // 10    — * converts to numbers
+      ```
+
+      Convert explicitly to be safe:
+      - `Number("42")` → `42`; `Number("4.5")` → `4.5`; `Number("abc")` → `NaN` ("Not a Number")
+      - `String(42)` → `"42"`; `(3.14159).toFixed(2)` → `"3.14"`
+      - `Number.isNaN(x)` checks for NaN.
+    example:
+      code: |
+        console.log(typeof 7, typeof "7", typeof true, typeof undefined);
+        console.log("5" + 2, "5" - 2, "5" * "2");
+        console.log(Number("12.5") + 1);
+        console.log(Number("twelve"));
+        console.log((10 / 3).toFixed(2));
+    exercise:
+      prompt: |
+        The starter has `const a = "12"` and `const b = "30"` (strings, as if typed by a user). Print:
+
+        ```
+        Joined: 1230
+        Sum: 42
+        Average: 21.00
+        ```
+
+        Use explicit conversion for the sum, and `toFixed(2)` for the average.
+      starter: |
+        const a = "12";
+        const b = "30";
+
+      checks:
+        - { type: output, name: Three lines, expect: "Joined: 1230\nSum: 42\nAverage: 21.00" }
+        - type: test
+          name: Works for other values
+          code: |
+            const changed = source.replace('"12"', '"7"').replace('"30"', '"8"');
+            const [, printed] = capture(() => new Function("console", changed)(console));
+            assert(printed.trim() === "Joined: 78\nSum: 15\nAverage: 7.50", "With a = \"7\" and b = \"8\" your program printed:\n" + printed);
+      hints:
+        - "`a + b` joins the strings. `Number(a) + Number(b)` adds them."
+        - "Average: `((Number(a) + Number(b)) / 2).toFixed(2)`."
+      solution: |
+        const a = "12";
+        const b = "30";
+        const sum = Number(a) + Number(b);
+        console.log(`Joined: ${a + b}`);
+        console.log(`Sum: ${sum}`);
+        console.log(`Average: ${(sum / 2).toFixed(2)}`);
+      alternatives:
+        - |
+          const a = "12";
+          const b = "30";
+          console.log("Joined:", a + b);
+          console.log("Sum:", parseInt(a) + parseInt(b));
+          console.log("Average:", ((+a + +b) / 2).toFixed(2));
+      wrong:
+        - |
+          const a = "12";
+          const b = "30";
+          console.log("Joined: 1230");
+          console.log("Sum: 42");
+          console.log("Average: 21.00");
+
+  - id: js-input
+    kind: lesson
+    title: Reading input with prompt()
+    objective: Ask the user for input and convert it to numbers.
+    minutes: 12
+    body: |
+      In a browser, `prompt("Question")` pops up a box and returns what the user types. CODERA provides the same `prompt()` in its console: when your program calls it, type your answer into the input box under the console and press Enter.
+
+      ```js
+      const name = prompt("What's your name? ");
+      console.log(`Hello, ${name}!`);
+      ```
+
+      Like browser prompt, it **always returns a string** (or `null` if there's no more input). Convert numbers yourself:
+
+      ```js
+      const age = Number(prompt("Age: "));
+      ```
+
+      > Note: Node.js programs normally read input with `readline` and callbacks/async code — you'll see that style later. `prompt()` keeps early lessons simple. When checking exercises, CODERA supplies the input automatically and only compares what you `console.log`.
+    example:
+      code: |
+        const first = prompt("First name: ");
+        const year = Number(prompt("Birth year: "));
+        console.log(`${first}, you are about ${2026 - year} years old.`);
+    exercise:
+      prompt: |
+        Ask for a temperature in Celsius and print it in Fahrenheit (F = C × 9/5 + 32) with one decimal place:
+
+        ```
+        21.5°C = 70.7°F
+        ```
+
+        (for the input `21.5`). Show the Celsius value as it was typed.
+      starter: |
+        const input = prompt("Celsius: ");
+
+      checks:
+        - { type: output, name: "21.5", stdin: "21.5\n", expect: "21.5°C = 70.7°F" }
+        - { type: output, name: "0", stdin: "0\n", expect: "0°C = 32.0°F" }
+        - { type: output, name: "-40", stdin: "-40\n", expect: "-40°C = -40.0°F" }
+      hints:
+        - "Convert with `Number(input)` before doing maths."
+        - "`(c * 9 / 5 + 32).toFixed(1)` gives one decimal place."
+      solution: |
+        const input = prompt("Celsius: ");
+        const c = Number(input);
+        const f = c * 9 / 5 + 32;
+        console.log(`${input}°C = ${f.toFixed(1)}°F`);
+      wrong:
+        - |
+          const input = prompt("Celsius: ");
+          console.log(`${input}°C = ${input * 9 / 5 + 32}°F`);
+
+  - id: js-predict-types
+    kind: predict
+    title: "Predict: type coercion"
+    objective: Anticipate JavaScript's automatic type conversions.
+    minutes: 6
+    body: JavaScript's automatic conversions are a frequent source of bugs. Predict each line carefully.
+    predict:
+      code: |
+        console.log(1 + 2 + "3");
+        console.log("1" + 2 + 3);
+        console.log("8" - "3");
+        console.log(Number("") , Number(" 7 "));
+        console.log(typeof NaN);
+        console.log(0.1 + 0.2 === 0.3);
+      explain: |
+        - `+` works left to right: `1 + 2` is 3, then `3 + "3"` joins → **33**.
+        - `"1" + 2` is already a string `"12"`, then `+ 3` → **123**.
+        - `-` only works on numbers, so both strings are converted → **5**.
+        - An empty string converts to **0**; surrounding spaces are ignored → **0 7**.
+        - NaN is, confusingly, of type **number**.
+        - Floating-point numbers can't represent 0.1 exactly, so `0.1 + 0.2` is 0.30000000000000004 → **false**. Compare money in whole pence, or use `toFixed` for display.
+
+  - id: js-debug-basics
+    kind: debug
+    title: "Debug: the tip calculator"
+    objective: Use error messages to fix ReferenceErrors and type-coercion bugs.
+    minutes: 10
+    body: |
+      JavaScript errors look like this:
+
+      ```
+      main.js:3
+      console.log(totl);
+                  ^
+      ReferenceError: totl is not defined
+      ```
+
+      The first line gives the **file and line**, the last line the **error type** and message. Common ones:
+      - `ReferenceError` — a name that doesn't exist (often a typo).
+      - `TypeError` — using a value the wrong way (calling something that isn't a function, changing a `const`).
+      - `SyntaxError` — the code can't be parsed (missing bracket or quote).
+
+      Some bugs produce no error at all — like `"20" + 3` quietly giving `"203"`.
+    exercise:
+      prompt: |
+        This tip calculator reads a bill and a tip percentage and should print:
+
+        ```
+        Tip: 6.00
+        Total: 46.00
+        ```
+
+        for the inputs `40` and `15`. Fix the bugs.
+      starter: |
+        const bill = prompt("Bill: ");
+        const percent = prompt("Tip %: ");
+        const tip = bill * percent / 100;
+        const total = bill + tip;
+        console.log(`Tip: ${tip.toFixed(2)}`);
+        console.log(`Total: ${totl.toFixed(2)}`);
+      checks:
+        - { type: output, name: "40 and 15%", stdin: "40\n15\n", expect: "Tip: 6.00\nTotal: 46.00" }
+        - { type: output, name: "12.5 and 20%", stdin: "12.5\n20\n", expect: "Tip: 2.50\nTotal: 15.00" }
+      hints:
+        - "The ReferenceError tells you `totl` isn't defined — it's a typo."
+        - "`bill` is a string, so `bill + tip` joins text instead of adding. Convert the inputs with `Number()`."
+      solution: |
+        const bill = Number(prompt("Bill: "));
+        const percent = Number(prompt("Tip %: "));
+        const tip = bill * percent / 100;
+        const total = bill + tip;
+        console.log(`Tip: ${tip.toFixed(2)}`);
+        console.log(`Total: ${total.toFixed(2)}`);
+
+  - id: js-quiz-basics
+    kind: quiz
+    title: "Quiz: JavaScript basics"
+    objective: Check your understanding of the basics.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: Which declaration should you use for a value that never changes?
+        choices: ["var", "let", "const", "static"]
+        answer: 2
+        explain: "const prevents reassignment and signals intent."
+      - q: "What is `\"3\" * \"4\"`?"
+        choices: ["\"34\"", "12", "NaN", "Error"]
+        answer: 1
+        explain: "`*` converts both strings to numbers."
+      - q: What does `prompt()` return?
+        choices: ["Always a number", "A string (or null)", "A boolean", "undefined"]
+        answer: 1
+        explain: "Convert with Number() when you need a number."
+      - q: "With `const n = 5`, which prints `n is 5`?"
+        choices: ["`console.log(\"n is ${n}\")`", "`console.log('n is ${n}')`", "`` console.log(`n is ${n}`) ``", "`console.log(n is n)`"]
+        answer: 2
+        explain: "Only backtick strings interpolate."
+      - q: What is `typeof null`?
+        choices: ["\"null\"", "\"undefined\"", "\"object\"", "\"number\""]
+        answer: 2
+        explain: "A long-standing quirk of the language."

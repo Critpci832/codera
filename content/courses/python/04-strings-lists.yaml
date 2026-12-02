@@ -1,0 +1,412 @@
+id: strings-lists
+title: Strings and lists
+level: beginner
+summary: Index and slice text, use string methods, and store many values in lists.
+lessons:
+  - id: string-methods
+    kind: lesson
+    title: String methods
+    objective: Transform and inspect text with built-in string methods.
+    minutes: 14
+    body: |
+      Strings come with **methods** — functions attached to a value, called with a dot:
+
+      | Method | Result for `s = "  Hello World  "` |
+      |---|---|
+      | `s.strip()` | `"Hello World"` (removes spaces at both ends) |
+      | `s.lower()` / `s.upper()` | `"  hello world  "` / `"  HELLO WORLD  "` |
+      | `s.replace("World", "you")` | `"  Hello you  "` |
+      | `s.strip().split()` | `["Hello", "World"]` (a list of words) |
+      | `"Hello".startswith("He")` | `True` |
+      | `"banana".count("a")` | `3` |
+      | `"-".join(["a", "b", "c"])` | `"a-b-c"` |
+
+      Strings are **immutable**: methods never change the original; they *return a new string*. So you must store the result:
+
+      ```python
+      name = "  ada  "
+      name.strip()          # does nothing useful on its own
+      name = name.strip()   # ✓
+      ```
+
+      Methods can be **chained**: `input().strip().lower()` reads, trims and lower-cases in one go — a great way to make input forgiving.
+    example:
+      code: |
+        sentence = "  The quick brown fox  "
+        clean = sentence.strip()
+        print(clean.upper())
+        print(clean.replace("quick", "slow"))
+        words = clean.split()
+        print(words, len(words))
+        print(" | ".join(words))
+        print(clean.lower().count("o"))
+    terms:
+      - { term: method, meaning: "A function that belongs to a value, called with value.method()." }
+      - { term: immutable, meaning: "Can't be changed in place; operations create a new value." }
+    exercise:
+      prompt: |
+        Read a full name that may have messy spacing and capitals (e.g. `"   ada   LOVELACE "`). Print:
+
+        ```
+        Name: Ada Lovelace
+        Initials: A.L.
+        ```
+
+        Assume the name has exactly two words. `"word".capitalize()` gives `"Word"`.
+      starter: |
+        raw = input("Full name: ")
+
+      checks:
+        - { type: output, name: "messy spacing", stdin: "   ada   LOVELACE \n", expect: "Name: Ada Lovelace\nInitials: A.L." }
+        - { type: output, name: "lower case", stdin: "grace hopper\n", expect: "Name: Grace Hopper\nInitials: G.H." }
+      hints:
+        - "`raw.split()` (with no argument) splits on any amount of whitespace and ignores leading/trailing spaces."
+        - "Get `first, last = raw.split()`, then `first.capitalize()` and `first[0].upper()` for the initial."
+      solution: |
+        raw = input("Full name: ")
+        first, last = raw.split()
+        first = first.capitalize()
+        last = last.capitalize()
+        print(f"Name: {first} {last}")
+        print(f"Initials: {first[0]}.{last[0]}.")
+      alternatives:
+        - |
+          parts = input().strip().title().split()
+          print("Name: " + " ".join(parts))
+          print("Initials: " + "".join(p[0] + "." for p in parts))
+
+  - id: indexing-slicing
+    kind: lesson
+    title: Indexing and slicing
+    objective: Access characters and substrings by position.
+    minutes: 14
+    body: |
+      Every character in a string has a position, called its **index**, starting at **0**:
+
+      ```
+       P  y  t  h  o  n
+       0  1  2  3  4  5
+      -6 -5 -4 -3 -2 -1
+      ```
+
+      - `word[0]` → `"P"`; `word[-1]` → `"n"` (negative indexes count from the end)
+      - `len(word)` → `6`, so the last valid index is `len(word) - 1`
+
+      A **slice** `text[start:stop]` takes characters from `start` up to — but not including — `stop`:
+
+      - `word[0:3]` → `"Pyt"`
+      - `word[2:]` → `"thon"` (to the end)
+      - `word[:2]` → `"Py"` (from the start)
+      - `word[::-1]` → `"nohtyP"` (step of -1 reverses)
+
+      Indexing past the end raises `IndexError`; slicing past the end is safe and just stops early.
+    example:
+      code: |
+        code = "GB-2024-0457"
+        print(code[0:2])
+        print(code[3:7])
+        print(code[-4:])
+        print(code[::-1])
+        print(len(code))
+    exercise:
+      prompt: |
+        Read a word and print whether it's a **palindrome** (reads the same backwards), ignoring capital letters:
+
+        ```
+        Racecar is a palindrome
+        ```
+        or
+        ```
+        Python is not a palindrome
+        ```
+        Print the word exactly as it was typed.
+      starter: |
+        word = input("Word: ")
+
+      checks:
+        - { type: output, name: "Racecar", stdin: "Racecar\n", expect: "Racecar is a palindrome" }
+        - { type: output, name: "Python", stdin: "Python\n", expect: "Python is not a palindrome" }
+        - { type: output, name: "noon", stdin: "noon\n", expect: "noon is a palindrome" }
+        - { type: output, name: "single letter", stdin: "a\n", expect: "a is a palindrome" }
+      hints:
+        - "Compare a lower-cased copy with its reverse: `low = word.lower()` and `low[::-1]`."
+        - "`if low == low[::-1]:` → palindrome."
+      solution: |
+        word = input("Word: ")
+        low = word.lower()
+        if low == low[::-1]:
+            print(f"{word} is a palindrome")
+        else:
+            print(f"{word} is not a palindrome")
+      wrong:
+        - |
+          word = input()
+          if word == word[::-1]:
+              print(f"{word} is a palindrome")
+          else:
+              print(f"{word} is not a palindrome")
+
+  - id: lists
+    kind: lesson
+    title: Lists
+    objective: Store several values in a list and add, change and remove items.
+    minutes: 14
+    body: |
+      A **list** holds many values in order, written in square brackets:
+
+      ```python
+      fruits = ["apple", "banana", "cherry"]
+      print(fruits[0])     # apple   (same indexing as strings)
+      print(len(fruits))   # 3
+      ```
+
+      Unlike strings, lists are **mutable** — you can change them in place:
+
+      | Operation | Effect |
+      |---|---|
+      | `fruits.append("date")` | add to the end |
+      | `fruits.insert(0, "fig")` | insert at position 0 |
+      | `fruits[1] = "kiwi"` | replace an item |
+      | `fruits.remove("cherry")` | remove the first matching value |
+      | `fruits.pop()` | remove and return the last item |
+      | `"kiwi" in fruits` | `True` if present |
+
+      Start an empty list with `[]` and `append` to it in a loop — a pattern you'll use constantly.
+    example:
+      code: |
+        tasks = []
+        tasks.append("write code")
+        tasks.append("test code")
+        tasks.insert(0, "plan")
+        print(tasks)
+        done = tasks.pop(0)
+        print("Finished:", done)
+        print("Left:", tasks, len(tasks))
+        print("test code" in tasks)
+    terms:
+      - { term: list, meaning: "An ordered, changeable collection: [1, 2, 3]." }
+      - { term: mutable, meaning: Can be changed in place. }
+    exercise:
+      prompt: |
+        Build a shopping list from commands, one per line, until `done`:
+
+        - `add <item>` adds the item (if it isn't already on the list)
+        - `remove <item>` removes it (if present)
+
+        Then print the list items numbered from 1. Example input: `add milk`, `add eggs`, `add milk`, `remove eggs`, `add tea`, `done`:
+
+        ```
+        1. milk
+        2. tea
+        ```
+      starter: |
+        items = []
+
+      checks:
+        - { type: output, name: "example", stdin: "add milk\nadd eggs\nadd milk\nremove eggs\nadd tea\ndone\n", expect: "1. milk\n2. tea" }
+        - { type: output, name: "remove missing item is ignored", stdin: "remove jam\nadd bread\ndone\n", expect: "1. bread" }
+        - { type: output, name: "empty list prints nothing", stdin: "done\n", expect: "" }
+      hints:
+        - "Split each command once: `action, item = line.split(\" \", 1)`."
+        - "Use `if item not in items: items.append(item)` and `if item in items: items.remove(item)`. Then `for i in range(len(items))` (or `enumerate`) to number them."
+      solution: |
+        items = []
+        while True:
+            line = input("Command: ")
+            if line == "done":
+                break
+            action, item = line.split(" ", 1)
+            if action == "add" and item not in items:
+                items.append(item)
+            elif action == "remove" and item in items:
+                items.remove(item)
+        for i, item in enumerate(items, start=1):
+            print(f"{i}. {item}")
+
+  - id: list-processing
+    kind: lesson
+    title: Processing lists
+    objective: Loop over lists to filter, transform, sort and summarise data.
+    minutes: 15
+    body: |
+      Loop directly over a list's items with `for`:
+
+      ```python
+      for price in prices:
+          print(price)
+      ```
+
+      Need the position too? `enumerate` gives `(index, item)` pairs:
+
+      ```python
+      for i, name in enumerate(names):
+          print(i, name)
+      ```
+
+      Useful built-ins: `sum(nums)`, `min(nums)`, `max(nums)`, `sorted(nums)` (returns a new sorted list) and `nums.sort()` (sorts in place). Add `reverse=True` for descending order.
+
+      **Filter** by building a new list:
+
+      ```python
+      expensive = []
+      for p in prices:
+          if p > 10:
+              expensive.append(p)
+      ```
+
+      Turn a line of text into numbers by combining `split()` with a loop (or a comprehension, coming later):
+
+      ```python
+      nums = []
+      for part in input().split():
+          nums.append(int(part))
+      ```
+    example:
+      code: |
+        temps = [18, 22, 25, 19, 30, 27]
+        print("Sorted:", sorted(temps))
+        print("Average:", sum(temps) / len(temps))
+        warm = []
+        for t in temps:
+            if t >= 25:
+                warm.append(t)
+        print("Warm days:", warm)
+        for day, t in enumerate(temps, start=1):
+            print(f"Day {day}: {'#' * (t // 5)}")
+    exercise:
+      prompt: |
+        Read one line of whole numbers separated by spaces. Print:
+
+        1. the numbers above the average, in their original order, separated by spaces
+        2. the three largest numbers in descending order, separated by spaces
+
+        For `4 9 1 7 3 8`:
+        ```
+        Above average: 9 7 8
+        Top 3: 9 8 7
+        ```
+        You can assume at least three numbers.
+      starter: |
+        line = input("Numbers: ")
+
+      checks:
+        - { type: output, name: "4 9 1 7 3 8", stdin: "4 9 1 7 3 8\n", expect: "Above average: 9 7 8\nTop 3: 9 8 7" }
+        - { type: output, name: "with duplicates", stdin: "5 5 5 10\n", expect: "Above average: 10\nTop 3: 10 5 5" }
+        - { type: output, name: "negatives", stdin: "-3 -1 -2\n", expect: "Above average: -1\nTop 3: -1 -2 -3" }
+      hints:
+        - "Build `nums` by converting each part of `line.split()` with `int()`. The average is `sum(nums) / len(nums)`."
+        - "`sorted(nums, reverse=True)[:3]` gives the top three. Join numbers with `\" \".join(str(n) for n in ...)` — join only accepts strings."
+      solution: |
+        line = input("Numbers: ")
+        nums = []
+        for part in line.split():
+            nums.append(int(part))
+        avg = sum(nums) / len(nums)
+        above = []
+        for n in nums:
+            if n > avg:
+                above.append(str(n))
+        top = sorted(nums, reverse=True)[:3]
+        print("Above average:", " ".join(above))
+        print("Top 3:", " ".join(str(n) for n in top))
+      wrong:
+        - |
+          nums = [int(x) for x in input().split()]
+          avg = sum(nums) / len(nums)
+          print("Above average:", " ".join(str(n) for n in sorted(nums) if n > avg))
+          print("Top 3:", " ".join(str(n) for n in sorted(nums, reverse=True)[:3]))
+
+  - id: review-text-stats
+    kind: review
+    title: "Review: text statistics"
+    objective: Revisit loops, conditions, strings and lists in one new problem.
+    minutes: 15
+    body: |
+      This review mixes everything so far: input, loops, conditions, string methods and lists. There's no new syntax — just a fresh problem. If you get stuck, it's a sign to revisit the earlier lesson the hint points to.
+
+      One reminder: `ch.isalpha()` is True for letters, and `text.lower()` makes counting case-insensitive.
+    exercise:
+      prompt: |
+        Read one line of text. Print:
+
+        ```
+        Words: 5
+        Longest word: quick
+        Vowels: 6
+        ```
+
+        for `The quick brown fox jumps` — words are split on spaces; if several words tie for longest, report the **first** one; vowels are a, e, i, o, u in either case.
+      starter: |
+        text = input("Text: ")
+
+      checks:
+        - { type: output, name: "quick brown fox", stdin: "The quick brown fox jumps\n", expect: "Words: 5\nLongest word: quick\nVowels: 6" }
+        - { type: output, name: "tie goes to first", stdin: "cat dog emu\n", expect: "Words: 3\nLongest word: cat\nVowels: 4" }
+        - { type: output, name: "upper case vowels", stdin: "AEIOU xyz\n", expect: "Words: 2\nLongest word: AEIOU\nVowels: 5" }
+      hints:
+        - "`words = text.split()`; the longest-word search is a max-accumulator over `words` comparing `len()` (review: Totals, counts and averages)."
+        - "Count vowels with a loop over `text.lower()` and `if ch in \"aeiou\":`."
+      solution: |
+        text = input("Text: ")
+        words = text.split()
+        longest = words[0]
+        for w in words:
+            if len(w) > len(longest):
+                longest = w
+        vowels = 0
+        for ch in text.lower():
+            if ch in "aeiou":
+                vowels += 1
+        print(f"Words: {len(words)}")
+        print(f"Longest word: {longest}")
+        print(f"Vowels: {vowels}")
+      alternatives:
+        - |
+          text = input()
+          words = text.split()
+          print("Words:", len(words))
+          print("Longest word:", max(words, key=len))
+          print("Vowels:", sum(1 for c in text.lower() if c in "aeiou"))
+      wrong:
+        - |
+          text = input()
+          words = text.split()
+          longest = words[0]
+          for w in words:
+              if len(w) >= len(longest):
+                  longest = w
+          print(f"Words: {len(words)}")
+          print(f"Longest word: {longest}")
+          print(f"Vowels: {sum(1 for c in text if c in 'aeiou')}")
+
+  - id: quiz-strings-lists
+    kind: quiz
+    title: "Quiz: strings and lists"
+    objective: Check your understanding of sequences.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: "What is `\"Python\"[1:4]`?"
+        choices: ["\"Pyt\"", "\"yth\"", "\"ytho\"", "\"pyth\""]
+        answer: 1
+        explain: "Indexes 1, 2 and 3 (stop 4 excluded): y, t, h."
+      - q: What prints?
+        code: |
+          s = "hello"
+          s.upper()
+          print(s)
+        choices: ["HELLO", "hello", "Hello", "None"]
+        answer: 1
+        explain: "Strings are immutable; `s.upper()` returns a new string that wasn't stored. `s` is unchanged."
+      - q: "After `nums = [3, 1, 2]` and `nums.append(5)`, what is `nums[-1]`?"
+        choices: ["3", "2", "5", "Error"]
+        answer: 2
+        explain: "`append` adds to the end, and index -1 is the last item."
+      - q: What's the difference between `sorted(nums)` and `nums.sort()`?
+        choices: ["None", "`sorted` returns a new list; `.sort()` changes nums in place and returns None", "`.sort()` returns a new list", "`sorted` only works on strings"]
+        answer: 1
+        explain: "That's why `nums = nums.sort()` is a classic bug — it sets nums to None."
+      - q: "What does `\", \".join([\"a\", \"b\", \"c\"])` give?"
+        choices: ["\"abc\"", "\"a, b, c\"", "[\"a, b, c\"]", "\"a,b,c\""]
+        answer: 1
+        explain: "join puts the separator string between each item."

@@ -1,0 +1,433 @@
+id: css-layout
+title: Layout and responsive design
+level: intermediate
+summary: Flexbox, CSS Grid, positioning and media queries.
+lessons:
+  - id: css-flexbox
+    kind: lesson
+    title: Flexbox
+    objective: Arrange items in a row or column and distribute space with Flexbox.
+    minutes: 16
+    body: |
+      **Flexbox** lays out items along one direction. Turn it on for a container:
+
+      ```css
+      .navbar {
+        display: flex;
+        justify-content: space-between;   /* along the main axis */
+        align-items: center;              /* across it */
+        gap: 16px;                        /* space between items */
+      }
+      ```
+
+      | Property (on the container) | Values |
+      |---|---|
+      | `flex-direction` | `row` (default), `column` |
+      | `justify-content` | `flex-start`, `center`, `space-between`, `space-around`, `flex-end` |
+      | `align-items` | `stretch` (default), `center`, `flex-start`, `flex-end` |
+      | `flex-wrap` | `nowrap` (default), `wrap` |
+      | `gap` | space between items |
+
+      On the **items**, `flex: 1` makes an item grow to fill spare space; `margin-left: auto` pushes it (and everything after it) to the far end.
+    example:
+      code: |
+        <style>
+          .bar { display: flex; align-items: center; gap: 12px; padding: 12px; background: #0f172a; color: white; }
+          .bar .push { margin-left: auto; }
+          .row { display: flex; gap: 8px; margin-top: 12px; }
+          .row div { flex: 1; background: #dbeafe; padding: 16px; text-align: center; }
+          .row .wide { flex: 2; }
+        </style>
+        <div class="bar"><strong>Logo</strong><span>Docs</span><span>Blog</span><span class="push">Sign in</span></div>
+        <div class="row"><div>1</div><div class="wide">2 (twice as wide)</div><div>3</div></div>
+    exercise:
+      prompt: |
+        Lay out the header with Flexbox:
+
+        - `.site-header` is a flex container with the logo on the **left** and the nav on the **right** (`space-between`), vertically **centred**
+        - `.site-header nav` is also a flex container with a `24px` gap between links
+        - `.features` displays its three `.feature` boxes in a row with a `16px` gap, and each feature takes **equal width** (`flex: 1`)
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head><meta charset="UTF-8"><title>Flex</title><link rel="stylesheet" href="style.css"></head>
+            <body>
+              <header class="site-header">
+                <div class="logo">Acme</div>
+                <nav><a href="#">Product</a><a href="#">Pricing</a><a href="#">About</a></nav>
+              </header>
+              <section class="features">
+                <div class="feature">Fast</div>
+                <div class="feature">Reliable and well tested</div>
+                <div class="feature">Secure</div>
+              </section>
+            </body>
+          </html>
+        style.css: |
+          body { margin: 0; font-family: system-ui, sans-serif; }
+          .site-header { padding: 16px 24px; background: #0f172a; color: white; }
+          .site-header a { color: white; }
+          .feature { background: #e0f2fe; padding: 24px; }
+      entry: index.html
+      checks:
+        - type: dom
+          name: Header layout
+          code: |
+            assert(css(".site-header", "display") === "flex", "Make .site-header display: flex.");
+            assert(css(".site-header", "justify-content") === "space-between", "Use justify-content: space-between.");
+            assert(css(".site-header", "align-items") === "center", "Use align-items: center.");
+            const h = $(".site-header").getBoundingClientRect(), nav = $(".site-header nav").getBoundingClientRect();
+            assert(Math.abs((h.right - 24) - nav.right) < 2, "The nav should sit at the right-hand side.");
+        - type: dom
+          name: Nav links with gap
+          code: |
+            assert(css(".site-header nav", "display") === "flex", "Make the nav a flex container.");
+            assert(css(".site-header nav", "column-gap") === "24px", "Use gap: 24px in the nav.");
+        - type: dom
+          name: Equal-width features
+          code: |
+            assert(css(".features", "display") === "flex", "Make .features a flex container.");
+            assert(css(".features", "column-gap") === "16px", "Use a 16px gap.");
+            const w = $$(".feature").map(f => Math.round(f.getBoundingClientRect().width));
+            assert(Math.max(...w) - Math.min(...w) <= 1, `Features should be equal width (widths: ${w.join(", ")}). Use flex: 1 on .feature.`);
+            const tops = $$(".feature").map(f => Math.round(f.getBoundingClientRect().top));
+            assert(new Set(tops).size === 1, "The features should be in one row.");
+      hints:
+        - "`.site-header { display: flex; justify-content: space-between; align-items: center; }` and `.site-header nav { display: flex; gap: 24px; }`."
+        - "`.features { display: flex; gap: 16px; }` and `.feature { flex: 1; }` (flex: 1 sets the base size to 0, so they share space equally regardless of text length)."
+      solution:
+        style.css: |
+          body { margin: 0; font-family: system-ui, sans-serif; }
+          .site-header {
+            padding: 16px 24px; background: #0f172a; color: white;
+            display: flex; justify-content: space-between; align-items: center;
+          }
+          .site-header a { color: white; }
+          .site-header nav { display: flex; gap: 24px; }
+          .features { display: flex; gap: 16px; }
+          .feature { background: #e0f2fe; padding: 24px; flex: 1; }
+
+  - id: css-grid
+    kind: lesson
+    title: CSS Grid
+    objective: Build two-dimensional layouts with grid columns, rows and areas.
+    minutes: 16
+    body: |
+      **Grid** lays out items in rows **and** columns at once:
+
+      ```css
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);   /* three equal columns */
+        gap: 16px;
+      }
+      .gallery .big { grid-column: span 2; }   /* takes two columns */
+      ```
+
+      - `fr` means "a fraction of the free space".
+      - `repeat(auto-fill, minmax(200px, 1fr))` creates as many ~200px columns as fit — responsive without media queries!
+      - `grid-column: 1 / 3` places an item from line 1 to line 3.
+
+      **Named areas** describe whole page layouts readably:
+
+      ```css
+      .page {
+        display: grid;
+        grid-template-columns: 220px 1fr;
+        grid-template-areas:
+          "header header"
+          "sidebar main";
+      }
+      header { grid-area: header; }
+      ```
+
+      Rule of thumb: **Flexbox** for a row or column of items, **Grid** for two-dimensional layouts.
+    example:
+      code: |
+        <style>
+          .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+          .grid div { background: #c7d2fe; padding: 20px; text-align: center; border-radius: 8px; }
+          .grid .wide { grid-column: span 2; background: #a5b4fc; }
+        </style>
+        <div class="grid">
+          <div class="wide">wide</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div>
+        </div>
+    exercise:
+      prompt: |
+        Create this page layout with Grid on `.page`, using `grid-template-areas`:
+
+        ```
+        header  header
+        sidebar main
+        footer  footer
+        ```
+
+        - the sidebar column is `240px` and the main column takes the rest (`1fr`)
+        - `16px` gap
+        - assign `header`, `aside`, `main` and `footer` to their areas
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head><meta charset="UTF-8"><title>Grid</title><link rel="stylesheet" href="style.css"></head>
+            <body>
+              <div class="page">
+                <header>Header</header>
+                <aside>Sidebar</aside>
+                <main>Main content</main>
+                <footer>Footer</footer>
+              </div>
+            </body>
+          </html>
+        style.css: |
+          body { margin: 0; font-family: system-ui, sans-serif; }
+          .page > * { background: #e2e8f0; padding: 16px; }
+      entry: index.html
+      checks:
+        - type: dom
+          name: Grid with two columns
+          code: |
+            assert(css(".page", "display") === "grid", "Make .page display: grid.");
+            const cols = css(".page", "grid-template-columns").split(" ");
+            assert(cols.length === 2 && cols[0] === "240px", `Columns are "${css(".page", "grid-template-columns")}" — use 240px 1fr.`);
+            assert(css(".page", "row-gap") === "16px" && css(".page", "column-gap") === "16px", "Use gap: 16px.");
+        - type: dom
+          name: Areas are placed correctly
+          code: |
+            const r = s => $(s).getBoundingClientRect();
+            const h = r("header"), a = r("aside"), m = r("main"), f = r("footer");
+            assert(Math.round(a.width) === 240, `The sidebar should be 240px wide (it's ${Math.round(a.width)}px).`);
+            assert(Math.abs(h.width - f.width) < 1 && h.width > m.width, "Header and footer should span both columns.");
+            assert(a.top > h.bottom && Math.abs(a.top - m.top) < 1 && m.left > a.right, "Sidebar and main should sit side by side below the header.");
+            assert(f.top > m.bottom, "The footer belongs below the main content.");
+        - type: source
+          name: Uses grid-template-areas
+          file: style.css
+          pattern: "grid-template-areas"
+          message: Describe the layout with grid-template-areas.
+      hints:
+        - "`.page { display: grid; grid-template-columns: 240px 1fr; gap: 16px; grid-template-areas: \"header header\" \"sidebar main\" \"footer footer\"; }`"
+        - "`header { grid-area: header; } aside { grid-area: sidebar; } main { grid-area: main; } footer { grid-area: footer; }`"
+      solution:
+        style.css: |
+          body { margin: 0; font-family: system-ui, sans-serif; }
+          .page > * { background: #e2e8f0; padding: 16px; }
+          .page {
+            display: grid;
+            grid-template-columns: 240px 1fr;
+            gap: 16px;
+            grid-template-areas:
+              "header header"
+              "sidebar main"
+              "footer footer";
+          }
+          header { grid-area: header; }
+          aside { grid-area: sidebar; }
+          main { grid-area: main; }
+          footer { grid-area: footer; }
+
+  - id: css-positioning
+    kind: lesson
+    title: Positioning
+    objective: Place elements with relative, absolute, fixed and sticky positioning.
+    minutes: 14
+    body: |
+      The `position` property takes elements out of the normal flow:
+
+      | Value | Behaviour |
+      |---|---|
+      | `static` | default — normal flow |
+      | `relative` | normal flow, but can be nudged with `top/left`; **becomes the anchor** for absolutely positioned children |
+      | `absolute` | removed from flow; positioned relative to the nearest positioned ancestor |
+      | `fixed` | positioned relative to the viewport; stays put when scrolling |
+      | `sticky` | normal flow until you scroll past a threshold (`top: 0`), then sticks |
+
+      A classic pattern — a badge in the corner of a card:
+
+      ```css
+      .card { position: relative; }
+      .badge { position: absolute; top: 8px; right: 8px; }
+      ```
+
+      `z-index` controls which positioned element is on top when they overlap.
+    example:
+      code: |
+        <style>
+          .card { position: relative; width: 220px; padding: 24px; background: #f1f5f9; border-radius: 12px; font-family: sans-serif; }
+          .badge { position: absolute; top: -10px; right: -10px; background: #ef4444; color: white; border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+        </style>
+        <div class="card">Inbox<span class="badge">3 new</span></div>
+    exercise:
+      prompt: |
+        - Make `.toolbar` **sticky** at the top of the page (`top: 0`), with `z-index: 10`.
+        - Position each `.badge` in the **top-right corner** of its `.product` card: exactly `12px` from the top and `12px` from the right edge of the card.
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head><meta charset="UTF-8"><title>Shop</title><link rel="stylesheet" href="style.css"></head>
+            <body>
+              <div class="toolbar">Shop · Basket (2)</div>
+              <div class="product"><h2>Lamp</h2><p>£24</p><span class="badge">Sale</span></div>
+              <div class="product"><h2>Chair</h2><p>£80</p><span class="badge">New</span></div>
+              <div style="height: 1500px"></div>
+            </body>
+          </html>
+        style.css: |
+          body { margin: 0; font-family: system-ui, sans-serif; }
+          .toolbar { background: #0f172a; color: white; padding: 12px; }
+          .product { width: 240px; padding: 24px; margin: 24px; background: #f8fafc; border: 1px solid #e2e8f0; }
+          .badge { background: #f59e0b; padding: 2px 8px; border-radius: 6px; }
+      entry: index.html
+      checks:
+        - type: dom
+          name: Sticky toolbar
+          code: |
+            assert(css(".toolbar", "position") === "sticky", "Use position: sticky on the toolbar.");
+            assert(css(".toolbar", "top") === "0px", "Set top: 0.");
+            assert(css(".toolbar", "z-index") === "10", "Set z-index: 10.");
+        - type: dom
+          name: Badges in the corner of each card
+          code: |
+            for (const p of $$(".product")) {
+              const b = p.querySelector(".badge");
+              assert(css(b, "position") === "absolute", "Position the badge absolutely.");
+              const pr = p.getBoundingClientRect(), br = b.getBoundingClientRect();
+              assert(Math.abs((br.top - pr.top) - 12 - parseFloat(css(p, "border-top-width"))) <= 1.5, "The badge should be 12px from the top of its card — is the card positioned relatively?");
+              assert(Math.abs((pr.right - br.right) - 12 - parseFloat(css(p, "border-right-width"))) <= 1.5, "The badge should be 12px from the right edge of its card.");
+            }
+      hints:
+        - "`.toolbar { position: sticky; top: 0; z-index: 10; }`"
+        - "The card needs `position: relative;` so that `.badge { position: absolute; top: 12px; right: 12px; }` is measured from the card, not the page."
+      solution:
+        style.css: |
+          body { margin: 0; font-family: system-ui, sans-serif; }
+          .toolbar { background: #0f172a; color: white; padding: 12px; position: sticky; top: 0; z-index: 10; }
+          .product { width: 240px; padding: 24px; margin: 24px; background: #f8fafc; border: 1px solid #e2e8f0; position: relative; }
+          .badge { background: #f59e0b; padding: 2px 8px; border-radius: 6px; position: absolute; top: 12px; right: 12px; }
+
+  - id: css-responsive
+    kind: lesson
+    title: Responsive design
+    objective: Adapt layouts to screen size with mobile-first media queries.
+    minutes: 15
+    body: |
+      Pages are viewed on phones, tablets and wide monitors. **Responsive design** adapts the layout:
+
+      1. Add the viewport meta tag so phones don't pretend to be desktops:
+         `<meta name="viewport" content="width=device-width, initial-scale=1">`
+      2. Write **mobile-first** CSS: the base styles are for small screens, then **media queries** add changes for wider screens:
+
+      ```css
+      .cards { display: grid; gap: 16px; }                 /* one column on phones */
+
+      @media (min-width: 700px) {
+        .cards { grid-template-columns: repeat(2, 1fr); }  /* two on tablets */
+      }
+      @media (min-width: 1000px) {
+        .cards { grid-template-columns: repeat(3, 1fr); }  /* three on desktops */
+      }
+      ```
+
+      3. Use flexible units and images: `max-width: 100%` stops images overflowing their container.
+
+      The live preview here is 1024px wide during checks, so the desktop rules apply. Resize the preview panel to see the layout change.
+    example:
+      code: |
+        <style>
+          .cards { display: grid; gap: 12px; font-family: sans-serif; }
+          .cards div { background: #fde68a; padding: 20px; border-radius: 8px; }
+          @media (min-width: 500px) { .cards { grid-template-columns: 1fr 1fr; } }
+          @media (min-width: 800px) { .cards { grid-template-columns: repeat(4, 1fr); } }
+        </style>
+        <div class="cards"><div>A</div><div>B</div><div>C</div><div>D</div></div>
+      caption: Drag the splitter to resize the preview and watch the columns change.
+    exercise:
+      prompt: |
+        Make the product grid responsive, mobile first:
+
+        - add the viewport `<meta>` tag
+        - base style: `.products` is a grid with **one** column and a `16px` gap
+        - from `min-width: 640px`: **2** equal columns
+        - from `min-width: 960px`: **4** equal columns
+        - images inside cards must never overflow: `max-width: 100%`
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8">
+              <title>Products</title>
+              <link rel="stylesheet" href="style.css">
+            </head>
+            <body>
+              <div class="products">
+                <div class="card"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Crect width='600' height='300' fill='%2393c5fd'/%3E%3C/svg%3E" alt="Blue product photo"><p>Mug</p></div>
+                <div class="card"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Crect width='600' height='300' fill='%23fca5a5'/%3E%3C/svg%3E" alt="Red product photo"><p>Cap</p></div>
+                <div class="card"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Crect width='600' height='300' fill='%2386efac'/%3E%3C/svg%3E" alt="Green product photo"><p>Bag</p></div>
+                <div class="card"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Crect width='600' height='300' fill='%23fde68a'/%3E%3C/svg%3E" alt="Yellow product photo"><p>Pen</p></div>
+              </div>
+            </body>
+          </html>
+        style.css: |
+          body { margin: 16px; font-family: system-ui, sans-serif; }
+          .card { background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; }
+      entry: index.html
+      checks:
+        - type: dom
+          name: Viewport meta tag
+          code: |
+            const m = $('meta[name="viewport"]');
+            assert(m && /width=device-width/.test(m.content), 'Add <meta name="viewport" content="width=device-width, initial-scale=1">.');
+        - type: dom
+          name: Mobile-first base and breakpoints
+          code: |
+            const rules = [...document.styleSheets].flatMap(s => [...s.cssRules]);
+            const base = rules.find(r => r.selectorText === ".products");
+            assert(base && base.style.display === "grid" && base.style.gap === "16px", "Base rule: .products { display: grid; gap: 16px; }");
+            assert(!base.style.gridTemplateColumns || base.style.gridTemplateColumns === "1fr", "The base (mobile) style should be one column.");
+            const media = rules.filter(r => r.media);
+            const at = w => media.find(m => m.conditionText.replace(/\s/g, "") === `(min-width:${w}px)`);
+            const cols = (m) => [...m.cssRules].find(r => r.selectorText === ".products")?.style.gridTemplateColumns || "";
+            assert(at(640) && /repeat\(2,\s*1fr\)|^1fr 1fr$/.test(cols(at(640))), "Add @media (min-width: 640px) with 2 equal columns.");
+            assert(at(960) && /repeat\(4,\s*1fr\)|^1fr 1fr 1fr 1fr$/.test(cols(at(960))), "Add @media (min-width: 960px) with 4 equal columns.");
+        - type: dom
+          name: Four columns at desktop width, no overflow
+          code: |
+            const tops = $$(".card").map(c => Math.round(c.getBoundingClientRect().top));
+            assert(new Set(tops).size === 1, "At 1024px wide, all four cards should be in one row.");
+            for (const img of $$(".card img")) assert(img.getBoundingClientRect().width <= img.parentElement.clientWidth + 0.5, "Images overflow their cards — add img { max-width: 100%; }.");
+      hints:
+        - "`.products { display: grid; gap: 16px; }` then `@media (min-width: 640px) { .products { grid-template-columns: repeat(2, 1fr); } }`."
+        - "Same for 960px with `repeat(4, 1fr)`, and `.card img { max-width: 100%; }`. Don't forget the meta tag in the head."
+      solution:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Products</title>
+              <link rel="stylesheet" href="style.css">
+            </head>
+            <body>
+              <div class="products">
+                <div class="card"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Crect width='600' height='300' fill='%2393c5fd'/%3E%3C/svg%3E" alt="Blue product photo"><p>Mug</p></div>
+                <div class="card"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Crect width='600' height='300' fill='%23fca5a5'/%3E%3C/svg%3E" alt="Red product photo"><p>Cap</p></div>
+                <div class="card"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Crect width='600' height='300' fill='%2386efac'/%3E%3C/svg%3E" alt="Green product photo"><p>Bag</p></div>
+                <div class="card"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Crect width='600' height='300' fill='%23fde68a'/%3E%3C/svg%3E" alt="Yellow product photo"><p>Pen</p></div>
+              </div>
+            </body>
+          </html>
+        style.css: |
+          body { margin: 16px; font-family: system-ui, sans-serif; }
+          .card { background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; }
+          .card img { max-width: 100%; display: block; }
+          .products { display: grid; gap: 16px; }
+          @media (min-width: 640px) {
+            .products { grid-template-columns: repeat(2, 1fr); }
+          }
+          @media (min-width: 960px) {
+            .products { grid-template-columns: repeat(4, 1fr); }
+          }

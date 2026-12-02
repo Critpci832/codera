@@ -1,0 +1,16 @@
+id: html
+language: html
+title: Web Pages with HTML & CSS
+description: Build real web pages from scratch. Structure content with semantic HTML, style it with CSS, lay it out with Flexbox and Grid, make it responsive and accessible, and add interactivity with JavaScript — with a live preview as you type.
+outcomes:
+  - Write well-structured, semantic and accessible HTML
+  - Style pages with selectors, the box model and typography
+  - Build layouts with Flexbox and Grid, and make them responsive
+  - Make pages interactive with DOM manipulation and events
+  - Build and polish a complete multi-file website
+modules:
+  - 01-html.yaml
+  - 02-css.yaml
+  - 03-layout.yaml
+  - 04-dom.yaml
+  - 05-capstone.yaml

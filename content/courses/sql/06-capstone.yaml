@@ -1,0 +1,224 @@
+id: sql-capstone
+title: Capstone
+level: advanced
+summary: Build a multi-part analytics report on a company database, then take the final assessment.
+lessons:
+  - id: sql-project-hr
+    kind: project
+    title: "Project: workforce analytics"
+    objective: Answer a series of connected business questions with increasingly sophisticated SQL.
+    minutes: 60
+    project:
+      entry: query.sql
+      setup: "@file:company.sql"
+      brief: |
+        The leadership team of a small company wants a workforce report. You'll build it one question at a time in `query.sql`, using the **company** database (`departments`, `employees`, `projects`, `assignments`). Explore the Schema tab first.
+
+        Each milestone replaces the query with a more ambitious one. Use CTEs to keep things readable.
+      files:
+        query.sql: |
+          -- Milestone 1: headcount and payroll per department
+
+      steps:
+        - title: Department overview
+          instructions: |
+            Return every department (including any with no staff) with `department`, `headcount`, `payroll` (sum of salaries, 0 if none) and `avg_salary` (rounded to the nearest whole number; NULL if no staff). Order by payroll descending.
+          checks:
+            - { type: query, name: Department overview, ordered: true }
+          hints:
+            - "`FROM departments d LEFT JOIN employees e ON e.department_id = d.id GROUP BY d.id`."
+            - "`COUNT(e.id)`, `COALESCE(SUM(e.salary), 0)`, `ROUND(AVG(e.salary))`."
+          solution:
+            query.sql: |
+              SELECT d.name AS department,
+                     COUNT(e.id) AS headcount,
+                     COALESCE(SUM(e.salary), 0) AS payroll,
+                     ROUND(AVG(e.salary)) AS avg_salary
+              FROM departments d
+              LEFT JOIN employees e ON e.department_id = d.id
+              GROUP BY d.id
+              ORDER BY payroll DESC;
+        - title: Budget check
+          instructions: |
+            Now compare payroll with each department's `budget`. Return `department`, `payroll`, `budget` and `remaining` (budget − payroll), plus `status`: `over` if payroll exceeds 90% of the budget, otherwise `ok`. Only departments with staff. Order by remaining ascending.
+          checks:
+            - { type: query, name: Budget check, ordered: true }
+          hints:
+            - "Compute payroll per department in a CTE, then join `departments` to it."
+            - "`CASE WHEN payroll > budget * 0.9 THEN 'over' ELSE 'ok' END AS status`."
+          solution:
+            query.sql: |
+              WITH payroll AS (
+                SELECT department_id, SUM(salary) AS payroll
+                FROM employees
+                WHERE department_id IS NOT NULL
+                GROUP BY department_id
+              )
+              SELECT d.name AS department, p.payroll, d.budget,
+                     d.budget - p.payroll AS remaining,
+                     CASE WHEN p.payroll > d.budget * 0.9 THEN 'over' ELSE 'ok' END AS status
+              FROM departments d
+              JOIN payroll p ON p.department_id = d.id
+              ORDER BY remaining;
+        - title: Salary bands and ranks
+          instructions: |
+            For each employee **in a department**, return `name`, `department`, `salary`, `dept_rank` (rank by salary within the department, highest = 1, ties share a rank) and `pct_of_dept` — their salary as a percentage of the department's total payroll, rounded to 1 decimal. Order by department, then dept_rank, then name.
+          checks:
+            - { type: query, name: Ranks and percentages, ordered: true }
+          hints:
+            - "`RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC)`."
+            - "`ROUND(100.0 * e.salary / SUM(e.salary) OVER (PARTITION BY e.department_id), 1)`."
+          solution:
+            query.sql: |
+              SELECT e.name, d.name AS department, e.salary,
+                     RANK() OVER (PARTITION BY e.department_id ORDER BY e.salary DESC) AS dept_rank,
+                     ROUND(100.0 * e.salary / SUM(e.salary) OVER (PARTITION BY e.department_id), 1) AS pct_of_dept
+              FROM employees e
+              JOIN departments d ON d.id = e.department_id
+              ORDER BY department, dept_rank, e.name;
+        - title: Project workload
+          instructions: |
+            Finally: for each **project**, return `project`, `department` (the project's department), `people` (number of employees assigned), `hours` (total, 0 if none) and `lead` — the name of the employee with the most hours on it (alphabetically first if tied; NULL if no one is assigned). Order by hours descending, then project name.
+          checks:
+            - { type: query, name: Project workload, ordered: true }
+          hints:
+            - "Rank assignments per project in a CTE: `ROW_NUMBER() OVER (PARTITION BY a.project_id ORDER BY a.hours DESC, e.name) AS rn` (join employees for the name)."
+            - "Then `FROM projects p JOIN departments d ... LEFT JOIN assignments ... LEFT JOIN ranked r ON r.project_id = p.id AND r.rn = 1`, grouping by project."
+          solution:
+            query.sql: |
+              WITH ranked AS (
+                SELECT a.project_id, e.name,
+                       ROW_NUMBER() OVER (PARTITION BY a.project_id ORDER BY a.hours DESC, e.name) AS rn
+                FROM assignments a
+                JOIN employees e ON e.id = a.employee_id
+              ),
+              totals AS (
+                SELECT project_id, COUNT(*) AS people, SUM(hours) AS hours
+                FROM assignments
+                GROUP BY project_id
+              )
+              SELECT p.name AS project, d.name AS department,
+                     COALESCE(t.people, 0) AS people,
+                     COALESCE(t.hours, 0) AS hours,
+                     r.name AS lead
+              FROM projects p
+              JOIN departments d ON d.id = p.department_id
+              LEFT JOIN totals t ON t.project_id = p.id
+              LEFT JOIN ranked r ON r.project_id = p.id AND r.rn = 1
+              ORDER BY hours DESC, project;
+
+  - id: sql-final-assessment
+    kind: assessment
+    title: Final assessment
+    objective: Demonstrate your SQL skills in a knowledge check and three query tasks.
+    minutes: 50
+    passMark: 75
+    body: |
+      Part 1 is an 8-question knowledge check (75% to pass). Part 2 has three tasks on the bookshop database.
+    quiz:
+      - q: In which order are these clauses logically evaluated?
+        choices: ["SELECT, FROM, WHERE, GROUP BY", "FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY", "WHERE, FROM, SELECT, ORDER BY", "FROM, SELECT, WHERE, HAVING"]
+        answer: 1
+        explain: "That's why aliases from SELECT can be used in ORDER BY but not in WHERE."
+      - q: Which finds authors with no books?
+        choices: ["`SELECT name FROM authors JOIN books ON ... WHERE books.id IS NULL`", "`SELECT a.name FROM authors a LEFT JOIN books b ON b.author_id = a.id WHERE b.id IS NULL`", "`SELECT name FROM authors WHERE books = 0`", "`SELECT name FROM authors HAVING COUNT(*) = 0`"]
+        answer: 1
+        explain: "LEFT JOIN plus IS NULL finds unmatched rows."
+      - q: "`COUNT(email)` vs `COUNT(*)` — what's the difference?"
+        choices: ["None", "COUNT(email) skips NULL emails", "COUNT(*) skips NULLs", "COUNT(email) counts distinct emails"]
+        answer: 1
+        explain: "COUNT(column) counts non-NULL values."
+      - q: When should you use HAVING instead of WHERE?
+        choices: ["Always", "To filter on aggregated values after grouping", "To filter text", "With joins"]
+        answer: 1
+        explain: "WHERE runs before grouping."
+      - q: What does a transaction guarantee?
+        choices: ["Faster queries", "Its statements all take effect or none do", "Automatic backups", "No NULLs"]
+        answer: 1
+        explain: "Atomicity: all or nothing."
+      - q: What's the risk of `UPDATE books SET price = 0;`?
+        choices: ["Syntax error", "It sets every book's price to 0", "It only changes the first row", "Nothing"]
+        answer: 1
+        explain: "Without WHERE, every row is updated."
+      - q: "What does `ROW_NUMBER() OVER (PARTITION BY genre ORDER BY price DESC)` produce?"
+        choices: ["A global row count", "A numbering that restarts at 1 for each genre, most expensive first", "The number of genres", "The price rank across all books"]
+        answer: 1
+        explain: "PARTITION BY restarts numbering per group."
+      - q: Which constraint stops two rows having the same email?
+        choices: ["NOT NULL", "CHECK", "UNIQUE", "DEFAULT"]
+        answer: 2
+        explain: "UNIQUE forbids duplicates."
+    tasks:
+      - title: Best-selling books
+        prompt: |
+          Return the 3 best-selling books by copies sold in **delivered** orders: `title`, `author` (author's name), `copies`. Ties broken by title. Order by copies descending.
+        starter: |
+          -- top 3 delivered books
+
+        setup: "@file:bookshop.sql"
+        checks:
+          - { type: query, name: Top 3 delivered books, ordered: true }
+        hints:
+          - "Join books, authors, order_items and orders; filter `status = 'delivered'`."
+          - "`GROUP BY b.id ORDER BY copies DESC, b.title LIMIT 3`."
+        solution: |
+          SELECT b.title, a.name AS author, SUM(oi.qty) AS copies
+          FROM books b
+          JOIN authors a ON a.id = b.author_id
+          JOIN order_items oi ON oi.book_id = b.id
+          JOIN orders o ON o.id = oi.order_id
+          WHERE o.status = 'delivered'
+          GROUP BY b.id
+          ORDER BY copies DESC, b.title
+          LIMIT 3;
+      - title: Customer lifetime value
+        prompt: |
+          For every customer, return `name`, `orders` (non-cancelled orders), `spent` (their value, rounded to 2 dp, 0 if none) and `tier`: `gold` if spent ≥ 40, `silver` if ≥ 20, `new` if they have no non-cancelled orders, otherwise `bronze`. Order by spent descending, then name.
+        starter: |
+          -- one row per customer
+
+        setup: "@file:bookshop.sql"
+        checks:
+          - { type: query, name: Customer value and tiers, ordered: true }
+        hints:
+          - "Compute per-order value in a CTE, then LEFT JOIN customers → non-cancelled orders → that CTE."
+          - "`COUNT(o.id)`, `ROUND(COALESCE(SUM(v.value), 0), 2)`, and a CASE that checks `COUNT(o.id) = 0` before the money thresholds' last branch."
+        solution: |
+          WITH order_values AS (
+            SELECT order_id, SUM(qty * unit_price) AS value FROM order_items GROUP BY order_id
+          )
+          SELECT c.name,
+                 COUNT(o.id) AS orders,
+                 ROUND(COALESCE(SUM(v.value), 0), 2) AS spent,
+                 CASE
+                   WHEN COALESCE(SUM(v.value), 0) >= 40 THEN 'gold'
+                   WHEN COALESCE(SUM(v.value), 0) >= 20 THEN 'silver'
+                   WHEN COUNT(o.id) = 0 THEN 'new'
+                   ELSE 'bronze'
+                 END AS tier
+          FROM customers c
+          LEFT JOIN orders o ON o.customer_id = c.id AND o.status <> 'cancelled'
+          LEFT JOIN order_values v ON v.order_id = o.id
+          GROUP BY c.id
+          ORDER BY spent DESC, c.name;
+      - title: Restock list
+        prompt: |
+          Create a table `restock` with columns `book_id` (integer primary key, referencing books) and `amount` (integer, required, greater than 0). Then fill it with one row per book whose stock is **below 5**, where `amount` is `10 - stock`.
+        starter: |
+          CREATE TABLE restock (
+
+          );
+        setup: "@file:bookshop.sql"
+        checks:
+          - { type: query, name: Restock rows, verify: "SELECT book_id, amount FROM restock ORDER BY book_id", ordered: true }
+          - { type: query, name: Table definition, verify: "SELECT name, upper(type), \"notnull\", pk FROM pragma_table_info('restock') ORDER BY cid", ordered: true }
+        hints:
+          - "`book_id INTEGER PRIMARY KEY REFERENCES books(id), amount INTEGER NOT NULL CHECK (amount > 0)`"
+          - "`INSERT INTO restock (book_id, amount) SELECT id, 10 - stock FROM books WHERE stock < 5;`"
+        solution: |
+          CREATE TABLE restock (
+            book_id INTEGER PRIMARY KEY REFERENCES books(id),
+            amount INTEGER NOT NULL CHECK (amount > 0)
+          );
+          INSERT INTO restock (book_id, amount)
+          SELECT id, 10 - stock FROM books WHERE stock < 5;

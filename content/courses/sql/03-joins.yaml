@@ -1,0 +1,266 @@
+id: sql-joins
+title: Joining tables
+level: intermediate
+summary: Combine related tables with inner joins, left joins, multi-table joins and self joins.
+lessons:
+  - id: sql-inner-join
+    kind: lesson
+    title: INNER JOIN
+    objective: Combine rows from related tables using keys.
+    minutes: 15
+    body: |
+      Good databases store each fact **once**. A book stores its `author_id`, not the author's name; the name lives in `authors`. To see them together, **join** the tables on the matching key:
+
+      ```sql
+      SELECT books.title, authors.name
+      FROM books
+      JOIN authors ON books.author_id = authors.id;
+      ```
+
+      - `books.author_id` is a **foreign key**: it refers to the **primary key** `authors.id`.
+      - `JOIN` (short for `INNER JOIN`) keeps only rows that have a match in **both** tables. The book with no author disappears from the result.
+      - **Table aliases** make joins shorter: `FROM books b JOIN authors a ON b.author_id = a.id`.
+      - Prefix columns with the table/alias when both tables have a column of the same name (like `id`).
+    example:
+      code: |
+        SELECT b.title, a.name AS author, a.country
+        FROM books AS b
+        JOIN authors AS a ON b.author_id = a.id
+        WHERE a.country = 'USA'
+        ORDER BY a.name, b.title;
+    terms:
+      - { term: primary key, meaning: "A column that uniquely identifies each row (e.g. id)." }
+      - { term: foreign key, meaning: "A column that refers to another table's primary key." }
+    exercise:
+      prompt: |
+        List every order that **isn't cancelled** with the customer's name: return `order_id` (the order's id), `name` and `ordered_at`, newest first.
+      starter: |
+        SELECT
+        FROM orders o
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Orders with customer names, ordered: true }
+      hints:
+        - "`JOIN customers c ON o.customer_id = c.id`"
+        - "`SELECT o.id AS order_id, c.name, o.ordered_at ... WHERE o.status <> 'cancelled' ORDER BY o.ordered_at DESC`"
+      solution: |
+        SELECT o.id AS order_id, c.name, o.ordered_at
+        FROM orders o
+        JOIN customers c ON o.customer_id = c.id
+        WHERE o.status <> 'cancelled'
+        ORDER BY o.ordered_at DESC;
+      wrong:
+        - |
+          SELECT o.id, c.name, o.ordered_at FROM orders o JOIN customers c ON o.id = c.id WHERE o.status <> 'cancelled' ORDER BY o.ordered_at DESC;
+
+  - id: sql-left-join
+    kind: lesson
+    title: LEFT JOIN
+    objective: Keep unmatched rows with LEFT JOIN and use it to find what's missing.
+    minutes: 15
+    body: |
+      `LEFT JOIN` keeps **every row from the left table**, even when there's no match on the right. The right-hand columns are then NULL:
+
+      ```sql
+      SELECT c.name, o.id AS order_id
+      FROM customers c
+      LEFT JOIN orders o ON o.customer_id = c.id;
+      ```
+
+      Customers with no orders still appear, with `order_id` NULL.
+
+      This gives a classic pattern for **"find things with no match"**:
+
+      ```sql
+      SELECT c.name
+      FROM customers c
+      LEFT JOIN orders o ON o.customer_id = c.id
+      WHERE o.id IS NULL;      -- customers who never ordered
+      ```
+
+      Be careful counting with LEFT JOIN: `COUNT(*)` counts the NULL-padded row as 1. Use `COUNT(o.id)` to count only real matches.
+    example:
+      code: |
+        SELECT a.name, COUNT(b.id) AS books
+        FROM authors a
+        LEFT JOIN books b ON b.author_id = a.id
+        GROUP BY a.id
+        ORDER BY books DESC, a.name;
+    exercise:
+      prompt: |
+        For **every** customer, return `name` and `orders` — the number of orders they've placed (0 if none). Sort by `orders` descending, then name.
+      starter: |
+        -- every customer, including those with no orders
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Order counts including zeros, ordered: true }
+      hints:
+        - "Start `FROM customers c LEFT JOIN orders o ON o.customer_id = c.id` and `GROUP BY c.id`."
+        - "Count with `COUNT(o.id)` so customers without orders get 0, not 1."
+      solution: |
+        SELECT c.name, COUNT(o.id) AS orders
+        FROM customers c
+        LEFT JOIN orders o ON o.customer_id = c.id
+        GROUP BY c.id
+        ORDER BY orders DESC, c.name;
+      wrong:
+        - |
+          SELECT c.name, COUNT(*) AS orders FROM customers c LEFT JOIN orders o ON o.customer_id = c.id GROUP BY c.id ORDER BY orders DESC, c.name;
+        - |
+          SELECT c.name, COUNT(o.id) AS orders FROM customers c JOIN orders o ON o.customer_id = c.id GROUP BY c.id ORDER BY orders DESC, c.name;
+
+  - id: sql-multi-join
+    kind: lesson
+    title: Joining several tables
+    objective: Chain joins across three or more tables to answer real questions.
+    minutes: 16
+    body: |
+      Real questions often cross several tables. Follow the keys step by step:
+
+      `customers` ← `orders.customer_id` · `orders` ← `order_items.order_id` · `order_items.book_id` → `books` · `books.author_id` → `authors`
+
+      ```sql
+      SELECT c.name, b.title, oi.qty
+      FROM customers c
+      JOIN orders o       ON o.customer_id = c.id
+      JOIN order_items oi ON oi.order_id = o.id
+      JOIN books b        ON b.id = oi.book_id;
+      ```
+
+      Build multi-joins **incrementally**: add one join, run it, check the rows look right, then add the next. If row counts explode unexpectedly, a join condition is probably wrong.
+    example:
+      code: |
+        SELECT o.id AS order_id, b.title, a.name AS author, oi.qty
+        FROM orders o
+        JOIN order_items oi ON oi.order_id = o.id
+        JOIN books b ON b.id = oi.book_id
+        LEFT JOIN authors a ON a.id = b.author_id
+        WHERE o.id IN (2, 8)
+        ORDER BY o.id, b.title;
+    exercise:
+      prompt: |
+        Which **authors** earn the most from orders that weren't cancelled? Return the author `name` and `revenue` (sum of qty × unit_price, rounded to 2 dp), highest first. Only include authors with some revenue.
+      starter: |
+        -- revenue per author
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Revenue per author, ordered: true }
+      hints:
+        - "Join `authors → books → order_items → orders` and filter `o.status <> 'cancelled'`."
+        - "`GROUP BY a.id` and `ROUND(SUM(oi.qty * oi.unit_price), 2) AS revenue ORDER BY revenue DESC`."
+      solution: |
+        SELECT a.name, ROUND(SUM(oi.qty * oi.unit_price), 2) AS revenue
+        FROM authors a
+        JOIN books b ON b.author_id = a.id
+        JOIN order_items oi ON oi.book_id = b.id
+        JOIN orders o ON o.id = oi.order_id
+        WHERE o.status <> 'cancelled'
+        GROUP BY a.id
+        ORDER BY revenue DESC;
+      wrong:
+        - |
+          SELECT a.name, ROUND(SUM(oi.qty * oi.unit_price), 2) AS revenue FROM authors a JOIN books b ON b.author_id = a.id JOIN order_items oi ON oi.book_id = b.id GROUP BY a.id ORDER BY revenue DESC;
+
+  - id: sql-self-join
+    kind: lesson
+    title: Self joins
+    objective: Join a table to itself to follow relationships within one table.
+    minutes: 14
+    body: |
+      Sometimes a table refers to **itself**. In this lesson's company database, `employees.manager_id` points to another row in `employees`. Join the table to itself with two different aliases:
+
+      ```sql
+      SELECT e.name AS employee, m.name AS manager
+      FROM employees e
+      LEFT JOIN employees m ON e.manager_id = m.id;
+      ```
+
+      Think of `e` and `m` as two copies of the same table. The `LEFT JOIN` keeps employees who have no manager.
+
+      (This lesson uses a different database — check the Schema tab.)
+    example:
+      code: |
+        SELECT e.name AS employee, COALESCE(m.name, '—') AS manager
+        FROM employees e
+        LEFT JOIN employees m ON m.id = e.manager_id
+        ORDER BY manager, employee;
+    exercise:
+      prompt: |
+        Find employees who earn **more than or the same as their manager**, or within 25,000 below. Specifically: return `employee`, `manager`, and `gap` (manager's salary minus employee's salary) for every employee whose gap is **less than 25000**. Order by gap ascending.
+      starter: |
+        -- compare employees with their managers
+
+      setup: "@file:company.sql"
+      checks:
+        - { type: query, name: Small salary gaps, ordered: true }
+      hints:
+        - "Use an INNER join (employees without a manager can't be compared): `FROM employees e JOIN employees m ON e.manager_id = m.id`."
+        - "`m.salary - e.salary AS gap ... WHERE m.salary - e.salary < 25000 ORDER BY gap`"
+      solution: |
+        SELECT e.name AS employee, m.name AS manager, m.salary - e.salary AS gap
+        FROM employees e
+        JOIN employees m ON e.manager_id = m.id
+        WHERE m.salary - e.salary < 25000
+        ORDER BY gap;
+
+  - id: sql-debug-join
+    kind: debug
+    title: "Debug: the duplicated revenue"
+    objective: Diagnose join conditions that multiply rows.
+    minutes: 12
+    body: |
+      A wrong or missing join condition doesn't cause an error — it silently **multiplies rows**, inflating sums and counts. When totals look too big, check every `ON` clause and run the query without `GROUP BY` to inspect the raw rows.
+    exercise:
+      prompt: |
+        This query should show, for each **genre**, how many copies were sold (`copies`) in non-cancelled orders and how many distinct customers bought that genre (`customers`), largest first. The numbers are wrong. Fix it.
+      starter: |
+        SELECT b.genre,
+               SUM(oi.qty) AS copies,
+               COUNT(o.customer_id) AS customers
+        FROM books b
+        JOIN order_items oi ON oi.book_id = b.id
+        JOIN orders o ON o.customer_id = oi.order_id
+        GROUP BY b.genre
+        ORDER BY copies DESC;
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Copies and customers per genre, ordered: true }
+      hints:
+        - "Order items belong to orders through `order_id`: the join should be `o.id = oi.order_id`. And cancelled orders must be excluded."
+        - "Each customer should be counted once per genre: `COUNT(DISTINCT o.customer_id)`."
+      solution: |
+        SELECT b.genre,
+               SUM(oi.qty) AS copies,
+               COUNT(DISTINCT o.customer_id) AS customers
+        FROM books b
+        JOIN order_items oi ON oi.book_id = b.id
+        JOIN orders o ON o.id = oi.order_id
+        WHERE o.status <> 'cancelled'
+        GROUP BY b.genre
+        ORDER BY copies DESC;
+
+  - id: sql-quiz-joins
+    kind: quiz
+    title: "Quiz: joins"
+    objective: Check your understanding of joins.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: "An INNER JOIN between books and authors returns…"
+        choices: ["All books", "All authors", "Only rows with a match in both tables", "Every combination of book and author"]
+        answer: 2
+        explain: "Unmatched rows on either side are dropped."
+      - q: Which pattern finds customers who have never ordered?
+        choices: ["INNER JOIN ... WHERE o.id IS NULL", "LEFT JOIN orders ... WHERE o.id IS NULL", "LEFT JOIN ... WHERE o.id IS NOT NULL", "WHERE customer_id NOT NULL"]
+        answer: 1
+        explain: "LEFT JOIN keeps all customers; those without orders have NULL order columns."
+      - q: "After a LEFT JOIN, why use COUNT(o.id) instead of COUNT(*)?"
+        choices: ["It's faster", "COUNT(*) counts the NULL-padded row, giving 1 instead of 0", "COUNT(*) is invalid after a join", "No difference"]
+        answer: 1
+        explain: "COUNT(column) ignores NULLs."
+      - q: What's a symptom of a wrong join condition?
+        choices: ["A syntax error", "Inflated sums or counts", "The query never finishes", "Columns disappear"]
+        answer: 1
+        explain: "Incorrect matches multiply rows silently."

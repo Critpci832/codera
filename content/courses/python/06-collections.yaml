@@ -1,0 +1,410 @@
+id: collections
+title: Dictionaries, tuples and sets
+level: intermediate
+summary: Look things up by key, count with dictionaries, pack values into tuples and remove duplicates with sets.
+lessons:
+  - id: dicts
+    kind: lesson
+    title: Dictionaries
+    objective: Store and look up values by key with dictionaries.
+    minutes: 15
+    body: |
+      A **dictionary** maps **keys** to **values**, like a real dictionary maps words to definitions:
+
+      ```python
+      prices = {"apple": 0.5, "bread": 1.2, "milk": 0.9}
+      print(prices["bread"])       # 1.2
+      prices["eggs"] = 2.1         # add a new key
+      prices["milk"] = 1.0         # update an existing key
+      del prices["apple"]          # remove a key
+      print("milk" in prices)      # True — checks keys
+      ```
+
+      Looking up a missing key with `d[key]` raises `KeyError`. Use `d.get(key, default)` when a key might be missing:
+
+      ```python
+      prices.get("jam", 0)   # 0 instead of an error
+      ```
+
+      **Counting** is the classic dictionary pattern:
+
+      ```python
+      counts = {}
+      for word in words:
+          counts[word] = counts.get(word, 0) + 1
+      ```
+
+      Keys must be immutable (strings, numbers, tuples). Values can be anything — even lists or other dictionaries.
+    example:
+      code: |
+        text = "the cat and the hat and the bat"
+        counts = {}
+        for word in text.split():
+            counts[word] = counts.get(word, 0) + 1
+        print(counts)
+        print("the appears", counts["the"], "times")
+        print(counts.get("dog", 0))
+    terms:
+      - { term: key, meaning: The label used to look up a value. }
+      - { term: KeyError, meaning: "Raised when you use d[key] for a key that does not exist." }
+    exercise:
+      prompt: |
+        Write `word_frequencies(text)` that returns a dictionary mapping each word to how many times it appears. Make it **case-insensitive** and ignore the punctuation characters `. , ! ?`.
+
+        ```python
+        word_frequencies("The cat. The hat!")
+        # {'the': 2, 'cat': 1, 'hat': 1}
+        ```
+      starter: |
+        def word_frequencies(text):
+            pass
+
+      checks:
+        - type: test
+          name: Counts words case-insensitively
+          code: |
+            r = word_frequencies("The cat. The hat!")
+            assert r == {"the": 2, "cat": 1, "hat": 1}, f"got {r!r}"
+        - type: test
+          name: Handles punctuation and repeated words
+          code: |
+            r = word_frequencies("Go, go, GO! Stop? stop.")
+            assert r == {"go": 3, "stop": 2}, f"got {r!r}"
+        - type: test
+          name: Empty text gives an empty dictionary
+          code: |
+            assert word_frequencies("") == {}, f"got {word_frequencies('')!r}"
+      hints:
+        - "Clean the text first: lower-case it and replace each of `.,!?` with nothing (a small loop over those characters works)."
+        - "Then `for word in cleaned.split(): counts[word] = counts.get(word, 0) + 1`."
+      solution: |
+        def word_frequencies(text):
+            cleaned = text.lower()
+            for ch in ".,!?":
+                cleaned = cleaned.replace(ch, "")
+            counts = {}
+            for word in cleaned.split():
+                counts[word] = counts.get(word, 0) + 1
+            return counts
+      alternatives:
+        - |
+          from collections import Counter
+          def word_frequencies(text):
+              return dict(Counter(text.lower().translate(str.maketrans("", "", ".,!?")).split()))
+
+  - id: dict-iteration
+    kind: lesson
+    title: Looping over dictionaries
+    objective: Iterate over keys, values and items, and sort dictionary data.
+    minutes: 14
+    body: |
+      Three ways to loop over a dictionary:
+
+      ```python
+      for name in scores:              # keys
+      for value in scores.values():    # values
+      for name, value in scores.items():  # both (most useful)
+      ```
+
+      Dictionaries keep their **insertion order**. To show items in another order, sort them. `sorted()` takes a `key` function that says *what to sort by*:
+
+      ```python
+      by_score = sorted(scores.items(), key=lambda pair: pair[1], reverse=True)
+      ```
+
+      `lambda pair: pair[1]` is a tiny unnamed function that returns the value part of each `(name, score)` pair. (Lambdas are covered properly in the advanced module.)
+
+      Dictionaries can hold lists, which is handy for grouping:
+
+      ```python
+      groups = {}
+      groups.setdefault("fruit", []).append("apple")
+      ```
+    example:
+      code: |
+        stock = {"apples": 12, "pears": 0, "plums": 31, "kiwis": 4}
+        for item, qty in stock.items():
+            status = "OUT" if qty == 0 else qty
+            print(f"{item:<8}{status}")
+        print("Total items:", sum(stock.values()))
+        top = sorted(stock.items(), key=lambda p: p[1], reverse=True)
+        print("Most stocked:", top[0][0])
+    exercise:
+      prompt: |
+        Write `leaderboard(scores)` where `scores` is a dictionary of player → points. Return a **list of strings**, highest score first, like:
+
+        ```python
+        leaderboard({"ana": 30, "ben": 45, "cy": 30})
+        # ['1. ben 45', '2. ana 30', '3. cy 30']
+        ```
+
+        Players with equal scores are ordered **alphabetically**.
+      starter: |
+        def leaderboard(scores):
+            pass
+
+      checks:
+        - type: test
+          name: Sorted by score with alphabetical ties
+          code: |
+            r = leaderboard({"ana": 30, "ben": 45, "cy": 30})
+            assert r == ["1. ben 45", "2. ana 30", "3. cy 30"], f"got {r!r}"
+        - type: test
+          name: Tie order doesn't depend on insertion order
+          code: |
+            r = leaderboard({"zed": 10, "amy": 10, "max": 50})
+            assert r == ["1. max 50", "2. amy 10", "3. zed 10"], f"got {r!r}"
+        - type: test
+          name: Empty dictionary
+          code: |
+            assert leaderboard({}) == []
+      hints:
+        - "Sort the items with a key that returns a tuple: `key=lambda p: (-p[1], p[0])` — negative score for descending, then name ascending."
+        - "Then build the strings with `enumerate(..., start=1)`."
+      solution: |
+        def leaderboard(scores):
+            ordered = sorted(scores.items(), key=lambda p: (-p[1], p[0]))
+            return [f"{i}. {name} {pts}" for i, (name, pts) in enumerate(ordered, start=1)]
+      wrong:
+        - |
+          def leaderboard(scores):
+              ordered = sorted(scores.items(), key=lambda p: p[1], reverse=True)
+              return [f"{i}. {n} {s}" for i, (n, s) in enumerate(ordered, start=1)]
+
+  - id: tuples-sets
+    kind: lesson
+    title: Tuples and sets
+    objective: Use tuples for fixed groups of values and sets for unique items.
+    minutes: 14
+    body: |
+      ### Tuples
+      A **tuple** is like a list that can't be changed: `point = (3, 4)`. Use tuples for small fixed groups of related values — coordinates, RGB colours, a name and an age. **Unpacking** assigns each item to a variable:
+
+      ```python
+      x, y = point
+      name, age = ("Ada", 36)
+      a, b = b, a        # swap two variables!
+      ```
+
+      Functions can return several values as a tuple: `return low, high`.
+
+      ### Sets
+      A **set** is an unordered collection with **no duplicates**: `{1, 2, 3}`. (An empty set is `set()`, because `{}` is an empty dict.)
+
+      ```python
+      tags = set(["a", "b", "a"])   # {'a', 'b'}
+      tags.add("c")
+      "a" in tags                   # very fast membership test
+      ```
+
+      Set operations answer "compare two groups" questions in one line:
+
+      | Operation | Meaning |
+      |---|---|
+      | `a | b` | in either (union) |
+      | `a & b` | in both (intersection) |
+      | `a - b` | in a but not b (difference) |
+    example:
+      code: |
+        def min_max(nums):
+            return min(nums), max(nums)
+
+        low, high = min_max([4, 9, 1])
+        print(low, high)
+
+        alice = {"python", "sql", "git"}
+        bob = {"git", "javascript", "python"}
+        print("Both know:", sorted(alice & bob))
+        print("Only Alice:", sorted(alice - bob))
+        print("Everyone:", sorted(alice | bob))
+    exercise:
+      prompt: |
+        Write `compare_classes(class_a, class_b)` that takes two lists of student names (which may contain duplicates) and returns a **tuple of three sorted lists**:
+
+        1. students in **both** classes
+        2. students **only** in class A
+        3. students **only** in class B
+
+        ```python
+        compare_classes(["ana", "ben", "ana", "cy"], ["cy", "dee", "ben"])
+        # (['ben', 'cy'], ['ana'], ['dee'])
+        ```
+      starter: |
+        def compare_classes(class_a, class_b):
+            pass
+
+      checks:
+        - type: test
+          name: Example
+          code: |
+            r = compare_classes(["ana", "ben", "ana", "cy"], ["cy", "dee", "ben"])
+            assert r == (["ben", "cy"], ["ana"], ["dee"]), f"got {r!r}"
+        - type: test
+          name: Returns a tuple of lists
+          code: |
+            r = compare_classes(["x"], ["y"])
+            assert isinstance(r, tuple) and len(r) == 3, "Return a tuple with three items: return both, only_a, only_b"
+            assert all(isinstance(part, list) for part in r), "Each part should be a list — wrap sets with sorted()"
+        - type: test
+          name: No overlap and empty classes
+          code: |
+            assert compare_classes([], []) == ([], [], [])
+            assert compare_classes(["z", "a"], []) == ([], ["a", "z"], [])
+      hints:
+        - "Convert both lists to sets: `a, b = set(class_a), set(class_b)`."
+        - "`return sorted(a & b), sorted(a - b), sorted(b - a)` — sorted() returns a list."
+      solution: |
+        def compare_classes(class_a, class_b):
+            a, b = set(class_a), set(class_b)
+            return sorted(a & b), sorted(a - b), sorted(b - a)
+
+  - id: comprehensions
+    kind: lesson
+    title: Comprehensions
+    objective: Build lists, dictionaries and sets concisely with comprehensions.
+    minutes: 15
+    body: |
+      A **list comprehension** builds a new list from an existing sequence in a single expression:
+
+      ```python
+      squares = [n * n for n in range(5)]             # [0, 1, 4, 9, 16]
+      evens = [n for n in nums if n % 2 == 0]         # filter
+      names = [w.capitalize() for w in words]         # transform
+      ```
+
+      Read it as *"give me `expression` for each `item` in `sequence` (if `condition`)"*. It's equivalent to the append-in-a-loop pattern you already know, just shorter.
+
+      The same idea works for dictionaries and sets:
+
+      ```python
+      lengths = {w: len(w) for w in words}
+      initials = {w[0] for w in words}
+      ```
+
+      Keep comprehensions simple. If one needs nested loops plus several conditions, a normal loop is usually clearer.
+    example:
+      code: |
+        prices = {"tea": 2.5, "cake": 3.75, "water": 1.0}
+        with_vat = {item: round(p * 1.2, 2) for item, p in prices.items()}
+        print(with_vat)
+        cheap = [item for item, p in prices.items() if p < 3]
+        print(cheap)
+        print([c for c in "Hello World" if c.isupper()])
+    exercise:
+      prompt: |
+        Use comprehensions to write three one-line functions:
+
+        1. `squares_of_odds(nums)` → list of the squares of the odd numbers, in order
+        2. `name_lengths(names)` → dictionary of name → length, skipping empty strings
+        3. `first_letters(words)` → **sorted list** of the distinct first letters, lower-cased
+      starter: |
+        def squares_of_odds(nums):
+            pass
+
+
+        def name_lengths(names):
+            pass
+
+
+        def first_letters(words):
+            pass
+
+      checks:
+        - type: test
+          name: squares_of_odds
+          code: |
+            assert squares_of_odds([1, 2, 3, 4, 5]) == [1, 9, 25], f"got {squares_of_odds([1, 2, 3, 4, 5])!r}"
+            assert squares_of_odds([2, 4]) == []
+            assert squares_of_odds([-3]) == [9]
+        - type: test
+          name: name_lengths
+          code: |
+            assert name_lengths(["Ada", "", "Linus"]) == {"Ada": 3, "Linus": 5}, f"got {name_lengths(['Ada', '', 'Linus'])!r}"
+        - type: test
+          name: first_letters
+          code: |
+            assert first_letters(["Apple", "avocado", "Banana", "cherry"]) == ["a", "b", "c"], f"got {first_letters(['Apple', 'avocado', 'Banana', 'cherry'])!r}"
+        - type: source
+          name: Uses comprehensions
+          pattern: "\\[[^\\]]+\\bfor\\b[^\\]]+\\][\\s\\S]*\\{[^}]+\\bfor\\b[^}]+\\}"
+          message: Use a list comprehension and a dict or set comprehension.
+      hints:
+        - "`[n * n for n in nums if n % 2 != 0]` (note `-3 % 2` is 1 in Python, so this handles negatives)."
+        - "`{n: len(n) for n in names if n}` and `sorted({w[0].lower() for w in words})`."
+      solution: |
+        def squares_of_odds(nums):
+            return [n * n for n in nums if n % 2 != 0]
+
+
+        def name_lengths(names):
+            return {n: len(n) for n in names if n}
+
+
+        def first_letters(words):
+            return sorted({w[0].lower() for w in words if w})
+
+  - id: challenge-inventory
+    kind: challenge
+    title: "Challenge: order processing"
+    objective: Combine dictionaries, lists and functions to process structured data.
+    minutes: 20
+    body: |
+      Real programs often handle **nested data** — lists of dictionaries, dictionaries of lists. Take it one level at a time: get one item out, check what type it is, then go one level deeper.
+
+      ```python
+      order = {"id": 7, "lines": [{"sku": "A1", "qty": 2}]}
+      order["lines"][0]["qty"]   # 2
+      ```
+    exercise:
+      prompt: |
+        Write `process_orders(stock, orders)`:
+
+        - `stock` is a dict of item → quantity available, e.g. `{"pen": 10, "pad": 2}`
+        - `orders` is a list of dicts like `{"customer": "ana", "item": "pad", "qty": 1}`
+
+        Process orders **in order**. If there's enough stock, reduce it and count the order as fulfilled; otherwise reject it (and leave stock unchanged). Unknown items are rejected.
+
+        Return a dict: `{"fulfilled": [customer names...], "rejected": [customer names...], "stock": <updated stock dict>}`.
+
+        Don't modify the `stock` dict passed in — work on a copy (`dict(stock)`).
+      starter: |
+        def process_orders(stock, orders):
+            pass
+
+      checks:
+        - type: test
+          name: Fulfils and rejects in order
+          code: |
+            stock = {"pen": 10, "pad": 2}
+            orders = [
+                {"customer": "ana", "item": "pad", "qty": 1},
+                {"customer": "ben", "item": "pad", "qty": 2},
+                {"customer": "cy", "item": "pen", "qty": 10},
+                {"customer": "dee", "item": "ink", "qty": 1},
+                {"customer": "eve", "item": "pad", "qty": 1},
+            ]
+            r = process_orders(stock, orders)
+            assert r["fulfilled"] == ["ana", "cy", "eve"], f"fulfilled = {r['fulfilled']!r}"
+            assert r["rejected"] == ["ben", "dee"], f"rejected = {r['rejected']!r}"
+            assert r["stock"] == {"pen": 0, "pad": 0}, f"stock = {r['stock']!r}"
+        - type: test
+          name: Original stock is not modified
+          code: |
+            stock = {"pen": 1}
+            process_orders(stock, [{"customer": "x", "item": "pen", "qty": 1}])
+            assert stock == {"pen": 1}, "Work on a copy: new_stock = dict(stock)"
+      hints:
+        - "Start with `new_stock = dict(stock)`, `fulfilled = []`, `rejected = []`."
+        - "For each order: `if new_stock.get(o[\"item\"], 0) >= o[\"qty\"]:` subtract and append to fulfilled, else append to rejected."
+      solution: |
+        def process_orders(stock, orders):
+            new_stock = dict(stock)
+            fulfilled, rejected = [], []
+            for order in orders:
+                item, qty = order["item"], order["qty"]
+                if new_stock.get(item, 0) >= qty:
+                    new_stock[item] -= qty
+                    fulfilled.append(order["customer"])
+                else:
+                    rejected.append(order["customer"])
+            return {"fulfilled": fulfilled, "rejected": rejected, "stock": new_stock}

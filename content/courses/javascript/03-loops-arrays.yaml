@@ -1,0 +1,516 @@
+id: js-loops-arrays
+title: Loops and arrays
+level: beginner
+summary: for and while loops, arrays and their basic methods, for...of, and your first project.
+lessons:
+  - id: js-for-while
+    kind: lesson
+    title: for and while loops
+    objective: Repeat code with the classic for loop and with while.
+    minutes: 14
+    body: |
+      The classic `for` loop has three parts in its brackets:
+
+      ```js
+      for (let i = 0; i < 5; i++) {
+        console.log(i);   // 0 1 2 3 4
+      }
+      ```
+
+      1. **initialise** — `let i = 0` runs once at the start
+      2. **condition** — checked before each iteration; the loop stops when it's false
+      3. **update** — `i++` (add 1) runs after each iteration
+
+      A `while` loop repeats as long as its condition is true — use it when you don't know the number of iterations in advance:
+
+      ```js
+      let n = 100;
+      while (n > 1) {
+        n = Math.floor(n / 2);
+      }
+      ```
+
+      `break` exits a loop; `continue` skips to the next iteration.
+    example:
+      code: |
+        for (let i = 10; i > 0; i -= 3) {
+          console.log("i =", i);
+        }
+        let balance = 1000;
+        let years = 0;
+        while (balance < 2000) {
+          balance *= 1.05;
+          years++;
+        }
+        console.log(`Doubled in ${years} years`);
+    exercise:
+      prompt: |
+        Write `collatzSteps(n)` that returns how many steps it takes to reach 1 using the Collatz rule: if `n` is even, halve it; if odd, make it `3n + 1`. `collatzSteps(1)` is `0`; `collatzSteps(6)` is `8` (6→3→10→5→16→8→4→2→1).
+
+        Then write `sumOfMultiples(limit)` that returns the sum of all numbers **below** `limit` divisible by 3 or 5 (`sumOfMultiples(10)` → 3+5+6+9 = `23`).
+      starter: |
+        function collatzSteps(n) {
+
+        }
+
+        function sumOfMultiples(limit) {
+
+        }
+      checks:
+        - type: test
+          name: collatzSteps
+          code: |
+            assertEqual(collatzSteps(1), 0);
+            assertEqual(collatzSteps(6), 8);
+            assertEqual(collatzSteps(27), 111);
+        - type: test
+          name: sumOfMultiples
+          code: |
+            assertEqual(sumOfMultiples(10), 23);
+            assertEqual(sumOfMultiples(1), 0);
+            assertEqual(sumOfMultiples(1000), 233168);
+      hints:
+        - "collatzSteps: `let steps = 0; while (n !== 1) { n = n % 2 === 0 ? n / 2 : 3 * n + 1; steps++; }`"
+        - "sumOfMultiples: `for (let i = 1; i < limit; i++)` and add `i` when `i % 3 === 0 || i % 5 === 0`."
+      solution: |
+        function collatzSteps(n) {
+          let steps = 0;
+          while (n !== 1) {
+            n = n % 2 === 0 ? n / 2 : 3 * n + 1;
+            steps++;
+          }
+          return steps;
+        }
+
+        function sumOfMultiples(limit) {
+          let total = 0;
+          for (let i = 1; i < limit; i++) {
+            if (i % 3 === 0 || i % 5 === 0) total += i;
+          }
+          return total;
+        }
+      wrong:
+        - |
+          function collatzSteps(n) {
+            let steps = 0;
+            while (n > 1) { n = n % 2 === 0 ? n / 2 : 3 * n + 1; steps++; }
+            return steps;
+          }
+          function sumOfMultiples(limit) {
+            let t = 0;
+            for (let i = 1; i <= limit; i++) if (i % 3 === 0 || i % 5 === 0) t += i;
+            return t;
+          }
+
+  - id: js-arrays
+    kind: lesson
+    title: Arrays
+    objective: Create arrays, access items and modify them with basic methods.
+    minutes: 14
+    body: |
+      An **array** is an ordered list of values:
+
+      ```js
+      const colours = ["red", "green", "blue"];
+      colours[0];          // "red"  (indexes start at 0)
+      colours.length;      // 3
+      colours[colours.length - 1];   // last item: "blue"
+      colours.at(-1);      // also the last item
+      ```
+
+      A `const` array can still have its **contents** changed — `const` only stops you reassigning the variable.
+
+      | Method | Does |
+      |---|---|
+      | `push(x)` / `pop()` | add / remove at the end |
+      | `unshift(x)` / `shift()` | add / remove at the start |
+      | `includes(x)` | `true` if present |
+      | `indexOf(x)` | position, or `-1` if missing |
+      | `slice(a, b)` | copy of a portion (doesn't change the array) |
+      | `splice(i, n)` | removes `n` items at `i` (changes the array) |
+      | `join(", ")` | one string |
+
+      Loop over items with **for...of**:
+
+      ```js
+      for (const c of colours) console.log(c);
+      ```
+    example:
+      code: |
+        const queue = ["ana", "ben"];
+        queue.push("cy");
+        const first = queue.shift();
+        console.log(first, queue, queue.length);
+        console.log(queue.includes("cy"), queue.indexOf("zed"));
+        for (const person of queue) {
+          console.log(`Hello ${person}`);
+        }
+        console.log([1, 2, 3, 4, 5].slice(1, 3));
+    exercise:
+      prompt: |
+        Write `removeDuplicates(items)` that returns a **new** array with duplicates removed, keeping the first occurrence order. Don't change the original array.
+
+        Then write `rotate(items, k)` that returns a new array rotated **right** by `k` places: `rotate([1, 2, 3, 4, 5], 2)` → `[4, 5, 1, 2, 3]`. `k` can be larger than the length.
+      starter: |
+        function removeDuplicates(items) {
+
+        }
+
+        function rotate(items, k) {
+
+        }
+      checks:
+        - type: test
+          name: removeDuplicates
+          code: |
+            assertEqual(removeDuplicates([3, 1, 3, 2, 1]), [3, 1, 2]);
+            assertEqual(removeDuplicates([]), []);
+            const original = ["a", "a"];
+            removeDuplicates(original);
+            assertEqual(original, ["a", "a"], "the original array must not change");
+        - type: test
+          name: rotate
+          code: |
+            assertEqual(rotate([1, 2, 3, 4, 5], 2), [4, 5, 1, 2, 3]);
+            assertEqual(rotate([1, 2, 3], 0), [1, 2, 3]);
+            assertEqual(rotate([1, 2, 3], 4), [3, 1, 2], "rotate([1,2,3], 4)");
+            assertEqual(rotate([], 3), []);
+      hints:
+        - "removeDuplicates: start `const result = []` and push each item that `!result.includes(item)`."
+        - "rotate: `k = k % items.length` (guard against empty arrays first), then `[...items.slice(-k), ...items.slice(0, -k)]` — or use two loops with slice and concat."
+      solution: |
+        function removeDuplicates(items) {
+          const result = [];
+          for (const item of items) {
+            if (!result.includes(item)) result.push(item);
+          }
+          return result;
+        }
+
+        function rotate(items, k) {
+          if (items.length === 0) return [];
+          const shift = k % items.length;
+          return items.slice(items.length - shift).concat(items.slice(0, items.length - shift));
+        }
+      alternatives:
+        - |
+          const removeDuplicates = (items) => [...new Set(items)];
+          function rotate(items, k) {
+            const out = [];
+            for (let i = 0; i < items.length; i++) out[(i + k) % items.length] = items[i];
+            return out;
+          }
+
+  - id: js-array-loops
+    kind: lesson
+    title: Looping patterns with arrays
+    objective: Use accumulator, search and build-a-new-array patterns.
+    minutes: 14
+    body: |
+      Most array processing uses one of a few patterns:
+
+      ```js
+      // accumulate
+      let total = 0;
+      for (const n of nums) total += n;
+
+      // search
+      let found = null;
+      for (const user of users) {
+        if (user === "admin") { found = user; break; }
+      }
+
+      // build a new array
+      const big = [];
+      for (const n of nums) if (n > 10) big.push(n);
+      ```
+
+      Need the index too? Use `for (const [i, item] of items.entries())` or a classic `for (let i = 0; ...)` loop.
+
+      `Math.max(...nums)` and `Math.min(...nums)` find extremes (the `...` spreads the array into separate arguments — more on that later).
+
+      You'll meet shorter ways to write these patterns (`map`, `filter`, `reduce`) in the objects module. Understanding the loops first makes those methods easy.
+    example:
+      code: |
+        const temps = [12, 19, 23, 17, 25, 30, 21];
+        let hotDays = 0;
+        let sum = 0;
+        for (const t of temps) {
+          sum += t;
+          if (t >= 25) hotDays++;
+        }
+        console.log("Average:", (sum / temps.length).toFixed(1));
+        console.log("Hot days:", hotDays, "Max:", Math.max(...temps));
+        for (const [day, t] of temps.entries()) {
+          if (t > 20) console.log(`Day ${day + 1} was warm`);
+        }
+    exercise:
+      prompt: |
+        Write `stats(nums)` that returns an object `{ min, max, mean, median }` for a non-empty array of numbers. `mean` and `median` are rounded to 2 decimal places (as numbers — use `Math.round(x * 100) / 100`). The median of an even-length list is the average of the two middle values. Don't modify the input array (sort a copy: `[...nums].sort((a, b) => a - b)`).
+      starter: |
+        function stats(nums) {
+
+        }
+      checks:
+        - type: test
+          name: Odd length
+          code: |
+            assertEqual(stats([3, 1, 2]), { min: 1, max: 3, mean: 2, median: 2 });
+        - type: test
+          name: Even length and rounding
+          code: |
+            assertEqual(stats([10, 2, 38, 23]), { min: 2, max: 38, mean: 18.25, median: 16.5 });
+            assertEqual(stats([1, 2, 2]), { min: 1, max: 2, mean: 1.67, median: 2 });
+        - type: test
+          name: Doesn't sort the caller's array
+          code: |
+            const data = [5, 1, 4];
+            stats(data);
+            assertEqual(data, [5, 1, 4]);
+      hints:
+        - "Sort a copy numerically: `const s = [...nums].sort((a, b) => a - b);` (the default sort compares as strings!)."
+        - "The middle index is `Math.floor(s.length / 2)`; for even lengths average `s[mid - 1]` and `s[mid]`."
+      solution: |
+        function stats(nums) {
+          const s = [...nums].sort((a, b) => a - b);
+          let sum = 0;
+          for (const n of s) sum += n;
+          const mid = Math.floor(s.length / 2);
+          const median = s.length % 2 === 0 ? (s[mid - 1] + s[mid]) / 2 : s[mid];
+          const round2 = (x) => Math.round(x * 100) / 100;
+          return { min: s[0], max: s[s.length - 1], mean: round2(sum / s.length), median: round2(median) };
+        }
+      wrong:
+        - |
+          function stats(nums) {
+            nums.sort();
+            const sum = nums.reduce((a, b) => a + b, 0);
+            const mid = Math.floor(nums.length / 2);
+            return { min: nums[0], max: nums[nums.length - 1], mean: Math.round(sum / nums.length * 100) / 100, median: nums[mid] };
+          }
+
+  - id: js-predict-loops
+    kind: predict
+    title: "Predict: loops and references"
+    objective: Trace loops and understand that arrays are shared by reference.
+    minutes: 7
+    body: Trace each loop carefully. The last part tests something surprising about arrays.
+    predict:
+      code: |
+        let out = "";
+        for (let i = 0; i < 3; i++) {
+          for (let j = 0; j <= i; j++) {
+            out += j;
+          }
+          out += "|";
+        }
+        console.log(out);
+
+        const a = [1, 2];
+        const b = a;
+        b.push(3);
+        console.log(a.length, a === b);
+        const c = [...a];
+        c.push(4);
+        console.log(a.length, c.length);
+        console.log([10, 9, 1].sort());
+      explain: |
+        - The inner loop runs i+1 times: `0|`, `01|`, `012|` → **0|01|012|**.
+        - `const b = a` doesn't copy the array; both names refer to the same array. Pushing via `b` changes `a` → **3 true**.
+        - `[...a]` makes a **copy**, so pushing to `c` doesn't affect `a` → **3 4**.
+        - `sort()` without a compare function sorts as **strings**: "1" < "10" < "9" → **[ 1, 10, 9 ]**. Use `sort((x, y) => x - y)` for numbers.
+
+  - id: js-debug-loops
+    kind: debug
+    title: "Debug: the off-by-one inventory"
+    objective: Find off-by-one errors and accidental mutation.
+    minutes: 10
+    body: |
+      Off-by-one errors (`<=` vs `<`, starting at 1 instead of 0) are among the most common bugs in any language. Check your loop's **first** and **last** iteration by hand.
+    exercise:
+      prompt: |
+        `lowStock(items, threshold)` gets an array of `[name, qty]` pairs and should return the **names** of items with quantity **at or below** the threshold, in order — without changing the input. Fix it.
+      starter: |
+        function lowStock(items, threshold) {
+          const result = items;
+          for (let i = 1; i <= items.length; i++) {
+            const [name, qty] = items[i];
+            if (qty < threshold) {
+              result.push(name);
+            }
+          }
+          return result;
+        }
+      checks:
+        - type: test
+          name: Finds low stock items
+          code: |
+            const items = [["pens", 2], ["pads", 10], ["ink", 5], ["tape", 0]];
+            assertEqual(lowStock(items, 5), ["pens", "ink", "tape"]);
+        - type: test
+          name: Doesn't modify the input
+          code: |
+            const items = [["a", 1]];
+            lowStock(items, 3);
+            assertEqual(items, [["a", 1]]);
+        - type: test
+          name: Empty input
+          code: |
+            assertEqual(lowStock([], 3), []);
+      hints:
+        - "Arrays start at index 0 and the last index is `length - 1`: use `for (let i = 0; i < items.length; i++)`."
+        - "`const result = items` doesn't copy — start with `const result = []`. And 'at or below' means `<=`."
+      solution: |
+        function lowStock(items, threshold) {
+          const result = [];
+          for (let i = 0; i < items.length; i++) {
+            const [name, qty] = items[i];
+            if (qty <= threshold) {
+              result.push(name);
+            }
+          }
+          return result;
+        }
+
+  - id: js-project-quiz
+    kind: project
+    title: "Project: quiz game engine"
+    objective: Build an interactive quiz program step by step.
+    minutes: 40
+    project:
+      entry: main.js
+      brief: |
+        Build a command-line quiz game. Questions are stored in an array; the program asks each question with `prompt()`, keeps score, and gives a summary with feedback.
+
+        The questions live in `questions.js` and are loaded with `require` — you'll learn about modules properly later; for now just use the line already provided.
+      files:
+        main.js: |
+          const questions = require("./questions.js");
+
+          // Milestone 1: ask every question and count correct answers
+
+        questions.js: |
+          module.exports = [
+            { q: "What is 2 + 2?", a: "4" },
+            { q: "Capital of France?", a: "Paris" },
+            { q: "Keyword for a constant variable?", a: "const" },
+            { q: "Result of typeof 42?", a: "number" },
+          ];
+      steps:
+        - title: Ask and score
+          instructions: |
+            Loop over `questions`, ask each one with `prompt(q + " ")`, and count how many answers are correct. Compare **ignoring case and surrounding spaces** (`answer.trim().toLowerCase()`). At the end print:
+
+            ```
+            Score: 3/4
+            ```
+          checks:
+            - { type: output, name: "3 right", stdin: "4\nparis\nlet\n NUMBER \n", expect: "Score: 3/4", match: contains }
+            - { type: output, name: "all wrong", stdin: "x\nx\nx\nx\n", expect: "Score: 0/4", match: contains }
+          hints:
+            - "`let score = 0; for (const item of questions) { const answer = prompt(item.q + \" \"); ... }`"
+            - "Compare `answer.trim().toLowerCase() === item.a.toLowerCase()`."
+          solution:
+            main.js: |
+              const questions = require("./questions.js");
+
+              let score = 0;
+              for (const item of questions) {
+                const answer = prompt(item.q + " ");
+                if (answer.trim().toLowerCase() === item.a.toLowerCase()) {
+                  score++;
+                }
+              }
+              console.log(`Score: ${score}/${questions.length}`);
+        - title: Feedback per question
+          instructions: |
+            After each answer, print `Correct!` or `Wrong — the answer is <a>.` (with an em dash —). Keep the final score line.
+          checks:
+            - type: output
+              name: Feedback lines
+              stdin: "4\nRome\nconst\nnumber\n"
+              expect: |
+                Correct!
+                Wrong — the answer is Paris.
+                Correct!
+                Correct!
+                Score: 3/4
+          hints:
+            - "Inside the loop use an if/else after comparing the answer."
+            - "`console.log(`Wrong — the answer is ${item.a}.`)` — copy the dash exactly."
+          solution:
+            main.js: |
+              const questions = require("./questions.js");
+
+              let score = 0;
+              for (const item of questions) {
+                const answer = prompt(item.q + " ");
+                if (answer.trim().toLowerCase() === item.a.toLowerCase()) {
+                  score++;
+                  console.log("Correct!");
+                } else {
+                  console.log(`Wrong — the answer is ${item.a}.`);
+                }
+              }
+              console.log(`Score: ${score}/${questions.length}`);
+        - title: Grade and review
+          instructions: |
+            After the score, print a rating based on the percentage: `Excellent` (100%), `Good` (75% or more), `Keep practising` (otherwise). Then, if any were wrong, print `Review:` followed by each missed question on its own line, indented with two spaces:
+
+            ```
+            Score: 2/4
+            Keep practising
+            Review:
+              Capital of France?
+              Result of typeof 42?
+            ```
+            Your program must keep working if questions are added to `questions.js`.
+          checks:
+            - type: output
+              name: Two wrong
+              stdin: "4\nRome\nconst\nstring\n"
+              expect: "Score: 2/4\nKeep practising\nReview:\n  Capital of France?\n  Result of typeof 42?"
+              match: contains
+            - type: test
+              name: Perfect score has no review
+              stdin: "4\nParis\nconst\nnumber\n"
+              code: |
+                assert(output.includes("Excellent"), "100% should print Excellent");
+                assert(!output.includes("Review:"), "Don't print Review: when nothing was missed");
+            - type: output
+              name: Good rating
+              stdin: "4\nParis\nconst\nx\n"
+              expect: "Score: 3/4\nGood"
+              match: contains
+          hints:
+            - "Collect missed questions in an array: `missed.push(item.q)` in the wrong branch."
+            - "`const pct = score / questions.length * 100;` then an if/else if chain for the rating; `if (missed.length > 0)` print the review."
+          solution:
+            main.js: |
+              const questions = require("./questions.js");
+
+              let score = 0;
+              const missed = [];
+              for (const item of questions) {
+                const answer = prompt(item.q + " ");
+                if (answer.trim().toLowerCase() === item.a.toLowerCase()) {
+                  score++;
+                  console.log("Correct!");
+                } else {
+                  missed.push(item.q);
+                  console.log(`Wrong — the answer is ${item.a}.`);
+                }
+              }
+              console.log(`Score: ${score}/${questions.length}`);
+              const pct = (score / questions.length) * 100;
+              if (pct === 100) {
+                console.log("Excellent");
+              } else if (pct >= 75) {
+                console.log("Good");
+              } else {
+                console.log("Keep practising");
+              }
+              if (missed.length > 0) {
+                console.log("Review:");
+                for (const q of missed) console.log(`  ${q}`);
+              }

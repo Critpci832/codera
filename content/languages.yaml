@@ -1,0 +1,308 @@
+# CODERA language catalog.
+# status: full = complete course with runnable code; early = runnable, course still growing;
+# development = curriculum planned, NO lessons or runtime yet (shown honestly as such in the app).
+
+- id: python
+  name: Python
+  status: full
+  runtime: python
+  editor: python
+  color: "#3572A5"
+  abbr: Py
+  courseId: python
+  tagline: Readable, versatile, great first language
+  description: The most popular first language. Used for automation, data analysis, web back-ends, science and AI. Clean syntax lets you focus on thinking like a programmer.
+  goodFor: [data, automation, general, apps, games]
+  runtimeNote: Python 3.12 is downloaded once (~21 MB) the first time you run code
+
+- id: javascript
+  name: JavaScript
+  status: full
+  runtime: node
+  editor: javascript
+  color: "#C9A400"
+  abbr: JS
+  courseId: javascript
+  tagline: The language of the web — browsers, servers and tools
+  description: Runs in every browser and on servers with Node.js. Learn the language itself — values, functions, objects, arrays, classes, async code and modules — with programs that run instantly.
+  goodFor: [web, apps, automation, games]
+  runtimeNote: Runs on the Node.js engine bundled with CODERA
+
+- id: typescript
+  name: TypeScript
+  status: early
+  runtime: typescript
+  editor: typescript
+  color: "#3178C6"
+  abbr: TS
+  courseId: typescript
+  tagline: JavaScript with types that catch bugs before you run
+  description: Adds a type system on top of JavaScript. Learn annotations, interfaces, unions, narrowing and generics, with the real TypeScript compiler checking your code. Best taken after the JavaScript fundamentals.
+  goodFor: [web, apps]
+  runtimeNote: Real TypeScript compiler bundled; early access — more modules are being added
+
+- id: html
+  name: HTML & CSS
+  status: full
+  runtime: browser
+  editor: html
+  color: "#E34C26"
+  abbr: </>
+  courseId: html
+  tagline: Build and style web pages with a live preview
+  description: Structure content with semantic HTML, style it with CSS, lay it out with Flexbox and Grid, make it responsive and bring it to life with a little JavaScript — all with an instant live preview.
+  goodFor: [web]
+  runtimeNote: Live preview rendered by the bundled Chromium engine
+
+- id: sql
+  name: SQL
+  status: full
+  runtime: sqljs
+  editor: sql
+  color: "#0E7C86"
+  abbr: SQL
+  courseId: sql
+  tagline: Ask questions of data in real databases
+  description: Query, filter, join, aggregate and modify data in a real SQLite database inside the app. Every lesson has its own sample database you can explore and reset.
+  goodFor: [data, apps]
+  runtimeNote: Real SQLite engine (WebAssembly) bundled — works offline
+
+- id: java
+  name: Java
+  status: development
+  runtime: null
+  editor: text
+  color: "#B07219"
+  abbr: Jv
+  tagline: Strongly typed, object-oriented, everywhere in enterprise and Android
+  description: A statically typed, class-based language running on the JVM. The course will teach object-oriented design from the ground up.
+  goodFor: [apps]
+  plannedRuntime: Eclipse Temurin JDK 21 (Adoptium), downloaded on first use and verified by SHA-256; compile with javac, run with java.
+  plannedOutline:
+    - { level: beginner, title: Classes from line one, topics: [the main method, primitive types vs objects, String methods, Scanner input, if/switch, loops] }
+    - { level: beginner, title: Methods and arrays, topics: [static methods, overloading, arrays, enhanced for, debugging NullPointerException] }
+    - { level: intermediate, title: Object-oriented design, topics: [encapsulation, constructors, inheritance, interfaces, polymorphism, records] }
+    - { level: intermediate, title: Collections and generics, topics: [ArrayList, HashMap, Set, generics, Comparable/Comparator] }
+    - { level: advanced, title: Modern Java, topics: [lambdas, streams, Optional, exceptions and checked exceptions, file I/O with java.nio] }
+    - { level: advanced, title: "Project: library management system", topics: [packages, JUnit tests, layered design] }
+
+- id: rust
+  name: Rust
+  status: development
+  runtime: null
+  editor: text
+  color: "#DEA584"
+  abbr: Rs
+  tagline: Fast, memory-safe systems programming
+  description: Rust gives low-level control without memory bugs, enforced by its ownership system. The course will focus on building an intuition for ownership and borrowing.
+  goodFor: [apps]
+  plannedRuntime: Rust toolchain (rustc + cargo) installed via the official rustup distribution on first use.
+  plannedOutline:
+    - { level: beginner, title: Rust basics, topics: [let and mut, scalar types, functions, expressions vs statements, if/loop/while/for] }
+    - { level: beginner, title: Ownership, topics: [moves, clones, borrowing, mutable references, slices, reading borrow-checker errors] }
+    - { level: intermediate, title: Data modelling, topics: [structs, enums, match, Option, Result, the ? operator] }
+    - { level: intermediate, title: Collections and traits, topics: [Vec, HashMap, String vs &str, traits, generics, iterators] }
+    - { level: advanced, title: Lifetimes and smart pointers, topics: [lifetime annotations, Box, Rc, RefCell, error types] }
+    - { level: advanced, title: "Project: command-line text tool", topics: [modules, cargo test, file I/O, argument parsing] }
+
+- id: c
+  name: C
+  status: development
+  runtime: null
+  editor: text
+  color: "#555555"
+  abbr: C
+  tagline: The foundation of operating systems and embedded devices
+  description: C shows how computers really work — memory, pointers and compilation. The course will build careful habits for manual memory management.
+  goodFor: [apps]
+  plannedRuntime: A bundled MinGW-w64 GCC toolchain (downloaded on first use, ~70 MB) compiling with warnings enabled and AddressSanitizer where available.
+  plannedOutline:
+    - { level: beginner, title: Compiling your first programs, topics: [main, printf, compiling vs running, int/double/char, scanf safely] }
+    - { level: beginner, title: Control flow and functions, topics: [if/switch, loops, function prototypes, header files] }
+    - { level: intermediate, title: Pointers and arrays, topics: [addresses, dereferencing, pointer arithmetic, arrays decay, strings as char arrays] }
+    - { level: intermediate, title: Memory, topics: [malloc/free, leaks, dangling pointers, structs, typedef] }
+    - { level: advanced, title: Files and the preprocessor, topics: [fopen/fgets, error handling with errno, macros, multi-file builds] }
+    - { level: advanced, title: "Project: text adventure engine", topics: [data structures, linked lists, Makefile-style builds] }
+
+- id: cpp
+  name: C++
+  status: development
+  runtime: null
+  editor: text
+  color: "#F34B7D"
+  abbr: C++
+  tagline: High-performance software, games and engines
+  description: Modern C++ (C++20) with an emphasis on RAII, the standard library and value semantics rather than raw pointers.
+  goodFor: [games, apps]
+  plannedRuntime: Shared MinGW-w64 GCC/G++ toolchain with the C course, compiling with -std=c++20.
+  plannedOutline:
+    - { level: beginner, title: Modern C++ fundamentals, topics: [iostream, auto, std::string, references, range-for] }
+    - { level: beginner, title: Functions and the STL, topics: [std::vector, std::array, overloading, const correctness] }
+    - { level: intermediate, title: Classes and RAII, topics: [constructors/destructors, rule of zero, operator overloading] }
+    - { level: intermediate, title: Containers and algorithms, topics: [std::map, std::unordered_map, iterators, <algorithm>, lambdas] }
+    - { level: advanced, title: Templates and ownership, topics: [function templates, class templates, unique_ptr, shared_ptr, move semantics] }
+    - { level: advanced, title: "Project: particle simulation", topics: [performance, testing, header/source split] }
+
+- id: csharp
+  name: C#
+  status: development
+  runtime: null
+  editor: text
+  color: "#178600"
+  abbr: C#
+  tagline: Desktop apps, games with Unity and web services
+  description: A modern, statically typed language from Microsoft. The course will use top-level programs and progress to classes, LINQ and async.
+  goodFor: [games, apps]
+  plannedRuntime: .NET 8 SDK downloaded on first use from Microsoft's official dotnet-install distribution.
+  plannedOutline:
+    - { level: beginner, title: C# basics, topics: [top-level statements, var, string interpolation, Console.ReadLine, if/switch expressions] }
+    - { level: beginner, title: Methods and collections, topics: [methods, arrays, List<T>, foreach, Dictionary] }
+    - { level: intermediate, title: Classes and records, topics: [properties, constructors, inheritance, interfaces, records, nullable reference types] }
+    - { level: intermediate, title: LINQ, topics: [Where/Select/OrderBy, query syntax, grouping, deferred execution] }
+    - { level: advanced, title: Async and files, topics: [async/await, Task, File APIs, exceptions, unit testing with xUnit] }
+    - { level: advanced, title: "Project: expense tracker", topics: [JSON serialisation, separation of concerns] }
+
+- id: go
+  name: Go
+  status: development
+  runtime: null
+  editor: text
+  color: "#00ADD8"
+  abbr: Go
+  tagline: Simple, fast services and command-line tools
+  description: Go favours simplicity, fast compilation and built-in concurrency. The course will emphasise idiomatic error handling and goroutines.
+  goodFor: [apps, automation]
+  plannedRuntime: Official Go toolchain zip from go.dev, verified by SHA-256, downloaded on first use.
+  plannedOutline:
+    - { level: beginner, title: Go basics, topics: [packages, fmt, variables and :=, types, for (the only loop), if/switch] }
+    - { level: beginner, title: Functions and collections, topics: [multiple return values, slices, maps, range] }
+    - { level: intermediate, title: Types and errors, topics: [structs, methods, interfaces, error values, errors.Is] }
+    - { level: intermediate, title: Packages and testing, topics: [modules, go test, table-driven tests] }
+    - { level: advanced, title: Concurrency, topics: [goroutines, channels, select, sync.WaitGroup, mutexes] }
+    - { level: advanced, title: "Project: concurrent link checker", topics: [worker pools, context, structured output] }
+
+- id: ruby
+  name: Ruby
+  status: development
+  runtime: null
+  editor: text
+  color: "#CC342D"
+  abbr: Rb
+  tagline: Expressive and friendly, the language behind Rails
+  description: Ruby is designed for programmer happiness. The course will lean into blocks, iterators and object-oriented design.
+  goodFor: [web, automation]
+  plannedRuntime: Portable Ruby from the RubyInstaller project, downloaded on first use.
+  plannedOutline:
+    - { level: beginner, title: Ruby basics, topics: [puts and gets, everything is an object, strings and symbols, conditionals] }
+    - { level: beginner, title: Collections and blocks, topics: [arrays, hashes, each/map/select, blocks and yield] }
+    - { level: intermediate, title: Classes and modules, topics: [attr_accessor, inheritance, mixins, Comparable, Enumerable] }
+    - { level: advanced, title: Idiomatic Ruby, topics: [procs and lambdas, exceptions, file handling, minitest] }
+    - { level: advanced, title: "Project: to-do CLI", topics: [JSON persistence, refactoring] }
+
+- id: php
+  name: PHP
+  status: development
+  runtime: null
+  editor: text
+  color: "#4F5D95"
+  abbr: PHP
+  tagline: Server-side scripting that powers much of the web
+  description: Modern PHP 8 with strict types, from scripts to building small web back-ends.
+  goodFor: [web]
+  plannedRuntime: Official PHP for Windows zip (windows.php.net), verified by SHA-256, with php -S for a built-in preview server.
+  plannedOutline:
+    - { level: beginner, title: PHP basics, topics: [echo, variables, strings, arrays, control flow] }
+    - { level: intermediate, title: Functions and types, topics: [declare(strict_types=1), type declarations, associative arrays, match] }
+    - { level: intermediate, title: Classes, topics: [constructor promotion, interfaces, enums, readonly properties] }
+    - { level: advanced, title: Web basics, topics: [forms, $_GET/$_POST, escaping output, PDO with SQLite] }
+    - { level: advanced, title: "Project: guestbook", topics: [validation, prepared statements, templates] }
+
+- id: kotlin
+  name: Kotlin
+  status: development
+  runtime: null
+  editor: text
+  color: "#A97BFF"
+  abbr: Kt
+  tagline: Concise, safe and the modern choice for Android
+  description: Kotlin runs on the JVM with null-safety built into its type system. The course will share the Java course's JDK.
+  goodFor: [apps]
+  plannedRuntime: Kotlin compiler (kotlinc) from JetBrains' GitHub releases plus the shared Temurin JDK.
+  plannedOutline:
+    - { level: beginner, title: Kotlin basics, topics: [val vs var, type inference, string templates, when, ranges] }
+    - { level: intermediate, title: Null safety and functions, topics: ["?, ?., ?:", default/named arguments, lambdas, higher-order functions] }
+    - { level: intermediate, title: Classes, topics: [data classes, sealed classes, objects, extension functions] }
+    - { level: advanced, title: Collections and coroutines, topics: [collection operations, sequences, coroutine basics] }
+    - { level: advanced, title: "Project: quiz game", topics: [state modelling with sealed classes, testing] }
+
+- id: dart
+  name: Dart
+  status: development
+  runtime: null
+  editor: text
+  color: "#00B4AB"
+  abbr: Dt
+  tagline: The language behind Flutter apps
+  description: A client-optimised language with sound null safety. The course will prepare learners for Flutter without requiring it.
+  goodFor: [apps]
+  plannedRuntime: Dart SDK zip from the official dart.dev archive, verified by SHA-256.
+  plannedOutline:
+    - { level: beginner, title: Dart basics, topics: [main, var/final/const, strings, lists, maps, control flow] }
+    - { level: intermediate, title: Functions and null safety, topics: [arrow functions, optional parameters, nullable types, late] }
+    - { level: intermediate, title: Classes, topics: [constructors, named constructors, mixins, abstract classes] }
+    - { level: advanced, title: Async Dart, topics: [Future, async/await, Stream] }
+    - { level: advanced, title: "Project: inventory manager", topics: [JSON, testing with package:test] }
+
+- id: lua
+  name: Lua
+  status: development
+  runtime: null
+  editor: lua
+  color: "#000080"
+  abbr: Lua
+  tagline: Tiny, fast scripting language used in games
+  description: Lua is embedded in games and tools worldwide. The course will centre on tables — Lua's one data structure — and game-style scripting.
+  goodFor: [games]
+  plannedRuntime: Official Lua 5.4 binaries, small enough (<1 MB) to bundle with CODERA.
+  plannedOutline:
+    - { level: beginner, title: Lua basics, topics: [print, local variables, nil, strings, if/while/for] }
+    - { level: intermediate, title: Tables, topics: [arrays, dictionaries, ipairs/pairs, nested tables] }
+    - { level: intermediate, title: Functions, topics: [first-class functions, closures, varargs, multiple returns] }
+    - { level: advanced, title: Metatables and OOP, topics: [metatables, __index, classes with metatables, modules] }
+    - { level: advanced, title: "Project: turn-based battle", topics: [game loops, state machines] }
+
+- id: r
+  name: R
+  status: development
+  runtime: null
+  editor: text
+  color: "#198CE7"
+  abbr: R
+  tagline: Statistics and data analysis
+  description: R is built for statistics. The course will cover vectors, data frames and summarising data, using base R so no packages are needed.
+  goodFor: [data]
+  plannedRuntime: Portable R for Windows from CRAN, downloaded on first use (~90 MB).
+  plannedOutline:
+    - { level: beginner, title: R basics, topics: [vectors, vectorised arithmetic, c(), seq, indexing] }
+    - { level: beginner, title: Data frames, topics: [creating, selecting columns, filtering rows, summary] }
+    - { level: intermediate, title: Functions and apply, topics: [writing functions, sapply/lapply, factors] }
+    - { level: intermediate, title: Statistics, topics: [mean/median/sd, tables, correlation, simple regression with lm] }
+    - { level: advanced, title: "Project: survey analysis", topics: [reading CSV, aggregate, reporting results] }
+
+- id: powershell
+  name: PowerShell
+  status: development
+  runtime: null
+  editor: text
+  color: "#012456"
+  abbr: PS
+  tagline: Automate Windows administration
+  description: PowerShell is the Windows automation shell. The course will cover the object pipeline and safe scripting practices.
+  goodFor: [automation]
+  plannedRuntime: PowerShell 7 portable zip from Microsoft's GitHub releases (runs in a restricted lesson folder).
+  plannedOutline:
+    - { level: beginner, title: The shell, topics: [cmdlets, Verb-Noun naming, Get-Help, variables, the pipeline] }
+    - { level: intermediate, title: Objects in the pipeline, topics: [Where-Object, Select-Object, Sort-Object, formatting output] }
+    - { level: intermediate, title: Scripting, topics: [if/switch, loops, functions, parameters, error handling] }
+    - { level: advanced, title: Files and automation, topics: [Get-ChildItem, Import-Csv, Export-Csv, scheduled tasks (concepts)] }
+    - { level: advanced, title: "Project: file organiser", topics: [-WhatIf, logging, testing with Pester] }

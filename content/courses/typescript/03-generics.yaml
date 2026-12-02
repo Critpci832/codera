@@ -1,0 +1,442 @@
+id: ts-generics
+title: Generics and utility types
+level: advanced
+summary: Write reusable generic functions and types, and transform types with utility types.
+lessons:
+  - id: ts-generic-functions
+    kind: lesson
+    title: Generic functions
+    objective: Write functions that work for any type while keeping type information.
+    minutes: 16
+    body: |
+      Some functions work for **any** type — but you don't want to lose type information by using `any`. **Generics** add a type parameter:
+
+      ```ts
+      function first<T>(items: T[]): T | undefined {
+        return items[0];
+      }
+      const n = first([1, 2, 3]);        // T inferred as number → n: number | undefined
+      const s = first(["a", "b"]);       // s: string | undefined
+      ```
+
+      `T` is a placeholder filled in at each call, usually inferred from the arguments.
+
+      **Constraints** limit what `T` can be, so you can use its properties:
+
+      ```ts
+      function longest<T extends { length: number }>(a: T, b: T): T {
+        return a.length >= b.length ? a : b;
+      }
+      longest("hello", "hi");     // works on strings
+      longest([1, 2], [1, 2, 3]); // and arrays
+      ```
+
+      `keyof T` is the union of T's property names, which lets you write type-safe property access:
+
+      ```ts
+      function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
+        return items.map(item => item[key]);
+      }
+      ```
+    example:
+      code: |
+        function groupBy<T, K extends string>(items: T[], keyFn: (item: T) => K): Record<K, T[]> {
+          const out = {} as Record<K, T[]>;
+          for (const item of items) (out[keyFn(item)] ??= []).push(item);
+          return out;
+        }
+        const words = ["apple", "avocado", "banana"];
+        const byLetter = groupBy(words, w => w[0]);
+        console.log(byLetter);
+    exercise:
+      prompt: |
+        Write these generic functions:
+
+        1. `last<T>(items: T[]): T | undefined`
+        2. `uniqueBy<T, K>(items: T[], key: (item: T) => K): T[]` — keeps the first item for each key
+        3. `pluck<T, K extends keyof T>(items: T[], key: K): T[K][]`
+        4. `maxBy<T>(items: T[], score: (item: T) => number): T | undefined`
+      starter: |
+        function last() {
+
+        }
+
+        function uniqueBy() {
+
+        }
+
+        function pluck() {
+
+        }
+
+        function maxBy() {
+
+        }
+      checks:
+        - type: test
+          name: last and maxBy
+          code: |
+            assertEqual(last([1, 2, 3]), 3); assertEqual(last([]), undefined);
+            assertEqual(maxBy([{ n: "a", s: 2 }, { n: "b", s: 9 }, { n: "c", s: 9 }], x => x.s), { n: "b", s: 9 });
+            assertEqual(maxBy([], x => 0), undefined);
+        - type: test
+          name: uniqueBy and pluck
+          code: |
+            assertEqual(uniqueBy([{ id: 1, v: "a" }, { id: 2, v: "b" }, { id: 1, v: "c" }], x => x.id), [{ id: 1, v: "a" }, { id: 2, v: "b" }]);
+            assertEqual(pluck([{ name: "Ada", age: 36 }, { name: "Lin", age: 29 }], "name"), ["Ada", "Lin"]);
+        - type: source
+          name: Uses generics with a keyof constraint
+          pattern: "pluck\\s*<\\s*T\\s*,\\s*K\\s+extends\\s+keyof\\s+T\\s*>"
+          message: "Declare pluck<T, K extends keyof T>(items: T[], key: K): T[K][]"
+      hints:
+        - "Signatures first: `function last<T>(items: T[]): T | undefined { return items[items.length - 1]; }`."
+        - "`uniqueBy`: keep a `Set<K>` of seen keys. `maxBy`: loop keeping the best item and best score."
+      solution: |
+        function last<T>(items: T[]): T | undefined {
+          return items[items.length - 1];
+        }
+
+        function uniqueBy<T, K>(items: T[], key: (item: T) => K): T[] {
+          const seen = new Set<K>();
+          const out: T[] = [];
+          for (const item of items) {
+            const k = key(item);
+            if (!seen.has(k)) {
+              seen.add(k);
+              out.push(item);
+            }
+          }
+          return out;
+        }
+
+        function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
+          return items.map((item) => item[key]);
+        }
+
+        function maxBy<T>(items: T[], score: (item: T) => number): T | undefined {
+          let best: T | undefined;
+          let bestScore = -Infinity;
+          for (const item of items) {
+            const s = score(item);
+            if (s > bestScore) {
+              best = item;
+              bestScore = s;
+            }
+          }
+          return best;
+        }
+
+  - id: ts-utility-types
+    kind: lesson
+    title: Utility types
+    objective: Derive new types from existing ones with Partial, Pick, Omit, Record and Readonly.
+    minutes: 15
+    body: |
+      TypeScript ships **utility types** that transform other types — so you define a shape once and derive variations:
+
+      | Utility | Meaning |
+      |---|---|
+      | `Partial<T>` | all properties optional (great for updates) |
+      | `Required<T>` | all properties required |
+      | `Readonly<T>` | all properties readonly |
+      | `Pick<T, "a" \| "b">` | only those properties |
+      | `Omit<T, "id">` | everything except those |
+      | `Record<K, V>` | an object with keys K and values V |
+      | `ReturnType<typeof fn>` | the return type of a function |
+
+      ```ts
+      interface User { id: number; name: string; email: string; admin: boolean }
+
+      type NewUser = Omit<User, "id">;                  // what a sign-up form provides
+      type UserUpdate = Partial<Omit<User, "id">>;      // any subset of editable fields
+      type PublicUser = Pick<User, "id" | "name">;
+      ```
+    example:
+      code: |
+        interface Task { id: number; title: string; done: boolean }
+        type TaskPatch = Partial<Omit<Task, "id">>;
+
+        function update(task: Task, patch: TaskPatch): Task {
+          return { ...task, ...patch };
+        }
+        const t: Task = { id: 1, title: "Write tests", done: false };
+        console.log(update(t, { done: true }));
+        const counts: Record<"todo" | "done", number> = { todo: 3, done: 5 };
+        console.log(counts);
+    exercise:
+      prompt: |
+        Using the `Contact` interface, define (with utility types, not by re-typing properties):
+
+        - `NewContact` — a Contact without `id` and `createdAt`
+        - `ContactPatch` — any subset of `name`, `email` and `phone`
+
+        Then implement an in-memory `ContactBook` class with:
+        - `add(c: NewContact): Contact` — assigns ids 1, 2, 3… and `createdAt: "2026-01-01"`
+        - `update(id: number, patch: ContactPatch): Contact` — throws `Error("Not found")` for unknown ids
+        - `byLetter(): Record<string, string[]>` — first letter of the name (uppercase) → names, sorted
+      starter: |
+        interface Contact {
+          id: number;
+          name: string;
+          email: string;
+          phone?: string;
+          createdAt: string;
+        }
+
+        type NewContact = 
+        type ContactPatch = 
+
+        class ContactBook {
+
+        }
+      checks:
+        - type: test
+          name: add and update
+          code: |
+            const b = new ContactBook();
+            const a = b.add({ name: "ada", email: "a@x.io" });
+            assertEqual(a, { id: 1, name: "ada", email: "a@x.io", createdAt: "2026-01-01" });
+            assertEqual(b.add({ name: "Lin", email: "l@x.io", phone: "123" }).id, 2);
+            assertEqual(b.update(1, { phone: "999" }).phone, "999");
+            let m = null; try { b.update(9, {}); } catch (e) { m = e.message; }
+            assertEqual(m, "Not found");
+        - type: test
+          name: byLetter
+          code: |
+            const b = new ContactBook();
+            for (const n of ["Lin", "ada", "Alan", "bo"]) b.add({ name: n, email: n + "@x" });
+            assertEqual(b.byLetter(), { A: ["Alan", "ada"], B: ["bo"], L: ["Lin"] });
+        - type: source
+          name: Types derived with utility types
+          pattern: "NewContact\\s*=\\s*Omit<\\s*Contact[\\s\\S]*ContactPatch\\s*=\\s*Partial<\\s*Pick<\\s*Contact"
+          message: "Use Omit<Contact, ...> for NewContact and Partial<Pick<Contact, ...>> for ContactPatch."
+      hints:
+        - "`type NewContact = Omit<Contact, \"id\" | \"createdAt\">;` and `type ContactPatch = Partial<Pick<Contact, \"name\" | \"email\" | \"phone\">>;`"
+        - "Store contacts in a `Map<number, Contact>`. For `byLetter`, build a `Record<string, string[]>`, then sort each list (default sort puts capitals first)."
+      solution: |
+        interface Contact {
+          id: number;
+          name: string;
+          email: string;
+          phone?: string;
+          createdAt: string;
+        }
+
+        type NewContact = Omit<Contact, "id" | "createdAt">;
+        type ContactPatch = Partial<Pick<Contact, "name" | "email" | "phone">>;
+
+        class ContactBook {
+          private contacts = new Map<number, Contact>();
+          private nextId = 1;
+
+          add(c: NewContact): Contact {
+            const contact: Contact = { ...c, id: this.nextId++, createdAt: "2026-01-01" };
+            this.contacts.set(contact.id, contact);
+            return { ...contact };
+          }
+
+          update(id: number, patch: ContactPatch): Contact {
+            const existing = this.contacts.get(id);
+            if (!existing) throw new Error("Not found");
+            const updated: Contact = { ...existing, ...patch };
+            this.contacts.set(id, updated);
+            return { ...updated };
+          }
+
+          byLetter(): Record<string, string[]> {
+            const out: Record<string, string[]> = {};
+            for (const { name } of this.contacts.values()) {
+              const letter = name[0].toUpperCase();
+              (out[letter] ??= []).push(name);
+            }
+            for (const list of Object.values(out)) list.sort();
+            return out;
+          }
+        }
+
+  - id: ts-project-store
+    kind: project
+    title: "Project: a typed event store"
+    objective: Combine discriminated unions, generics and modules in a small multi-file library.
+    minutes: 60
+    project:
+      entry: main.ts
+      brief: |
+        Build a tiny, strongly typed **event store** for a shopping basket, split across modules with ES `import`/`export`:
+
+        - `events.ts` — the event types (a discriminated union)
+        - `store.ts` — a generic `Store<S, E>` that folds events into state
+        - `main.ts` — wires it together
+
+        Event sourcing (storing *what happened* and deriving state from it) is a real architecture used in banking and collaborative apps — and types make it safe.
+      files:
+        main.ts: |
+          // Milestone 3
+          export {};
+        events.ts: |
+          // Milestone 1
+          export {};
+        store.ts: |
+          // Milestone 2
+          export {};
+      steps:
+        - title: Events and the reducer
+          instructions: |
+            In `events.ts`, export:
+
+            - `type BasketEvent` — a discriminated union on `type`: `{ type: "added"; sku: string; qty: number; price: number }`, `{ type: "removed"; sku: string }`, `{ type: "cleared" }`
+            - `interface Basket { lines: Record<string, { qty: number; price: number }> }`
+            - `function applyEvent(state: Basket, event: BasketEvent): Basket` — **returns a new state** (don't mutate): `added` adds the qty to an existing line (keeping the latest price) or creates it; `removed` deletes the line; `cleared` empties the basket. Include an exhaustive `never` check.
+          checks:
+            - type: test
+              name: applyEvent
+              code: |
+                const { applyEvent } = require("./events.js");
+                let s = { lines: {} };
+                const s0 = s;
+                s = applyEvent(s, { type: "added", sku: "pen", qty: 2, price: 1.5 });
+                s = applyEvent(s, { type: "added", sku: "pen", qty: 1, price: 1.25 });
+                s = applyEvent(s, { type: "added", sku: "pad", qty: 1, price: 3 });
+                assertEqual(s, { lines: { pen: { qty: 3, price: 1.25 }, pad: { qty: 1, price: 3 } } });
+                assertEqual(s0, { lines: {} }, "applyEvent must not mutate the previous state");
+                assertEqual(applyEvent(s, { type: "removed", sku: "pen" }), { lines: { pad: { qty: 1, price: 3 } } });
+                assertEqual(applyEvent(s, { type: "cleared" }), { lines: {} });
+            - type: source
+              name: Exhaustive switch
+              file: events.ts
+              pattern: ":\\s*never\\s*="
+              message: Add a never-typed exhaustiveness check.
+          hints:
+            - "`case \"added\": { const prev = state.lines[event.sku]; return { lines: { ...state.lines, [event.sku]: { qty: (prev?.qty ?? 0) + event.qty, price: event.price } } }; }`"
+            - "For `removed`, copy the lines and `delete copy[event.sku]`. Remember to `export` each declaration."
+          solution:
+            events.ts: |
+              export type BasketEvent =
+                | { type: "added"; sku: string; qty: number; price: number }
+                | { type: "removed"; sku: string }
+                | { type: "cleared" };
+
+              export interface Basket {
+                lines: Record<string, { qty: number; price: number }>;
+              }
+
+              export function applyEvent(state: Basket, event: BasketEvent): Basket {
+                switch (event.type) {
+                  case "added": {
+                    const prev = state.lines[event.sku];
+                    return { lines: { ...state.lines, [event.sku]: { qty: (prev?.qty ?? 0) + event.qty, price: event.price } } };
+                  }
+                  case "removed": {
+                    const lines = { ...state.lines };
+                    delete lines[event.sku];
+                    return { lines };
+                  }
+                  case "cleared":
+                    return { lines: {} };
+                  default: {
+                    const unreachable: never = event;
+                    throw new Error(`Unknown event ${JSON.stringify(unreachable)}`);
+                  }
+                }
+              }
+        - title: A generic store
+          instructions: |
+            In `store.ts`, export a generic class `Store<S, E>`:
+
+            - `constructor(initial: S, reducer: (state: S, event: E) => S)`
+            - `dispatch(event: E): void` — records the event and updates the state
+            - getter `state: S`
+            - `history(): readonly E[]` — the events so far (a copy)
+            - `replay(count: number): S` — the state after only the first `count` events (computed from the initial state)
+          checks:
+            - type: test
+              name: Store works generically
+              code: |
+                const { Store } = require("./store.js");
+                const s = new Store(0, (n, e) => n + e);
+                s.dispatch(5); s.dispatch(-2); s.dispatch(10);
+                assertEqual(s.state, 13);
+                assertEqual(s.history(), [5, -2, 10]);
+                assertEqual(s.replay(2), 3);
+                assertEqual(s.replay(0), 0);
+                const h = s.history(); h.push(99);
+                assertEqual(s.history().length, 3, "history() should return a copy");
+            - type: source
+              name: Generic class
+              file: store.ts
+              pattern: "export\\s+class\\s+Store\\s*<\\s*S\\s*,\\s*E\\s*>"
+              message: "Declare `export class Store<S, E>`."
+          hints:
+            - "Keep `private events: E[] = []` and `private current: S`, set from `initial` in the constructor (store `initial` and `reducer` as private readonly parameter properties)."
+            - "`replay(count) { return this.events.slice(0, count).reduce(this.reducer, this.initial); }`"
+          solution:
+            store.ts: |
+              export class Store<S, E> {
+                private events: E[] = [];
+                private current: S;
+
+                constructor(private readonly initial: S, private readonly reducer: (state: S, event: E) => S) {
+                  this.current = initial;
+                }
+
+                dispatch(event: E): void {
+                  this.events.push(event);
+                  this.current = this.reducer(this.current, event);
+                }
+
+                get state(): S {
+                  return this.current;
+                }
+
+                history(): readonly E[] {
+                  return [...this.events];
+                }
+
+                replay(count: number): S {
+                  return this.events.slice(0, count).reduce(this.reducer, this.initial);
+                }
+              }
+        - title: Wire it up
+          instructions: |
+            In `main.ts`, import `Store` and the events module, create a `Store<Basket, BasketEvent>` with an empty basket, and dispatch:
+
+            1. added `pen` × 2 at 1.50
+            2. added `pad` × 1 at 3.00
+            3. removed `pen`
+            4. added `ink` × 3 at 2.25
+
+            Then export a function `total(b: Basket): number` (sum of qty × price) and print:
+
+            ```
+            Events: 4
+            Total: 9.75
+            After 2 events: 6.00
+            ```
+          checks:
+            - { type: output, name: Program output, expect: "Events: 4\nTotal: 9.75\nAfter 2 events: 6.00" }
+            - type: source
+              name: Uses ES imports
+              file: main.ts
+              pattern: "import\\s*\\{[^}]*Store[^}]*\\}\\s*from\\s*[\"']\\./store[\"']"
+              message: 'Import Store with `import { Store } from "./store";`'
+          hints:
+            - "`import { Store } from \"./store\"; import { applyEvent, Basket, BasketEvent } from \"./events\";`"
+            - "`const store = new Store<Basket, BasketEvent>({ lines: {} }, applyEvent);` then dispatch the events, and format with `toFixed(2)`."
+          solution:
+            main.ts: |
+              import { Store } from "./store";
+              import { applyEvent, Basket, BasketEvent } from "./events";
+
+              export function total(b: Basket): number {
+                return Object.values(b.lines).reduce((sum, line) => sum + line.qty * line.price, 0);
+              }
+
+              const store = new Store<Basket, BasketEvent>({ lines: {} }, applyEvent);
+              store.dispatch({ type: "added", sku: "pen", qty: 2, price: 1.5 });
+              store.dispatch({ type: "added", sku: "pad", qty: 1, price: 3 });
+              store.dispatch({ type: "removed", sku: "pen" });
+              store.dispatch({ type: "added", sku: "ink", qty: 3, price: 2.25 });
+
+              console.log(`Events: ${store.history().length}`);
+              console.log(`Total: ${total(store.state).toFixed(2)}`);
+              console.log(`After 2 events: ${total(store.replay(2)).toFixed(2)}`);

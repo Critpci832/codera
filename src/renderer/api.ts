@@ -1,0 +1,28 @@
+import type { AppState, Catalog, CheckReport, CheckRequest, Course, RunExit, RunRequest, RuntimeProgress, RuntimeStatus } from '../shared/types';
+
+export interface CoderaApi {
+  catalog(): Promise<Catalog>;
+  course(id: string): Promise<Course>;
+  getState(): Promise<AppState>;
+  setState(s: AppState): void;
+  info(): Promise<{ version: string; platform: string; arch: string; userData: string; contentDir: string; electron: string }>;
+  openDataFolder(): Promise<void>;
+  openExternal(url: string): Promise<void>;
+  setTheme(t: string): void;
+  run(req: RunRequest): Promise<{ ok: boolean; runtimeMissing?: string; error?: string }>;
+  stdin(runId: string, data: string): void;
+  eof(runId: string): void;
+  stop(runId: string): void;
+  onRunData(cb: (p: { runId: string; stream: 'stdout' | 'stderr' | 'system'; data: string }) => void): () => void;
+  onRunExit(cb: (p: RunExit) => void): () => void;
+  check(req: CheckRequest): Promise<{ ok: boolean; report?: CheckReport; runtimeMissing?: string; error?: string }>;
+  runtimeStatus(): Promise<RuntimeStatus[]>;
+  installRuntime(id: string): Promise<{ ok: boolean; error?: string }>;
+  cancelRuntime(id: string): void;
+  removeRuntime(id: string): Promise<RuntimeStatus[]>;
+  onRuntimeProgress(cb: (p: RuntimeProgress) => void): () => void;
+  exportCourse(p: { courseTitle: string; files: Record<string, string> }): Promise<{ ok: boolean; path?: string }>;
+}
+
+declare global { interface Window { codera: CoderaApi } }
+export const api = (): CoderaApi => window.codera;

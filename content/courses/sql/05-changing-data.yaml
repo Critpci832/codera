@@ -1,0 +1,270 @@
+id: sql-changing
+title: Designing tables and changing data
+level: advanced
+summary: Create tables with constraints, insert, update and delete safely, and use transactions.
+lessons:
+  - id: sql-create-table
+    kind: lesson
+    title: Creating tables and constraints
+    objective: Design a table with appropriate types, keys and constraints.
+    minutes: 16
+    body: |
+      ```sql
+      CREATE TABLE reviews (
+        id INTEGER PRIMARY KEY,
+        book_id INTEGER NOT NULL REFERENCES books(id),
+        rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+        comment TEXT,
+        created TEXT NOT NULL DEFAULT (date('now')),
+        UNIQUE (book_id, customer_id)
+      );
+      ```
+
+      **Constraints** let the database protect your data's integrity:
+
+      | Constraint | Guarantees |
+      |---|---|
+      | `PRIMARY KEY` | unique identifier for each row |
+      | `NOT NULL` | a value is always present |
+      | `UNIQUE` | no duplicates (one or more columns) |
+      | `CHECK (...)` | a rule every row must satisfy |
+      | `REFERENCES t(col)` | a foreign key pointing at an existing row |
+      | `DEFAULT value` | used when an insert doesn't provide one |
+
+      SQLite's main types are `INTEGER`, `REAL`, `TEXT` and `BLOB`. An `INTEGER PRIMARY KEY` auto-assigns ids when you don't provide one. CODERA turns on foreign-key enforcement (`PRAGMA foreign_keys = ON`) for every lesson database.
+    example:
+      code: |
+        CREATE TABLE tags (
+          id INTEGER PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE
+        );
+        INSERT INTO tags (name) VALUES ('classic'), ('award-winner');
+        SELECT * FROM tags;
+        SELECT name, type, "notnull", pk FROM pragma_table_info('tags');
+    exercise:
+      prompt: |
+        Create a table `reviews` with:
+
+        - `id` — integer primary key
+        - `book_id` — integer, required, referencing `books(id)`
+        - `customer_id` — integer, required, referencing `customers(id)`
+        - `rating` — integer, required, must be between 1 and 5
+        - `body` — text, optional
+        - a rule that each customer can review each book **only once**
+
+        Then insert two reviews: customer 1 rates book 3 with 5 and the text `Brilliant`; customer 2 rates book 10 with 4 and no text.
+      starter: |
+        CREATE TABLE reviews (
+
+        );
+      setup: "@file:bookshop.sql"
+      checks:
+        - type: query
+          name: Columns, types and keys
+          verify: SELECT name, upper(type), "notnull", pk FROM pragma_table_info('reviews') ORDER BY cid
+          ordered: true
+        - type: query
+          name: Foreign keys
+          verify: SELECT "table", "from", "to" FROM pragma_foreign_key_list('reviews') ORDER BY "from"
+          ordered: true
+        - type: query
+          name: The two reviews were inserted
+          verify: SELECT book_id, customer_id, rating, body FROM reviews ORDER BY customer_id
+          ordered: true
+        - type: query
+          name: Rating and uniqueness rules are enforced
+          verify: SELECT sql LIKE '%CHECK%' AND (sql LIKE '%UNIQUE%(%book_id%customer_id%)%' OR sql LIKE '%UNIQUE%(%customer_id%book_id%)%') FROM sqlite_master WHERE name = 'reviews'
+      hints:
+        - "`book_id INTEGER NOT NULL REFERENCES books(id)` — do the same for customer_id."
+        - "`rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5)` and finish with `UNIQUE (book_id, customer_id)`. Insert with `INSERT INTO reviews (book_id, customer_id, rating, body) VALUES (3, 1, 5, 'Brilliant'), (10, 2, 4, NULL);`"
+      solution: |
+        CREATE TABLE reviews (
+          id INTEGER PRIMARY KEY,
+          book_id INTEGER NOT NULL REFERENCES books(id),
+          customer_id INTEGER NOT NULL REFERENCES customers(id),
+          rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+          body TEXT,
+          UNIQUE (book_id, customer_id)
+        );
+        INSERT INTO reviews (book_id, customer_id, rating, body) VALUES
+          (3, 1, 5, 'Brilliant'),
+          (10, 2, 4, NULL);
+      wrong:
+        - |
+          CREATE TABLE reviews (id INTEGER PRIMARY KEY, book_id INTEGER, customer_id INTEGER, rating INTEGER, body TEXT);
+          INSERT INTO reviews (book_id, customer_id, rating, body) VALUES (3, 1, 5, 'Brilliant'), (10, 2, 4, NULL);
+
+  - id: sql-insert-update-delete
+    kind: lesson
+    title: INSERT, UPDATE and DELETE
+    objective: Add, change and remove rows precisely.
+    minutes: 16
+    body: |
+      ```sql
+      INSERT INTO authors (name, country, born) VALUES ('N. K. Jemisin', 'USA', 1972);
+
+      UPDATE books SET price = price * 0.9 WHERE genre = 'fantasy';
+
+      DELETE FROM orders WHERE status = 'cancelled';
+      ```
+
+      - List the columns in `INSERT` — it's clearer and survives table changes.
+      - `INSERT INTO t (...) SELECT ...` inserts the results of a query.
+      - **`UPDATE` and `DELETE` without `WHERE` affect every row.** Before running one, write it as a `SELECT` with the same `WHERE` to see exactly which rows will change.
+      - Foreign keys protect you: you can't delete an order that still has `order_items` pointing at it — delete the items first.
+
+      In CODERA, **Reset DB** restores the lesson's data whenever you need a fresh start.
+    example:
+      code: |
+        SELECT id, title, price FROM books WHERE genre = 'fantasy';
+        UPDATE books SET price = ROUND(price * 0.9, 2) WHERE genre = 'fantasy';
+        SELECT id, title, price FROM books WHERE genre = 'fantasy';
+    exercise:
+      prompt: |
+        Do a little housekeeping, in this order:
+
+        1. Add a new author `N. K. Jemisin` from `USA`, born `1972`, with id `9`.
+        2. Add her book `The Fifth Season` (genre `fantasy`, price `11.50`, published `2015`, stock `10`) with id `17`.
+        3. Increase the price of every **out-of-stock** book by 10%, rounded to 2 dp.
+        4. Delete the **cancelled** orders — and their order items first.
+      starter: |
+        -- 1. new author
+
+        -- 2. new book
+
+        -- 3. reprice out-of-stock books
+
+        -- 4. remove cancelled orders
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: New author and book, verify: "SELECT a.name, a.country, a.born, b.title, b.genre, b.price, b.published, b.stock FROM books b JOIN authors a ON a.id = b.author_id WHERE b.id = 17" }
+        - { type: query, name: Out-of-stock prices increased, verify: "SELECT id, price FROM books ORDER BY id", ordered: true }
+        - { type: query, name: Cancelled orders and their items removed, verify: "SELECT (SELECT COUNT(*) FROM orders), (SELECT COUNT(*) FROM order_items), (SELECT COUNT(*) FROM orders WHERE status = 'cancelled')" }
+      hints:
+        - "`INSERT INTO authors (id, name, country, born) VALUES (9, 'N. K. Jemisin', 'USA', 1972);` — similar for books with `author_id` 9."
+        - "`UPDATE books SET price = ROUND(price * 1.1, 2) WHERE stock = 0;` Then `DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE status = 'cancelled');` before deleting the orders."
+      solution: |
+        INSERT INTO authors (id, name, country, born) VALUES (9, 'N. K. Jemisin', 'USA', 1972);
+        INSERT INTO books (id, title, author_id, genre, price, published, stock)
+        VALUES (17, 'The Fifth Season', 9, 'fantasy', 11.50, 2015, 10);
+        UPDATE books SET price = ROUND(price * 1.1, 2) WHERE stock = 0;
+        DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE status = 'cancelled');
+        DELETE FROM orders WHERE status = 'cancelled';
+      wrong:
+        - |
+          INSERT INTO authors (id, name, country, born) VALUES (9, 'N. K. Jemisin', 'USA', 1972);
+          INSERT INTO books (id, title, author_id, genre, price, published, stock) VALUES (17, 'The Fifth Season', 9, 'fantasy', 11.50, 2015, 10);
+          UPDATE books SET price = ROUND(price * 1.1, 2);
+          DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE status = 'cancelled');
+          DELETE FROM orders WHERE status = 'cancelled';
+
+  - id: sql-transactions
+    kind: lesson
+    title: Transactions
+    objective: Group changes so they succeed or fail together.
+    minutes: 14
+    body: |
+      Some changes only make sense **together**. Moving stock or money between two rows must never half-happen. A **transaction** makes a group of statements atomic:
+
+      ```sql
+      BEGIN;
+      UPDATE accounts SET balance = balance - 50 WHERE id = 1;
+      UPDATE accounts SET balance = balance + 50 WHERE id = 2;
+      COMMIT;        -- make both permanent
+      ```
+
+      If something goes wrong before `COMMIT`, `ROLLBACK;` undoes everything since `BEGIN`. Databases guarantee the **ACID** properties: Atomic, Consistent, Isolated, Durable.
+
+      **Upserts** insert a row or update it if it already exists:
+
+      ```sql
+      INSERT INTO stock (sku, qty) VALUES ('A1', 5)
+      ON CONFLICT (sku) DO UPDATE SET qty = qty + excluded.qty;
+      ```
+
+      `excluded` refers to the row you tried to insert.
+    example:
+      code: |
+        CREATE TABLE wallet (name TEXT PRIMARY KEY, coins INTEGER NOT NULL CHECK (coins >= 0));
+        INSERT INTO wallet VALUES ('ana', 10), ('ben', 0);
+        BEGIN;
+        UPDATE wallet SET coins = coins - 4 WHERE name = 'ana';
+        UPDATE wallet SET coins = coins + 4 WHERE name = 'ben';
+        COMMIT;
+        BEGIN;
+        UPDATE wallet SET coins = coins + 100 WHERE name = 'ben';
+        ROLLBACK;
+        SELECT * FROM wallet;
+    exercise:
+      prompt: |
+        Record a new order **in a single transaction**:
+
+        1. Create order id `15` for customer `4` on `2025-01-05` with status `pending`.
+        2. Add items: book `10` × 2 and book `5` × 1, using each book's **current price** from `books` as `unit_price` (use `INSERT ... SELECT`).
+        3. Reduce each book's `stock` by the quantity ordered.
+
+        Wrap it in `BEGIN;` … `COMMIT;`.
+      starter: |
+        BEGIN;
+
+        COMMIT;
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Order created, verify: "SELECT id, customer_id, ordered_at, status FROM orders WHERE id = 15" }
+        - { type: query, name: Items use current prices, verify: "SELECT book_id, qty, unit_price FROM order_items WHERE order_id = 15 ORDER BY book_id", ordered: true }
+        - { type: query, name: Stock reduced, verify: "SELECT id, stock FROM books ORDER BY id", ordered: true }
+        - type: source
+          name: Uses a transaction
+          pattern: "\\bBEGIN\\b[\\s\\S]*\\bCOMMIT\\b"
+          message: Wrap the statements in BEGIN; ... COMMIT;
+      hints:
+        - "`INSERT INTO order_items (order_id, book_id, qty, unit_price) SELECT 15, id, 2, price FROM books WHERE id = 10;` and the same for book 5 with qty 1."
+        - "`UPDATE books SET stock = stock - 2 WHERE id = 10;` and `- 1` for book 5."
+      solution: |
+        BEGIN;
+        INSERT INTO orders (id, customer_id, ordered_at, status) VALUES (15, 4, '2025-01-05', 'pending');
+        INSERT INTO order_items (order_id, book_id, qty, unit_price) SELECT 15, id, 2, price FROM books WHERE id = 10;
+        INSERT INTO order_items (order_id, book_id, qty, unit_price) SELECT 15, id, 1, price FROM books WHERE id = 5;
+        UPDATE books SET stock = stock - 2 WHERE id = 10;
+        UPDATE books SET stock = stock - 1 WHERE id = 5;
+        COMMIT;
+
+  - id: sql-debug-update
+    kind: debug
+    title: "Debug: the over-eager update"
+    objective: Make UPDATE and DELETE statements target exactly the right rows.
+    minutes: 12
+    body: |
+      Always preview a modification by turning it into a SELECT first:
+
+      ```sql
+      -- UPDATE customers SET city = 'London' WHERE ...;
+      SELECT * FROM customers WHERE ...;
+      ```
+
+      If the SELECT returns the wrong rows, so would the UPDATE.
+    exercise:
+      prompt: |
+        A data clean-up script has bugs. It should:
+
+        1. Give every customer **without an email** the placeholder `unknown@example.com`.
+        2. Move **only pending** orders placed **before 2024-12-05** to status `cancelled`.
+        3. Delete customers who have **no orders at all**.
+
+        Fix the statements.
+      starter: |
+        UPDATE customers SET email = 'unknown@example.com' WHERE email = NULL;
+        UPDATE orders SET status = 'cancelled' WHERE status = 'pending' OR ordered_at < '2024-12-05';
+        DELETE FROM customers WHERE id IN (SELECT customer_id FROM orders);
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Customers after clean-up, verify: "SELECT id, email FROM customers ORDER BY id", ordered: true }
+        - { type: query, name: Order statuses, verify: "SELECT id, status FROM orders ORDER BY id", ordered: true }
+      hints:
+        - "`= NULL` never matches — use `IS NULL`. The date rule needs `AND`, not `OR`."
+        - "The delete should target customers **not** in the orders list: `WHERE id NOT IN (SELECT customer_id FROM orders)`."
+      solution: |
+        UPDATE customers SET email = 'unknown@example.com' WHERE email IS NULL;
+        UPDATE orders SET status = 'cancelled' WHERE status = 'pending' AND ordered_at < '2024-12-05';
+        DELETE FROM customers WHERE id NOT IN (SELECT customer_id FROM orders);

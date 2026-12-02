@@ -1,0 +1,604 @@
+id: functions
+title: Functions
+level: intermediate
+summary: Package code into reusable functions with parameters and return values, and test them.
+lessons:
+  - id: def-return
+    kind: lesson
+    title: Defining functions
+    objective: Write functions that take parameters and return results.
+    minutes: 15
+    body: |
+      A **function** is a named, reusable block of code. You've been *calling* functions (`print`, `len`) — now you'll *define* your own:
+
+      ```python
+      def area(width, height):
+          return width * height
+
+      print(area(3, 4))     # 12
+      room = area(5, 2.5)   # 12.5
+      ```
+
+      - `def` starts the definition, then the name and **parameters** in brackets, then a colon.
+      - The indented block is the function **body**. It doesn't run until the function is called.
+      - `return` sends a value back to the caller and ends the function immediately.
+      - The values you pass in a call (`3, 4`) are **arguments**.
+
+      Why bother? Functions let you **name an idea**, reuse it without copy-pasting, and **test** it on its own.
+
+      From now on, many exercises are checked by **calling your functions** with different arguments — including ones you haven't seen — so your function must work in general, not just for one example.
+    example:
+      code: |
+        def celsius_to_fahrenheit(c):
+            return c * 9 / 5 + 32
+
+        def describe(temp_c):
+            f = celsius_to_fahrenheit(temp_c)
+            return f"{temp_c}°C is {f:.1f}°F"
+
+        print(describe(0))
+        print(describe(37))
+        print(describe(-40))
+      caption: Functions can call other functions.
+    terms:
+      - { term: parameter, meaning: "A variable in the def line that receives an argument." }
+      - { term: argument, meaning: A value passed to a function when calling it. }
+      - { term: return value, meaning: What a function sends back with return. }
+    mistakes:
+      - { mistake: "Printing inside the function instead of returning", fix: "If the caller needs the value, `return` it. A function without `return` gives back `None`." }
+      - { mistake: Calling the function before defining it, fix: "Python runs top to bottom — the `def` must run before the call." }
+    exercise:
+      prompt: |
+        Write a function `bmi(weight_kg, height_m)` that **returns** the body-mass index (weight divided by height squared), **rounded to 1 decimal place**.
+
+        Then write `bmi_category(bmi_value)` that returns:
+        - `"Underweight"` below 18.5
+        - `"Healthy"` from 18.5 up to (not including) 25
+        - `"Overweight"` from 25 up to 30
+        - `"Obese"` 30 and above
+
+        You don't need to read input — the checks call your functions directly.
+      starter: |
+        def bmi(weight_kg, height_m):
+            pass  # replace with your code
+
+
+        def bmi_category(bmi_value):
+            pass
+
+      checks:
+        - type: test
+          name: bmi() calculates and rounds
+          code: |
+            assert bmi(70, 1.75) == 22.9, f"bmi(70, 1.75) should be 22.9, got {bmi(70, 1.75)!r}"
+            assert bmi(50, 1.6) == 19.5, f"bmi(50, 1.6) should be 19.5, got {bmi(50, 1.6)!r}"
+            assert bmi(120, 1.8) == 37.0, f"bmi(120, 1.8) should be 37.0, got {bmi(120, 1.8)!r}"
+        - type: test
+          name: bmi_category() boundaries
+          code: |
+            cases = {17.0: "Underweight", 18.5: "Healthy", 24.9: "Healthy", 25: "Overweight", 29.9: "Overweight", 30: "Obese", 41.2: "Obese"}
+            for value, expected in cases.items():
+                got = bmi_category(value)
+                assert got == expected, f"bmi_category({value}) should return {expected!r}, got {got!r}"
+        - type: test
+          name: Functions return (not print) their results
+          code: |
+            result, printed = capture(bmi, 70, 1.75)
+            assert result is not None, "bmi() returned None — use `return`, not print."
+      hints:
+        - "`round(weight_kg / height_m ** 2, 1)` — `**` is power."
+        - "In `bmi_category`, use an if/elif chain from low to high: `if bmi_value < 18.5: return \"Underweight\"`."
+      solution: |
+        def bmi(weight_kg, height_m):
+            return round(weight_kg / height_m ** 2, 1)
+
+
+        def bmi_category(bmi_value):
+            if bmi_value < 18.5:
+                return "Underweight"
+            elif bmi_value < 25:
+                return "Healthy"
+            elif bmi_value < 30:
+                return "Overweight"
+            return "Obese"
+      wrong:
+        - |
+          def bmi(weight_kg, height_m):
+              print(round(weight_kg / height_m ** 2, 1))
+
+          def bmi_category(v):
+              if v < 18.5:
+                  return "Underweight"
+              elif v < 25:
+                  return "Healthy"
+              elif v < 30:
+                  return "Overweight"
+              return "Obese"
+
+  - id: params-defaults
+    kind: lesson
+    title: Default and keyword arguments
+    objective: Give parameters default values and call functions with named arguments.
+    minutes: 12
+    body: |
+      Parameters can have **default values**, used when the caller doesn't provide that argument:
+
+      ```python
+      def greet(name, greeting="Hello"):
+          return f"{greeting}, {name}!"
+
+      greet("Ada")              # Hello, Ada!
+      greet("Ada", "Welcome")   # Welcome, Ada!
+      ```
+
+      Callers can also pass **keyword arguments** by name, in any order — this makes calls self-explanatory:
+
+      ```python
+      greet(greeting="Hi", name="Lin")
+      ```
+
+      Rules: parameters with defaults go **after** those without. And never use a mutable value like `[]` as a default — it's shared between calls (you'll debug this soon!).
+    example:
+      code: |
+        def format_price(amount, currency="£", decimals=2):
+            return f"{currency}{amount:.{decimals}f}"
+
+        print(format_price(3.5))
+        print(format_price(3.5, "€"))
+        print(format_price(1200, decimals=0))
+        print(format_price(currency="$", amount=9.999))
+    exercise:
+      prompt: |
+        Write `make_label(text, width=20, fill="*")` that returns `text` centred in a line of the given width, padded with the fill character, with one space either side of the text. If the padding can't be split evenly, put the extra fill character on the **right**.
+
+        ```python
+        make_label("Hi")              # '******** Hi ********'  (20 chars)
+        make_label("Hi", 9, "-")      # '-- Hi ---'
+        make_label("Sale", fill="=")  # '======= Sale ======='
+        ```
+      starter: |
+        def make_label(text, width=20, fill="*"):
+            pass
+
+      checks:
+        - type: test
+          name: Default width and fill
+          code: |
+            r = make_label("Hi")
+            assert r == "******** Hi ********", f"make_label('Hi') returned {r!r}"
+            assert len(r) == 20
+        - type: test
+          name: Custom width and fill, uneven padding
+          code: |
+            r = make_label("Hi", 9, "-")
+            assert r == "-- Hi ---", f"make_label('Hi', 9, '-') returned {r!r} — extra padding goes on the right"
+        - type: test
+          name: Keyword argument
+          code: |
+            r = make_label("Sale", fill="=")
+            assert r == "======= Sale =======", f"make_label('Sale', fill='=') returned {r!r}"
+            r = make_label(width=10, text="OK")
+            assert r == "*** OK ***", f"make_label(width=10, text='OK') returned {r!r}"
+      hints:
+        - "The inner part is `f\" {text} \"`. The total padding is `width - len(inner)`."
+        - "Left padding is `pad // 2`, right is `pad - left`. Build `fill * left + inner + fill * right`."
+      solution: |
+        def make_label(text, width=20, fill="*"):
+            inner = f" {text} "
+            pad = width - len(inner)
+            left = pad // 2
+            right = pad - left
+            return fill * left + inner + fill * right
+      alternatives:
+        - |
+          def make_label(text, width=20, fill="*"):
+              return f" {text} ".center(width, fill) if (width - len(text) - 2) % 2 == 0 else (fill * ((width - len(text) - 2) // 2)) + f" {text} " + fill * (width - len(text) - 2 - (width - len(text) - 2) // 2)
+
+  - id: return-vs-print
+    kind: predict
+    title: "Predict: return vs print"
+    objective: Understand the difference between returning and printing, and what None is.
+    minutes: 7
+    body: |
+      `print` shows something to the user. `return` hands a value back to the code that called the function. A function that reaches its end without `return` returns the special value **`None`**.
+    predict:
+      code: |
+        def double_print(x):
+            print(x * 2)
+
+        def double_return(x):
+            return x * 2
+
+        a = double_print(3)
+        b = double_return(3)
+        print(a, b)
+        print(double_return(double_return(2)))
+
+        def first_even(nums):
+            for n in nums:
+                if n % 2 == 0:
+                    return n
+            return "none"
+
+        print(first_even([1, 3, 8, 10]))
+      explain: |
+        - `double_print(3)` **prints 6** while running, then returns `None`, so `a` is None.
+        - `double_return(3)` prints nothing and returns 6, so `b` is 6 → **None 6**.
+        - `double_return(double_return(2))` = `double_return(4)` = **8**.
+        - `return` stops the function immediately, so `first_even` returns the first even number, **8**, without looking at 10.
+
+  - id: functions-lists
+    kind: lesson
+    title: Functions that work with lists
+    objective: Write functions that take lists, process them and return new values.
+    minutes: 15
+    body: |
+      Functions really shine when they encapsulate a small algorithm:
+
+      ```python
+      def average(nums):
+          if not nums:
+              return 0
+          return sum(nums) / len(nums)
+      ```
+
+      Notice the **guard clause**: handle the awkward case (an empty list) first and return early. This keeps the main logic simple and prevents `ZeroDivisionError`.
+
+      **Prefer returning a new list to changing the one passed in.** If a function modifies its argument, the caller's list changes too (lists are passed by reference), which surprises people:
+
+      ```python
+      def without_negatives(nums):
+          result = []
+          for n in nums:
+              if n >= 0:
+                  result.append(n)
+          return result
+      ```
+    example:
+      code: |
+        def word_lengths(sentence):
+            return [len(w) for w in sentence.split()]
+
+        def longest(words):
+            if not words:
+                return None
+            best = words[0]
+            for w in words[1:]:
+                if len(w) > len(best):
+                    best = w
+            return best
+
+        print(word_lengths("functions make code reusable"))
+        print(longest(["pear", "banana", "fig"]))
+        print(longest([]))
+    exercise:
+      prompt: |
+        Write two functions:
+
+        1. `count_vowels(text)` — returns how many vowels (a, e, i, o, u, either case) are in `text`.
+        2. `running_totals(nums)` — returns a **new** list where each item is the sum of all numbers up to that point. `running_totals([3, 1, 4])` returns `[3, 4, 8]`. It must **not** change the list passed in. An empty list gives `[]`.
+      starter: |
+        def count_vowels(text):
+            pass
+
+
+        def running_totals(nums):
+            pass
+
+      checks:
+        - type: test
+          name: count_vowels
+          code: |
+            for text, n in [("hello", 2), ("AEIOU", 5), ("rhythm", 0), ("", 0), ("Programming Is Fun", 5)]:
+                got = count_vowels(text)
+                assert got == n, f"count_vowels({text!r}) should be {n}, got {got!r}"
+        - type: test
+          name: running_totals
+          code: |
+            assert running_totals([3, 1, 4]) == [3, 4, 8], f"got {running_totals([3, 1, 4])!r}"
+            assert running_totals([]) == [], "running_totals([]) should be []"
+            assert running_totals([5]) == [5]
+            assert running_totals([2, -2, 2]) == [2, 0, 2]
+        - type: test
+          name: Doesn't modify its argument
+          code: |
+            data = [1, 2, 3]
+            running_totals(data)
+            assert data == [1, 2, 3], f"running_totals changed the caller's list to {data!r} — build and return a new list instead."
+      hints:
+        - "For vowels, loop over `text.lower()` and count characters that are `in \"aeiou\"`."
+        - "For running totals, keep `total = 0` and `result = []`; for each n: `total += n; result.append(total)`."
+      solution: |
+        def count_vowels(text):
+            count = 0
+            for ch in text.lower():
+                if ch in "aeiou":
+                    count += 1
+            return count
+
+
+        def running_totals(nums):
+            result = []
+            total = 0
+            for n in nums:
+                total += n
+                result.append(total)
+            return result
+      wrong:
+        - |
+          def count_vowels(text):
+              return sum(1 for c in text if c in "aeiou")
+
+          def running_totals(nums):
+              for i in range(1, len(nums)):
+                  nums[i] += nums[i - 1]
+              return nums
+
+  - id: testing-asserts
+    kind: lesson
+    title: Testing your own functions
+    objective: Write assert-based tests that prove a function works, including edge cases.
+    minutes: 15
+    body: |
+      Professional programmers **test** their code. The simplest test is an `assert` statement: it does nothing if its condition is True and raises `AssertionError` if it's False.
+
+      ```python
+      def add(a, b):
+          return a + b
+
+      assert add(2, 3) == 5
+      assert add(-1, 1) == 0
+      assert add(0, 0) == 0, "zero plus zero should be zero"
+      print("All tests passed")
+      ```
+
+      Good tests cover:
+      - **Typical** inputs
+      - **Edge cases**: empty strings or lists, zero, one item, negatives
+      - **Boundaries**: values right at the edge of a rule
+
+      Write the tests first and you've written a precise specification of what the function should do. That's called *test-driven development*.
+    example:
+      code: |
+        def clamp(value, low, high):
+            if value < low:
+                return low
+            if value > high:
+                return high
+            return value
+
+        assert clamp(5, 0, 10) == 5      # typical
+        assert clamp(-3, 0, 10) == 0     # below
+        assert clamp(99, 0, 10) == 10    # above
+        assert clamp(0, 0, 10) == 0      # boundary
+        print("clamp: all tests passed")
+    exercise:
+      prompt: |
+        Write a function `is_valid_username(name)` that returns `True` only if **all** of these hold:
+
+        - 3 to 16 characters long
+        - contains only letters, digits and underscores
+        - does not start with a digit
+
+        **Also write at least 5 `assert` tests** below the function, covering typical, edge and boundary cases. Your tests must pass on your own function. The checks then test your function with hidden cases.
+
+        Tip: `ch.isalnum()` is True for letters and digits.
+      starter: |
+        def is_valid_username(name):
+            pass
+
+
+        # Write at least 5 assert tests here
+
+      checks:
+        - type: test
+          name: Accepts valid names
+          code: |
+            for n in ["ada", "grace_hopper", "user123", "A_1", "abcdefghijklmnop"]:
+                assert is_valid_username(n) is True, f"{n!r} should be valid"
+        - type: test
+          name: Rejects invalid names
+          code: |
+            for n in ["ab", "", "abcdefghijklmnopq", "1user", "bad-name", "space name", "emoji😀"]:
+                assert is_valid_username(n) is False, f"{n!r} should be invalid"
+        - type: test
+          name: Includes at least 5 assert tests
+          code: |
+            import re
+            n = len(re.findall(r"^\s*assert\b", source, re.M))
+            assert n >= 5, f"Found {n} assert statement(s) — write at least 5 tests."
+      hints:
+        - "Check the length first and return False early: `if not 3 <= len(name) <= 16: return False`. Then `if name[0].isdigit(): return False`."
+        - "Loop over characters: `if not (ch.isalnum() or ch == \"_\"): return False`. Note `isalnum()` accepts non-English letters; to be strict, compare against `string.ascii_letters + string.digits + \"_\"`."
+      solution: |
+        import string
+
+        ALLOWED = string.ascii_letters + string.digits + "_"
+
+
+        def is_valid_username(name):
+            if not 3 <= len(name) <= 16:
+                return False
+            if name[0].isdigit():
+                return False
+            for ch in name:
+                if ch not in ALLOWED:
+                    return False
+            return True
+
+
+        assert is_valid_username("ada_99")
+        assert not is_valid_username("ab")
+        assert is_valid_username("abc")
+        assert not is_valid_username("9lives")
+        assert not is_valid_username("no-dashes")
+        assert not is_valid_username("x" * 17)
+      wrong:
+        - |
+          def is_valid_username(name):
+              return 3 <= len(name) <= 16
+          assert is_valid_username("abc")
+          assert is_valid_username("abcd")
+          assert is_valid_username("abcde")
+          assert not is_valid_username("ab")
+          assert not is_valid_username("")
+
+  - id: debug-functions
+    kind: debug
+    title: "Debug: the leaky function"
+    objective: Recognise the mutable-default-argument trap and a missing return.
+    minutes: 12
+    body: |
+      Two classic function bugs:
+
+      1. **Missing `return`** — the function computes something but never sends it back, so callers get `None`.
+      2. **Mutable default arguments** — a default like `items=[]` is created **once**, when the function is defined, and shared by every call that doesn't pass its own list. Items "leak" between calls. The fix is the standard idiom:
+
+      ```python
+      def add_item(item, items=None):
+          if items is None:
+              items = []
+          items.append(item)
+          return items
+      ```
+    exercise:
+      prompt: |
+        `add_tag(tag, tags=[])` should return a list containing the previous tags plus the new one (lower-cased, without duplicates), and `tag_summary(tags)` should return a string like `"3 tags: python, code, fun"`.
+
+        The program at the bottom shows the bugs. Fix the functions so that:
+
+        ```python
+        add_tag("Python")                   # ['python']
+        add_tag("Code")                     # ['code']   ← a fresh list each time!
+        add_tag("fun", ["python", "code"])  # ['python', 'code', 'fun']
+        tag_summary(["a", "b"])             # '2 tags: a, b'
+        ```
+      starter: |
+        def add_tag(tag, tags=[]):
+            tag = tag.lower()
+            if tag not in tags:
+                tags.append(tag)
+            return tags
+
+
+        def tag_summary(tags):
+            text = f"{len(tags)} tags: " + ", ".join(tags)
+
+
+        print(add_tag("Python"))
+        print(add_tag("Code"))
+        print(tag_summary(add_tag("fun", ["python", "code"])))
+      checks:
+        - type: test
+          name: Each call without a list starts fresh
+          code: |
+            a = add_tag("Python")
+            b = add_tag("Code")
+            assert a == ["python"], f"first call returned {a!r}"
+            assert b == ["code"], f"second call returned {b!r} — the default list is being shared between calls"
+        - type: test
+          name: Works with an existing list and avoids duplicates
+          code: |
+            assert add_tag("FUN", ["python", "code"]) == ["python", "code", "fun"]
+            assert add_tag("Code", ["code"]) == ["code"]
+        - type: test
+          name: tag_summary returns the text
+          code: |
+            r = tag_summary(["a", "b"])
+            assert r == "2 tags: a, b", f"tag_summary(['a', 'b']) returned {r!r}"
+      hints:
+        - "Change the default to `tags=None`, then inside: `if tags is None: tags = []`."
+        - "`tag_summary` builds `text` but never sends it back — add `return text`."
+      solution: |
+        def add_tag(tag, tags=None):
+            if tags is None:
+                tags = []
+            tag = tag.lower()
+            if tag not in tags:
+                tags.append(tag)
+            return tags
+
+
+        def tag_summary(tags):
+            text = f"{len(tags)} tags: " + ", ".join(tags)
+            return text
+
+
+        print(add_tag("Python"))
+        print(add_tag("Code"))
+        print(tag_summary(add_tag("fun", ["python", "code"])))
+
+  - id: challenge-caesar
+    kind: challenge
+    title: "Challenge: Caesar cipher"
+    objective: Design a small algorithm as a pair of functions.
+    minutes: 20
+    body: |
+      A Caesar cipher shifts each letter a fixed number of places along the alphabet: with a shift of 3, `a → d`, `x → a` (it wraps around).
+
+      Two built-ins help: `ord("a")` gives the character code 97, and `chr(97)` turns it back into `"a"`. To wrap around 26 letters use `% 26`.
+    exercise:
+      prompt: |
+        Write `encrypt(text, shift)` and `decrypt(text, shift)`.
+
+        - Shift lowercase and uppercase letters, keeping their case.
+        - Leave everything else (spaces, digits, punctuation) unchanged.
+        - Shifts can be larger than 26 or negative.
+        - `decrypt(encrypt(t, s), s)` must give back `t`.
+
+        ```python
+        encrypt("Hello, World!", 3)   # 'Khoor, Zruog!'
+        encrypt("xyz", 2)             # 'zab'
+        ```
+      starter: |
+        def encrypt(text, shift):
+            pass
+
+
+        def decrypt(text, shift):
+            pass
+
+      checks:
+        - type: test
+          name: Encrypts with wrap-around and keeps case
+          code: |
+            assert encrypt("Hello, World!", 3) == "Khoor, Zruog!", f"got {encrypt('Hello, World!', 3)!r}"
+            assert encrypt("xyz", 2) == "zab"
+            assert encrypt("ABC", 1) == "BCD"
+        - type: test
+          name: Large and negative shifts
+          code: |
+            assert encrypt("abc", 27) == "bcd", f"shift 27 should act like 1, got {encrypt('abc', 27)!r}"
+            assert encrypt("abc", -1) == "zab", f"shift -1 should go backwards, got {encrypt('abc', -1)!r}"
+        - type: test
+          name: decrypt reverses encrypt
+          code: |
+            for t, s in [("Secret Message 42!", 5), ("Zebra", 13), ("mixed CASE text", 100)]:
+                assert decrypt(encrypt(t, s), s) == t, f"round trip failed for {t!r} with shift {s}"
+      hints:
+        - "For a lowercase `ch`: `chr((ord(ch) - ord('a') + shift) % 26 + ord('a'))`. Use `'A'` as the base for uppercase."
+        - "`decrypt` can simply call `encrypt(text, -shift)`."
+      solution: |
+        def shift_char(ch, shift):
+            if ch.islower():
+                base = ord("a")
+            elif ch.isupper():
+                base = ord("A")
+            else:
+                return ch
+            return chr((ord(ch) - base + shift) % 26 + base)
+
+
+        def encrypt(text, shift):
+            return "".join(shift_char(ch, shift) for ch in text)
+
+
+        def decrypt(text, shift):
+            return encrypt(text, -shift)
+      wrong:
+        - |
+          def encrypt(text, shift):
+              return "".join(chr(ord(c) + shift) if c.isalpha() else c for c in text)
+
+          def decrypt(text, shift):
+              return encrypt(text, -shift)

@@ -1,0 +1,17 @@
+id: sql
+language: sql
+title: SQL and Databases
+description: Ask real questions of real databases. Query, filter, aggregate and join data, write subqueries and window functions, then design tables and change data safely — all on a genuine SQLite engine inside the app.
+outcomes:
+  - Retrieve exactly the data you need with SELECT, WHERE, ORDER BY and LIMIT
+  - Summarise data with aggregates, GROUP BY and HAVING
+  - Combine tables with inner, left and self joins
+  - Break problems down with subqueries, CTEs and window functions
+  - Create tables with constraints and insert, update and delete data safely
+modules:
+  - 01-querying.yaml
+  - 02-aggregating.yaml
+  - 03-joins.yaml
+  - 04-advanced-queries.yaml
+  - 05-changing-data.yaml
+  - 06-capstone.yaml

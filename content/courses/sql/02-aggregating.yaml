@@ -1,0 +1,260 @@
+id: sql-aggregating
+title: Summarising data
+level: beginner
+summary: Aggregate functions, GROUP BY, HAVING and CASE expressions.
+lessons:
+  - id: sql-aggregates
+    kind: lesson
+    title: Aggregate functions
+    objective: Summarise many rows into one with COUNT, SUM, AVG, MIN and MAX.
+    minutes: 12
+    body: |
+      **Aggregate functions** turn many rows into a single value:
+
+      | Function | Result |
+      |---|---|
+      | `COUNT(*)` | number of rows |
+      | `COUNT(column)` | number of non-NULL values in that column |
+      | `COUNT(DISTINCT column)` | number of different values |
+      | `SUM(col)`, `AVG(col)` | total, average |
+      | `MIN(col)`, `MAX(col)` | smallest, largest |
+
+      ```sql
+      SELECT COUNT(*) AS books, AVG(price) AS avg_price, MAX(price) AS dearest
+      FROM books
+      WHERE genre = 'fantasy';
+      ```
+
+      `WHERE` filters rows **before** aggregation. Use `ROUND(value, 2)` to tidy averages.
+    example:
+      code: |
+        SELECT COUNT(*) AS customers, COUNT(email) AS with_email, COUNT(DISTINCT city) AS cities
+        FROM customers;
+
+        SELECT ROUND(AVG(price), 2) AS avg_price, MIN(published) AS oldest FROM books;
+    exercise:
+      prompt: |
+        In one query, return these four values about **books that are in stock** (stock > 0):
+
+        - `titles` — how many such books
+        - `units` — total number of copies in stock
+        - `avg_price` — average price rounded to 2 decimals
+        - `genres` — how many different genres they cover
+      starter: |
+        SELECT
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Correct summary values }
+      hints:
+        - "`COUNT(*)`, `SUM(stock)`, `ROUND(AVG(price), 2)` and `COUNT(DISTINCT genre)`."
+        - "Add `FROM books WHERE stock > 0`."
+      solution: |
+        SELECT COUNT(*) AS titles,
+               SUM(stock) AS units,
+               ROUND(AVG(price), 2) AS avg_price,
+               COUNT(DISTINCT genre) AS genres
+        FROM books
+        WHERE stock > 0;
+      wrong:
+        - |
+          SELECT COUNT(*), SUM(stock), ROUND(AVG(price), 2), COUNT(genre) FROM books WHERE stock > 0;
+
+  - id: sql-group-by
+    kind: lesson
+    title: GROUP BY
+    objective: Calculate aggregates per group.
+    minutes: 15
+    body: |
+      `GROUP BY` splits rows into groups that share a value, then applies aggregates **to each group**:
+
+      ```sql
+      SELECT genre, COUNT(*) AS books, ROUND(AVG(price), 2) AS avg_price
+      FROM books
+      GROUP BY genre;
+      ```
+
+      Rule of thumb: every column in the `SELECT` list must either be in the `GROUP BY` or be inside an aggregate function. (SQLite is lenient about this, but other databases aren't — and the result would be ambiguous anyway.)
+
+      You can group by several columns (`GROUP BY country, genre`) and sort by an aggregate (`ORDER BY books DESC`).
+    example:
+      code: |
+        SELECT status, COUNT(*) AS orders
+        FROM orders
+        GROUP BY status
+        ORDER BY orders DESC;
+
+        SELECT country, COUNT(*) AS authors, MIN(born) AS earliest
+        FROM authors GROUP BY country;
+    exercise:
+      prompt: |
+        For each `order_id` in `order_items`, return the `order_id`, the number of distinct books as `lines`, the total number of copies as `copies`, and the order value as `value` (sum of qty × unit_price, rounded to 2 dp). Sort by value, highest first.
+      starter: |
+        SELECT order_id
+        FROM order_items
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Order totals, highest first, ordered: true }
+      hints:
+        - "`COUNT(*) AS lines, SUM(qty) AS copies, ROUND(SUM(qty * unit_price), 2) AS value`"
+        - "`GROUP BY order_id ORDER BY value DESC`"
+      solution: |
+        SELECT order_id,
+               COUNT(*) AS lines,
+               SUM(qty) AS copies,
+               ROUND(SUM(qty * unit_price), 2) AS value
+        FROM order_items
+        GROUP BY order_id
+        ORDER BY value DESC;
+      wrong:
+        - |
+          SELECT order_id, COUNT(*), SUM(qty), ROUND(SUM(unit_price), 2) AS value FROM order_items GROUP BY order_id ORDER BY value DESC;
+
+  - id: sql-having
+    kind: lesson
+    title: Filtering groups with HAVING
+    objective: Filter aggregated results with HAVING, and know when to use WHERE instead.
+    minutes: 12
+    body: |
+      `WHERE` filters **rows before** grouping. `HAVING` filters **groups after** aggregation:
+
+      ```sql
+      SELECT author_id, COUNT(*) AS books
+      FROM books
+      WHERE stock > 0             -- only in-stock books are counted
+      GROUP BY author_id
+      HAVING COUNT(*) >= 2;       -- only authors with 2+ such books
+      ```
+
+      The logical order a query is processed in:
+
+      1. `FROM` → 2. `WHERE` → 3. `GROUP BY` → 4. `HAVING` → 5. `SELECT` → 6. `ORDER BY` → 7. `LIMIT`
+
+      That's why you can't use an aggregate in `WHERE` — the groups don't exist yet.
+    example:
+      code: |
+        SELECT customer_id, COUNT(*) AS orders
+        FROM orders
+        WHERE status <> 'cancelled'
+        GROUP BY customer_id
+        HAVING COUNT(*) > 1
+        ORDER BY orders DESC;
+    exercise:
+      prompt: |
+        Which genres have an **average price above 9.50** among books published **before 2000**? Return `genre` and `avg_price` (rounded to 2 dp), highest average first.
+      starter: |
+        -- genres with a high average price (pre-2000 books)
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Correct genres and averages, ordered: true }
+      hints:
+        - "The year condition is about rows → WHERE `published < 2000`. The average condition is about groups → HAVING."
+        - "`GROUP BY genre HAVING AVG(price) > 9.5 ORDER BY avg_price DESC`"
+      solution: |
+        SELECT genre, ROUND(AVG(price), 2) AS avg_price
+        FROM books
+        WHERE published < 2000
+        GROUP BY genre
+        HAVING AVG(price) > 9.5
+        ORDER BY avg_price DESC;
+      wrong:
+        - |
+          SELECT genre, ROUND(AVG(price), 2) AS avg_price FROM books GROUP BY genre HAVING AVG(price) > 9.5 ORDER BY avg_price DESC;
+
+  - id: sql-case
+    kind: lesson
+    title: CASE expressions
+    objective: Derive categories and conditional values with CASE.
+    minutes: 13
+    body: |
+      `CASE` is SQL's if/else. It produces a value per row:
+
+      ```sql
+      SELECT title, price,
+        CASE
+          WHEN price < 8 THEN 'budget'
+          WHEN price < 11 THEN 'standard'
+          ELSE 'premium'
+        END AS band
+      FROM books;
+      ```
+
+      Conditions are checked in order and the first match wins. Without `ELSE`, unmatched rows get NULL.
+
+      `CASE` inside an aggregate is a powerful trick for **conditional counting**:
+
+      ```sql
+      SELECT COUNT(CASE WHEN status = 'delivered' THEN 1 END) AS delivered,
+             SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled
+      FROM orders;
+      ```
+    example:
+      code: |
+        SELECT name,
+          CASE WHEN born < 1940 THEN 'pre-1940' WHEN born < 1960 THEN '1940s-50s' ELSE 'later' END AS era
+        FROM authors ORDER BY born;
+    exercise:
+      prompt: |
+        Classify books by stock level: `out` (0), `low` (1–5), `ok` (6–15), `plenty` (more than 15). Return each `level` with the number of books in it as `books`, ordered from `out` to `plenty`.
+      starter: |
+        -- stock levels
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Stock levels in order, ordered: true }
+      hints:
+        - "Build `CASE WHEN stock = 0 THEN 'out' WHEN stock <= 5 THEN 'low' ... END AS level`, then `GROUP BY level`."
+        - "To order out → plenty, order by `MIN(stock)` (each level's smallest stock value grows level by level)."
+      solution: |
+        SELECT CASE
+                 WHEN stock = 0 THEN 'out'
+                 WHEN stock <= 5 THEN 'low'
+                 WHEN stock <= 15 THEN 'ok'
+                 ELSE 'plenty'
+               END AS level,
+               COUNT(*) AS books
+        FROM books
+        GROUP BY level
+        ORDER BY MIN(stock);
+      alternatives:
+        - |
+          SELECT level, COUNT(*) AS books FROM (
+            SELECT CASE WHEN stock = 0 THEN 'out' WHEN stock <= 5 THEN 'low' WHEN stock <= 15 THEN 'ok' ELSE 'plenty' END AS level,
+                   CASE WHEN stock = 0 THEN 1 WHEN stock <= 5 THEN 2 WHEN stock <= 15 THEN 3 ELSE 4 END AS rank
+            FROM books)
+          GROUP BY level ORDER BY MIN(rank);
+
+  - id: sql-challenge-report
+    kind: challenge
+    title: "Challenge: order status report"
+    objective: Combine GROUP BY, CASE and HAVING to answer a business question.
+    minutes: 15
+    body: |
+      Time to combine this module's tools without step-by-step guidance. Think about the question first: *what is one row of the answer?* That tells you what to `GROUP BY`.
+    exercise:
+      prompt: |
+        For each customer who has placed **at least two orders**, return `customer_id`, `orders` (total orders), `completed` (orders with status `delivered`) and `open` (orders that are `pending` or `shipped`). Sort by `orders` descending, then `customer_id`.
+      starter: |
+        -- one row per customer
+
+      setup: "@file:bookshop.sql"
+      checks:
+        - { type: query, name: Correct report, ordered: true }
+      hints:
+        - "Group `orders` by `customer_id` and use `HAVING COUNT(*) >= 2`."
+        - "Conditional counts: `SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END)` and the same with `status IN ('pending', 'shipped')`."
+      solution: |
+        SELECT customer_id,
+               COUNT(*) AS orders,
+               SUM(CASE WHEN status = 'delivered' THEN 1 ELSE 0 END) AS completed,
+               SUM(CASE WHEN status IN ('pending', 'shipped') THEN 1 ELSE 0 END) AS open
+        FROM orders
+        GROUP BY customer_id
+        HAVING COUNT(*) >= 2
+        ORDER BY orders DESC, customer_id;
+      alternatives:
+        - |
+          SELECT customer_id, COUNT(*) AS orders,
+                 COUNT(CASE WHEN status = 'delivered' THEN 1 END) AS completed,
+                 COUNT(CASE WHEN status = 'pending' OR status = 'shipped' THEN 1 END) AS open
+          FROM orders GROUP BY customer_id HAVING orders >= 2 ORDER BY 2 DESC, 1;

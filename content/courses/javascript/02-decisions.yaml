@@ -1,0 +1,375 @@
+id: js-decisions
+title: Decisions
+level: beginner
+summary: Comparisons, if/else, logical operators, the ternary operator and switch.
+lessons:
+  - id: js-comparisons
+    kind: lesson
+    title: Comparisons and strict equality
+    objective: Compare values correctly using === and !==.
+    minutes: 12
+    body: |
+      Comparison operators return `true` or `false`: `<`, `>`, `<=`, `>=`.
+
+      For equality, JavaScript has two operators:
+
+      | Operator | Behaviour |
+      |---|---|
+      | `===` / `!==` | **strict**: equal only if same type *and* value |
+      | `==` / `!=` | **loose**: converts types first — `"5" == 5` is `true`, `0 == ""` is `true` (!) |
+
+      **Always use `===` and `!==`.** Loose equality's conversion rules are a common source of bugs.
+
+      ### Truthy and falsy
+      In conditions, these values count as false ("**falsy**"): `false`, `0`, `""`, `null`, `undefined`, `NaN`. Everything else is "truthy" — including `"0"`, `"false"` and empty arrays `[]`.
+    example:
+      code: |
+        console.log(5 === 5, "5" === 5, "5" == 5);
+        console.log(0 == "", 0 === "");
+        console.log(null == undefined, null === undefined);
+        console.log(Boolean(""), Boolean("0"), Boolean([]));
+    exercise:
+      prompt: |
+        Write a function `sameValue(a, b)` that returns `true` when `a` and `b` are **strictly** equal, **or** when both are numbers that differ by less than `0.000001` (to cope with floating-point maths like `0.1 + 0.2`).
+
+        ```js
+        sameValue(3, 3)            // true
+        sameValue("3", 3)          // false
+        sameValue(0.1 + 0.2, 0.3)  // true
+        ```
+      starter: |
+        function sameValue(a, b) {
+
+        }
+      checks:
+        - type: test
+          name: Strict equality
+          code: |
+            assertEqual(sameValue(3, 3), true);
+            assertEqual(sameValue("3", 3), false, 'sameValue("3", 3)');
+            assertEqual(sameValue("a", "a"), true);
+            assertEqual(sameValue(0, ""), false, 'sameValue(0, "")');
+        - type: test
+          name: Floating-point tolerance
+          code: |
+            assertEqual(sameValue(0.1 + 0.2, 0.3), true, "sameValue(0.1 + 0.2, 0.3)");
+            assertEqual(sameValue(1, 1.1), false, "sameValue(1, 1.1)");
+      hints:
+        - "`typeof a === \"number\" && typeof b === \"number\"` checks both are numbers."
+        - "`Math.abs(a - b) < 0.000001` measures closeness. Combine with `a === b` using `||`."
+      solution: |
+        function sameValue(a, b) {
+          if (a === b) return true;
+          return typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 0.000001;
+        }
+      wrong:
+        - |
+          function sameValue(a, b) {
+            return a == b || Math.abs(a - b) < 0.000001;
+          }
+
+  - id: js-if
+    kind: lesson
+    title: if, else if and else
+    objective: Branch your program with if statements.
+    minutes: 12
+    body: |
+      ```js
+      if (temperature > 30) {
+        console.log("Hot");
+      } else if (temperature > 15) {
+        console.log("Mild");
+      } else {
+        console.log("Cold");
+      }
+      ```
+
+      - The condition goes in **round brackets**.
+      - The block goes in **curly braces** `{ }`. Indentation is for humans; the braces define the block.
+      - Conditions are checked top to bottom and only the **first** matching branch runs.
+
+      ### Logical operators
+      `&&` (and), `||` (or), `!` (not):
+
+      ```js
+      if (age >= 18 && hasTicket) { ... }
+      if (day === "Sat" || day === "Sun") { ... }
+      ```
+    example:
+      code: |
+        const hour = 14;
+        const isWeekend = false;
+        if (hour < 9 || isWeekend) {
+          console.log("Office closed");
+        } else if (hour < 17) {
+          console.log("Office open");
+        } else {
+          console.log("Closed for the evening");
+        }
+    exercise:
+      prompt: |
+        Write `shippingCost(total, isMember)`:
+
+        - members always get free shipping (`0`)
+        - otherwise, orders of `50` or more ship free
+        - orders of `20` or more cost `2.99`
+        - anything else costs `4.99`
+      starter: |
+        function shippingCost(total, isMember) {
+
+        }
+      checks:
+        - type: test
+          name: Members ship free
+          code: |
+            assertEqual(shippingCost(5, true), 0);
+        - type: test
+          name: Price bands and boundaries
+          code: |
+            for (const [t, cost] of [[50, 0], [80, 0], [49.99, 2.99], [20, 2.99], [19.99, 4.99], [0, 4.99]]) {
+              assertEqual(shippingCost(t, false), cost, `shippingCost(${t}, false)`);
+            }
+      hints:
+        - "Check `isMember || total >= 50` first and `return 0`."
+        - "Then `else if (total >= 20) return 2.99;` and finally `return 4.99;`."
+      solution: |
+        function shippingCost(total, isMember) {
+          if (isMember || total >= 50) {
+            return 0;
+          } else if (total >= 20) {
+            return 2.99;
+          } else {
+            return 4.99;
+          }
+        }
+      wrong:
+        - |
+          function shippingCost(total, isMember) {
+            if (isMember) return 0;
+            if (total > 50) return 0;
+            if (total > 20) return 2.99;
+            return 4.99;
+          }
+
+  - id: js-ternary-switch
+    kind: lesson
+    title: The ternary operator and switch
+    objective: Write compact conditional expressions and multi-way switches.
+    minutes: 12
+    body: |
+      The **ternary operator** is an `if/else` that produces a value:
+
+      ```js
+      const label = score >= 50 ? "pass" : "fail";
+      ```
+
+      Read it as *condition ? valueIfTrue : valueIfFalse*. Use it for simple choices; nested ternaries quickly become unreadable.
+
+      `switch` compares one value against several cases with `===`:
+
+      ```js
+      switch (command) {
+        case "start":
+          run();
+          break;
+        case "stop":
+        case "quit":            // two cases sharing one block
+          stop();
+          break;
+        default:
+          console.log("Unknown");
+      }
+      ```
+
+      Don't forget `break` — without it, execution "falls through" into the next case. Inside a function you can `return` instead of `break`.
+    example:
+      code: |
+        function dayType(day) {
+          switch (day) {
+            case "Sat":
+            case "Sun":
+              return "weekend";
+            default:
+              return "weekday";
+          }
+        }
+        const n = 7;
+        console.log(`${n} is ${n % 2 === 0 ? "even" : "odd"}`);
+        console.log(dayType("Sun"), dayType("Tue"));
+    exercise:
+      prompt: |
+        Write `calculate(a, op, b)` using a `switch` on `op`:
+
+        - `"+"`, `"-"`, `"*"`, `"/"` perform the operation
+        - `"/"` by zero returns the string `"Cannot divide by zero"` (use a ternary)
+        - any other operator returns `"Unknown operator"`
+      starter: |
+        function calculate(a, op, b) {
+
+        }
+      checks:
+        - type: test
+          name: Basic operations
+          code: |
+            assertEqual(calculate(6, "+", 3), 9);
+            assertEqual(calculate(6, "-", 3), 3);
+            assertEqual(calculate(6, "*", 3), 18);
+            assertEqual(calculate(6, "/", 3), 2);
+        - type: test
+          name: Edge cases
+          code: |
+            assertEqual(calculate(1, "/", 0), "Cannot divide by zero");
+            assertEqual(calculate(1, "%", 2), "Unknown operator");
+        - type: source
+          name: Uses switch
+          pattern: "\\bswitch\\s*\\("
+          message: Use a switch statement on op.
+      hints:
+        - "Inside each `case`, you can `return` the result directly — no `break` needed after a return."
+        - "For division: `return b === 0 ? \"Cannot divide by zero\" : a / b;`"
+      solution: |
+        function calculate(a, op, b) {
+          switch (op) {
+            case "+": return a + b;
+            case "-": return a - b;
+            case "*": return a * b;
+            case "/": return b === 0 ? "Cannot divide by zero" : a / b;
+            default: return "Unknown operator";
+          }
+        }
+
+  - id: js-debug-if
+    kind: debug
+    title: "Debug: the access check"
+    objective: Fix assignment-vs-comparison and truthiness bugs.
+    minutes: 10
+    body: |
+      Two very common JavaScript condition bugs:
+
+      1. `if (x = 5)` **assigns** 5 to x and the condition is then truthy — it always runs. Use `===`.
+      2. Relying on truthiness when `0` or `""` are valid values: `if (count)` is false when count is 0.
+    exercise:
+      prompt: |
+        `canAccess(user)` should return `true` if the user is an admin, **or** if their account is active **and** they've accepted the terms. `user.loginCount` may legitimately be `0` and must not affect access.
+
+        Fix the function.
+      starter: |
+        function canAccess(user) {
+          if (user.role = "admin") {
+            return true;
+          }
+          if (user.active && user.acceptedTerms || user.loginCount) {
+            return true;
+          }
+          return false;
+        }
+      checks:
+        - type: test
+          name: Admins always allowed
+          code: |
+            assertEqual(canAccess({ role: "admin", active: false, acceptedTerms: false, loginCount: 0 }), true);
+        - type: test
+          name: Regular users need active + terms
+          code: |
+            assertEqual(canAccess({ role: "user", active: true, acceptedTerms: true, loginCount: 0 }), true, "active user with terms and 0 logins");
+            assertEqual(canAccess({ role: "user", active: true, acceptedTerms: false, loginCount: 9 }), false, "user without accepted terms");
+            assertEqual(canAccess({ role: "user", active: false, acceptedTerms: true, loginCount: 3 }), false, "inactive user");
+        - type: test
+          name: Doesn't modify the user
+          code: |
+            const u = { role: "user", active: false, acceptedTerms: false, loginCount: 0 };
+            canAccess(u);
+            assertEqual(u.role, "user", "canAccess changed user.role — that's an assignment, not a comparison");
+      hints:
+        - "`user.role = \"admin\"` assigns. Compare with `===`."
+        - "loginCount has nothing to do with access — remove `|| user.loginCount`."
+      solution: |
+        function canAccess(user) {
+          if (user.role === "admin") {
+            return true;
+          }
+          return Boolean(user.active && user.acceptedTerms);
+        }
+
+  - id: js-challenge-fizzbuzz
+    kind: challenge
+    title: "Challenge: FizzBuzz variations"
+    objective: Combine conditions and the modulo operator to solve a classic problem.
+    minutes: 12
+    body: |
+      FizzBuzz is a famous warm-up problem: for each number, print "Fizz" if divisible by 3, "Buzz" if divisible by 5, "FizzBuzz" if both, otherwise the number. The key insight is to check the **most specific** case (both) first — or build the word up piece by piece.
+
+      This challenge uses a loop (`for (let i = 1; i <= n; i++)`), which you'll study properly in the next module.
+    example:
+      code: |
+        for (let i = 1; i <= 5; i++) {
+          console.log(i);
+        }
+    exercise:
+      prompt: |
+        Write `fizzBuzz(n)` returning the FizzBuzz **word** for a single number, with an extra rule: numbers divisible by 7 add `"Bazz"`. Words combine in the order Fizz, Buzz, Bazz: `fizzBuzz(105)` → `"FizzBuzzBazz"`, `fizzBuzz(21)` → `"FizzBazz"`. Other numbers return the number as a string.
+
+        Then print `fizzBuzz(i)` for i from 1 to 15, one per line.
+      starter: |
+        function fizzBuzz(n) {
+
+        }
+
+      checks:
+        - type: test
+          name: Single numbers
+          code: |
+            const cases = { 1: "1", 3: "Fizz", 5: "Buzz", 7: "Bazz", 15: "FizzBuzz", 21: "FizzBazz", 35: "BuzzBazz", 105: "FizzBuzzBazz", 22: "22" };
+            for (const [n, w] of Object.entries(cases)) assertEqual(fizzBuzz(Number(n)), w, `fizzBuzz(${n})`);
+        - type: output
+          name: Prints 1 to 15
+          expect: "1\n2\nFizz\n4\nBuzz\nFizz\nBazz\n8\nFizz\nBuzz\n11\nFizz\n13\nBazz\nFizzBuzz"
+      hints:
+        - "Start with `let word = \"\";` then `if (n % 3 === 0) word += \"Fizz\";` and so on."
+        - "At the end: `return word || String(n);` — an empty string is falsy."
+      solution: |
+        function fizzBuzz(n) {
+          let word = "";
+          if (n % 3 === 0) word += "Fizz";
+          if (n % 5 === 0) word += "Buzz";
+          if (n % 7 === 0) word += "Bazz";
+          return word || String(n);
+        }
+
+        for (let i = 1; i <= 15; i++) {
+          console.log(fizzBuzz(i));
+        }
+      wrong:
+        - |
+          function fizzBuzz(n) {
+            if (n % 15 === 0) return "FizzBuzz";
+            if (n % 3 === 0) return "Fizz";
+            if (n % 5 === 0) return "Buzz";
+            if (n % 7 === 0) return "Bazz";
+            return String(n);
+          }
+          for (let i = 1; i <= 15; i++) console.log(fizzBuzz(i));
+
+  - id: js-quiz-decisions
+    kind: quiz
+    title: "Quiz: decisions"
+    objective: Check your understanding of conditions in JavaScript.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: "What is `\"0\" == false`?"
+        choices: ["true", "false", "Error", "undefined"]
+        answer: 0
+        explain: "Loose equality converts both to numbers (0 == 0). Another reason to use ===."
+      - q: Which of these values is truthy?
+        choices: ["0", "\"\"", "\"false\"", "null"]
+        answer: 2
+        explain: "Any non-empty string is truthy, even \"false\"."
+      - q: "What does `x > 10 ? \"big\" : \"small\"` evaluate to when x is 10?"
+        choices: ["\"big\"", "\"small\"", "true", "undefined"]
+        answer: 1
+        explain: "10 > 10 is false."
+      - q: What happens if you omit `break` in a switch case?
+        choices: ["Syntax error", "Execution continues into the next case", "The switch restarts", "Nothing"]
+        answer: 1
+        explain: "This is called fall-through."

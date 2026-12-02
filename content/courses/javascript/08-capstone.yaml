@@ -1,0 +1,512 @@
+id: js-capstone
+title: Capstone
+level: advanced
+summary: Build a multi-file task manager with classes, JSON persistence and a command loop, then take the final assessment.
+lessons:
+  - id: js-project-tasks
+    kind: project
+    title: "Project: task manager"
+    objective: Build a complete multi-file application with classes, validation, persistence and a command loop.
+    minutes: 90
+    project:
+      entry: main.js
+      brief: |
+        You'll build a command-line task manager in three files:
+
+        - `task-list.js` — a `TaskList` class holding tasks (the model)
+        - `storage.js` — save/load tasks as JSON using Node's `fs` module
+        - `main.js` — the command loop
+
+        Keep the layers separate: `TaskList` knows nothing about files or the console.
+      files:
+        main.js: |
+          // Milestone 4: the command loop
+        task-list.js: |
+          // Milestone 1: class TaskList
+
+          module.exports = {};
+        storage.js: |
+          const fs = require("fs");
+
+          // Milestone 3: save(path, list) and load(path)
+
+          module.exports = {};
+      steps:
+        - title: The TaskList class
+          instructions: |
+            In `task-list.js`, write and export `class TaskList` with:
+
+            - `add(title, priority = "normal")` — creates `{ id, title, priority, done: false }` with ids 1, 2, 3…; trims the title; throws `Error("Title is required")` for blank titles and `Error("Invalid priority")` unless priority is `"low"`, `"normal"` or `"high"`. Returns the task.
+            - `complete(id)` — marks done; throws `Error("No task <id>")` if missing.
+            - `remove(id)` — deletes it (same error if missing).
+            - getter `tasks` — a **copy** of the task array.
+
+            Export it with `module.exports = { TaskList };`.
+          checks:
+            - type: test
+              name: Adding tasks
+              code: |
+                const { TaskList } = require("./task-list.js");
+                const l = new TaskList();
+                const t = l.add("  Buy milk ");
+                assertEqual(t, { id: 1, title: "Buy milk", priority: "normal", done: false });
+                l.add("Ship release", "high");
+                assertEqual(l.tasks.map(t => t.id), [1, 2]);
+            - type: test
+              name: Validation and errors
+              code: |
+                const { TaskList } = require("./task-list.js");
+                const l = new TaskList();
+                const msg = f => { try { f(); } catch (e) { return e.message; } return null; };
+                assertEqual(msg(() => l.add("   ")), "Title is required");
+                assertEqual(msg(() => l.add("x", "urgent")), "Invalid priority");
+                assertEqual(msg(() => l.complete(9)), "No task 9");
+            - type: test
+              name: complete, remove and copies
+              code: |
+                const { TaskList } = require("./task-list.js");
+                const l = new TaskList();
+                l.add("a"); l.add("b"); l.add("c");
+                l.complete(2); l.remove(1);
+                assertEqual(l.tasks.map(t => [t.id, t.done]), [[2, true], [3, false]]);
+                l.tasks.push("junk");
+                assertEqual(l.tasks.length, 2, "tasks should return a copy");
+                assertEqual(l.add("d").id, 4, "ids keep increasing after removals");
+          hints:
+            - "Keep `#tasks = []` and `#nextId = 1`. `get tasks() { return this.#tasks.map(t => ({ ...t })); }`"
+            - "Find by id with `this.#tasks.find(t => t.id === id)`; remove with `filter`."
+          solution:
+            task-list.js: |
+              const PRIORITIES = ["low", "normal", "high"];
+
+              class TaskList {
+                #tasks = [];
+                #nextId = 1;
+
+                add(title, priority = "normal") {
+                  const clean = String(title ?? "").trim();
+                  if (!clean) throw new Error("Title is required");
+                  if (!PRIORITIES.includes(priority)) throw new Error("Invalid priority");
+                  const task = { id: this.#nextId++, title: clean, priority, done: false };
+                  this.#tasks.push(task);
+                  return { ...task };
+                }
+
+                #find(id) {
+                  const task = this.#tasks.find(t => t.id === id);
+                  if (!task) throw new Error(`No task ${id}`);
+                  return task;
+                }
+
+                complete(id) {
+                  this.#find(id).done = true;
+                }
+
+                remove(id) {
+                  this.#find(id);
+                  this.#tasks = this.#tasks.filter(t => t.id !== id);
+                }
+
+                get tasks() {
+                  return this.#tasks.map(t => ({ ...t }));
+                }
+              }
+
+              module.exports = { TaskList };
+        - title: Sorting and summary
+          instructions: |
+            Add two methods to `TaskList`:
+
+            - `sorted()` — returns copies of the tasks: not-done before done, then by priority (high, normal, low), then by id.
+            - `summary()` — returns a string like `"3 tasks, 1 done, 1 high priority open"`.
+          checks:
+            - type: test
+              name: sorted
+              code: |
+                const { TaskList } = require("./task-list.js");
+                const l = new TaskList();
+                l.add("a", "low"); l.add("b", "high"); l.add("c"); l.add("d", "high");
+                l.complete(2);
+                assertEqual(l.sorted().map(t => t.title), ["d", "c", "a", "b"]);
+            - type: test
+              name: summary
+              code: |
+                const { TaskList } = require("./task-list.js");
+                const l = new TaskList();
+                l.add("a", "high"); l.add("b", "high"); l.add("c");
+                l.complete(1);
+                assertEqual(l.summary(), "3 tasks, 1 done, 1 high priority open");
+          hints:
+            - "Rank priorities with an object: `const RANK = { high: 0, normal: 1, low: 2 };`"
+            - "Compare: `(a.done - b.done) || (RANK[a.priority] - RANK[b.priority]) || (a.id - b.id)`."
+          solution:
+            task-list.js: |
+              const PRIORITIES = ["low", "normal", "high"];
+              const RANK = { high: 0, normal: 1, low: 2 };
+
+              class TaskList {
+                #tasks = [];
+                #nextId = 1;
+
+                add(title, priority = "normal") {
+                  const clean = String(title ?? "").trim();
+                  if (!clean) throw new Error("Title is required");
+                  if (!PRIORITIES.includes(priority)) throw new Error("Invalid priority");
+                  const task = { id: this.#nextId++, title: clean, priority, done: false };
+                  this.#tasks.push(task);
+                  return { ...task };
+                }
+
+                #find(id) {
+                  const task = this.#tasks.find(t => t.id === id);
+                  if (!task) throw new Error(`No task ${id}`);
+                  return task;
+                }
+
+                complete(id) {
+                  this.#find(id).done = true;
+                }
+
+                remove(id) {
+                  this.#find(id);
+                  this.#tasks = this.#tasks.filter(t => t.id !== id);
+                }
+
+                get tasks() {
+                  return this.#tasks.map(t => ({ ...t }));
+                }
+
+                sorted() {
+                  return this.tasks.sort((a, b) => (a.done - b.done) || (RANK[a.priority] - RANK[b.priority]) || (a.id - b.id));
+                }
+
+                summary() {
+                  const all = this.#tasks;
+                  const done = all.filter(t => t.done).length;
+                  const high = all.filter(t => !t.done && t.priority === "high").length;
+                  return `${all.length} tasks, ${done} done, ${high} high priority open`;
+                }
+              }
+
+              module.exports = { TaskList };
+        - title: Saving to JSON
+          instructions: |
+            In `storage.js`, export:
+
+            - `save(path, list)` — writes `JSON.stringify(list.tasks, null, 2)` to the file.
+            - `load(path)` — returns a new `TaskList` rebuilt from the file (re-add each task, then mark done ones complete). Return an empty `TaskList` if the file is missing **or** contains invalid JSON.
+
+            Use `fs.writeFileSync` and `fs.readFileSync(path, "utf8")`.
+          checks:
+            - type: test
+              name: Round trip
+              code: |
+                const { TaskList } = require("./task-list.js");
+                const { save, load } = require("./storage.js");
+                const l = new TaskList();
+                l.add("write docs", "high"); l.add("tidy"); l.complete(2);
+                save("tasks.json", l);
+                const back = load("tasks.json");
+                assertEqual(back.tasks, l.tasks);
+            - type: test
+              name: Missing or corrupt file
+              code: |
+                const fs = require("fs");
+                const { load } = require("./storage.js");
+                assertEqual(load("nope.json").tasks, []);
+                fs.writeFileSync("bad.json", "{oops");
+                assertEqual(load("bad.json").tasks, []);
+          hints:
+            - "`fs.writeFileSync(path, JSON.stringify(list.tasks, null, 2));`"
+            - "In `load`, wrap reading and `JSON.parse` in try/catch; then `for (const t of data) { const added = list.add(t.title, t.priority); if (t.done) list.complete(added.id); }`."
+          solution:
+            storage.js: |
+              const fs = require("fs");
+              const { TaskList } = require("./task-list.js");
+
+              function save(path, list) {
+                fs.writeFileSync(path, JSON.stringify(list.tasks, null, 2));
+              }
+
+              function load(path) {
+                const list = new TaskList();
+                let data;
+                try {
+                  data = JSON.parse(fs.readFileSync(path, "utf8"));
+                } catch {
+                  return list;
+                }
+                if (!Array.isArray(data)) return list;
+                for (const t of data) {
+                  const added = list.add(t.title, t.priority);
+                  if (t.done) list.complete(added.id);
+                }
+                return list;
+              }
+
+              module.exports = { save, load };
+        - title: The command loop
+          instructions: |
+            Write `main.js`: load `tasks.json`, then read commands with `prompt("> ")` until `quit` (or until `prompt` returns `null`):
+
+            - `add <priority> <title...>` → prints `Added #<id>`
+            - `done <id>` → prints `Completed #<id>`
+            - `list` → prints each sorted task as `[x] #2 (high) Ship release` or `[ ] #1 (normal) Buy milk`, then the summary line
+            - `quit` → saves and prints `Saved.`
+            - errors print `Error: <message>`; unknown commands print `Unknown command`
+          checks:
+            - type: output
+              name: A full session
+              stdin: "add high Ship release\nadd normal Buy milk\nadd urgent Nope\ndone 1\ndone 7\nfly\nlist\nquit\n"
+              expect: |
+                Added #1
+                Added #2
+                Error: Invalid priority
+                Completed #1
+                Error: No task 7
+                Unknown command
+                [ ] #2 (normal) Buy milk
+                [x] #1 (high) Ship release
+                2 tasks, 1 done, 0 high priority open
+                Saved.
+          hints:
+            - "Split with `const [cmd, ...rest] = line.trim().split(\" \");` — for add, `rest[0]` is the priority and `rest.slice(1).join(\" \")` the title."
+            - "Wrap the command handling in `try { ... } catch (e) { console.log(`Error: ${e.message}`); }`. Convert ids with `Number(rest[0])`."
+          solution:
+            main.js: |
+              const { load, save } = require("./storage.js");
+
+              const PATH = "tasks.json";
+              const list = load(PATH);
+
+              while (true) {
+                const line = prompt("> ");
+                if (line === null) break;
+                const [cmd, ...rest] = line.trim().split(" ");
+                if (cmd === "quit") {
+                  save(PATH, list);
+                  console.log("Saved.");
+                  break;
+                }
+                try {
+                  if (cmd === "add") {
+                    const task = list.add(rest.slice(1).join(" "), rest[0]);
+                    console.log(`Added #${task.id}`);
+                  } else if (cmd === "done") {
+                    const id = Number(rest[0]);
+                    list.complete(id);
+                    console.log(`Completed #${id}`);
+                  } else if (cmd === "list") {
+                    for (const t of list.sorted()) {
+                      console.log(`[${t.done ? "x" : " "}] #${t.id} (${t.priority}) ${t.title}`);
+                    }
+                    console.log(list.summary());
+                  } else {
+                    console.log("Unknown command");
+                  }
+                } catch (e) {
+                  console.log(`Error: ${e.message}`);
+                }
+              }
+
+  - id: js-final-assessment
+    kind: assessment
+    title: Final assessment
+    objective: Demonstrate your JavaScript skills in a knowledge check and three coding tasks.
+    minutes: 60
+    passMark: 75
+    body: |
+      Two parts: an 8-question knowledge check (75% to pass), then three coding tasks you haven't seen before.
+    quiz:
+      - q: What does this log?
+        code: |
+          const a = { n: 1 };
+          const b = a;
+          b.n = 2;
+          console.log(a.n);
+        choices: ["1", "2", "undefined", "Error"]
+        answer: 1
+        explain: "Objects are shared by reference — a and b are the same object."
+      - q: Which comparison should you normally use?
+        choices: ["==", "===", "=", "Both == and === are equally safe"]
+        answer: 1
+        explain: "=== avoids implicit type conversion."
+      - q: "What is `[1, 2, 3, 4].filter(n => n % 2).map(n => n * 10)`?"
+        choices: ["[20, 40]", "[10, 30]", "[1, 3]", "[10, 20, 30, 40]"]
+        answer: 1
+        explain: "n % 2 is truthy (1) for odd numbers; they're then multiplied by 10."
+      - q: "What is logged first?"
+        code: |
+          setTimeout(() => console.log("A"), 0);
+          Promise.resolve().then(() => console.log("B"));
+          console.log("C");
+        choices: ["A", "B", "C", "It's random"]
+        answer: 2
+        explain: "Synchronous code first (C), then microtasks (B), then timers (A)."
+      - q: How do you run three independent async calls in parallel and wait for all of them?
+        choices: ["await each one in a for loop", "await Promise.all([a(), b(), c()])", "Promise.race", "setTimeout"]
+        answer: 1
+        explain: "Promise.all starts them together and waits for all."
+      - q: "What does `const { x = 5 } = {}` set x to?"
+        choices: ["undefined", "5", "null", "Error"]
+        answer: 1
+        explain: "Destructuring defaults apply when the property is undefined."
+      - q: Why throw `new Error("msg")` rather than a string?
+        choices: ["Strings can't be thrown", "Error objects carry a message, name and stack trace", "It's faster", "No reason"]
+        answer: 1
+        explain: "And instanceof checks work with error classes."
+      - q: What makes a class field truly private?
+        choices: ["Naming it _field", "Declaring it with #", "Using const", "Putting it in the constructor"]
+        answer: 1
+        explain: "#fields are enforced by the language; underscores are only a convention."
+    tasks:
+      - title: Group and summarise
+        prompt: |
+          Write `groupBy(items, keyFn)` returning an object of key → array of items (in original order), and `summariseSales(sales)` where each sale is `{ region, amount }`, returning an array of `{ region, total, count }` sorted by total descending (totals rounded to 2 dp).
+        starter: |
+          function groupBy(items, keyFn) {
+
+          }
+
+          function summariseSales(sales) {
+
+          }
+        checks:
+          - type: test
+            name: groupBy
+            code: |
+              assertEqual(groupBy([1, 2, 3, 4], n => (n % 2 ? "odd" : "even")), { odd: [1, 3], even: [2, 4] });
+              assertEqual(groupBy([], x => x), {});
+          - type: test
+            name: summariseSales
+            code: |
+              const sales = [{ region: "N", amount: 10.1 }, { region: "S", amount: 30 }, { region: "N", amount: 25.25 }];
+              assertEqual(summariseSales(sales), [{ region: "N", total: 35.35, count: 2 }, { region: "S", total: 30, count: 1 }]);
+        hints:
+          - "`groupBy`: `(acc[key] ??= []).push(item)` inside a loop or reduce."
+          - "`summariseSales`: use `groupBy(sales, s => s.region)` then map the entries to objects and sort."
+        solution: |
+          function groupBy(items, keyFn) {
+            const out = {};
+            for (const item of items) {
+              const key = keyFn(item);
+              (out[key] ??= []).push(item);
+            }
+            return out;
+          }
+
+          function summariseSales(sales) {
+            return Object.entries(groupBy(sales, s => s.region))
+              .map(([region, list]) => ({
+                region,
+                total: Math.round(list.reduce((sum, s) => sum + s.amount, 0) * 100) / 100,
+                count: list.length,
+              }))
+              .sort((a, b) => b.total - a.total);
+          }
+      - title: Event emitter
+        prompt: |
+          Write a class `Emitter` with `on(event, handler)` (returns a function that unsubscribes), `once(event, handler)` (handler runs at most once) and `emit(event, ...args)` (calls handlers in subscription order and returns how many were called).
+        starter: |
+          class Emitter {
+
+          }
+        checks:
+          - type: test
+            name: on and emit
+            code: |
+              const e = new Emitter();
+              const log = [];
+              e.on("x", v => log.push("a" + v));
+              e.on("x", v => log.push("b" + v));
+              assertEqual(e.emit("x", 1), 2);
+              assertEqual(log, ["a1", "b1"]);
+              assertEqual(e.emit("nothing"), 0);
+          - type: test
+            name: unsubscribe and once
+            code: |
+              const e = new Emitter();
+              const log = [];
+              const off = e.on("x", () => log.push("on"));
+              e.once("x", () => log.push("once"));
+              e.emit("x"); off(); e.emit("x");
+              assertEqual(log, ["on", "once"]);
+        hints:
+          - "Store `this.handlers = new Map()` of event → array of functions."
+          - "`once` can wrap the handler: `const off = this.on(event, (...a) => { off(); handler(...a); });`. Copy the array before iterating in `emit` so unsubscribing during emit is safe."
+        solution: |
+          class Emitter {
+            constructor() {
+              this.handlers = new Map();
+            }
+            on(event, handler) {
+              if (!this.handlers.has(event)) this.handlers.set(event, []);
+              this.handlers.get(event).push(handler);
+              return () => {
+                const list = this.handlers.get(event) ?? [];
+                this.handlers.set(event, list.filter(h => h !== handler));
+              };
+            }
+            once(event, handler) {
+              const off = this.on(event, (...args) => {
+                off();
+                handler(...args);
+              });
+              return off;
+            }
+            emit(event, ...args) {
+              const list = [...(this.handlers.get(event) ?? [])];
+              for (const h of list) h(...args);
+              return list.length;
+            }
+          }
+      - title: Retry with backoff
+        prompt: |
+          Write `async function retry(fn, attempts, delayMs)` that calls the async function `fn` until it succeeds, up to `attempts` times, waiting `delayMs` before the first retry and **doubling** the wait each time. Return the successful result; if every attempt fails, throw the **last** error.
+        starter: |
+          async function retry(fn, attempts, delayMs) {
+
+          }
+        checks:
+          - type: test
+            name: Succeeds after failures
+            code: |
+              let calls = 0;
+              const flaky = async () => { calls++; if (calls < 3) throw new Error("fail " + calls); return "ok"; };
+              assertEqual(await retry(flaky, 5, 10), "ok");
+              assertEqual(calls, 3);
+          - type: test
+            name: Throws the last error
+            code: |
+              let n = 0;
+              let msg = null;
+              try { await retry(async () => { n++; throw new Error("e" + n); }, 3, 5); } catch (e) { msg = e.message; }
+              assertEqual(msg, "e3");
+              assertEqual(n, 3);
+          - type: test
+            name: Waits with exponential backoff
+            code: |
+              const t = Date.now();
+              try { await retry(async () => { throw new Error("x"); }, 3, 60); } catch {}
+              const ms = Date.now() - t;
+              assert(ms >= 170, `should wait about 60 + 120ms between attempts, took ${ms}ms`);
+        hints:
+          - "Loop `for (let i = 0; i < attempts; i++)` with `try { return await fn(); } catch (e) { lastError = e; }`."
+          - "Before retrying (not after the last attempt): `await new Promise(r => setTimeout(r, wait)); wait *= 2;`."
+        solution: |
+          async function retry(fn, attempts, delayMs) {
+            let lastError;
+            let wait = delayMs;
+            for (let i = 0; i < attempts; i++) {
+              try {
+                return await fn();
+              } catch (e) {
+                lastError = e;
+                if (i < attempts - 1) {
+                  await new Promise(r => setTimeout(r, wait));
+                  wait *= 2;
+                }
+              }
+            }
+            throw lastError;
+          }

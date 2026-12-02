@@ -1,0 +1,539 @@
+id: capstone
+title: Capstone
+level: advanced
+summary: Build a complete multi-file application, then prove your skills in the final assessment.
+lessons:
+  - id: project-expenses
+    kind: project
+    title: "Project: expense tracker"
+    objective: Design and build a multi-file application with classes, files, error handling and tests.
+    minutes: 90
+    project:
+      entry: main.py
+      brief: |
+        You'll build a command-line **expense tracker** across three files:
+
+        - `expenses.py` — the data model: an `Expense` dataclass and an `ExpenseBook` class
+        - `storage.py` — saving and loading expenses as CSV
+        - `main.py` — a command loop the user interacts with
+
+        This mirrors how real applications are organised: the model doesn't know about files or input, storage doesn't know about the user interface, and `main.py` ties them together. Each milestone is checked before you move on.
+      files:
+        main.py: |
+          # Command loop — you'll write this in milestone 4.
+        expenses.py: |
+          from dataclasses import dataclass, field
+
+
+          # Milestone 1: the Expense dataclass and ExpenseBook class
+        storage.py: |
+          import csv
+
+          # Milestone 3: save_expenses(path, book) and load_expenses(path)
+      steps:
+        - title: The data model
+          instructions: |
+            In `expenses.py`:
+
+            - `Expense` dataclass with fields `description: str`, `amount: float`, `category: str`.
+            - `ExpenseBook` class with an `expenses` list attribute, and:
+              - `add(description, amount, category)` — validates and appends an `Expense`. Raise `ValueError` if the description is blank or the amount isn't positive. Store the category in lower case.
+              - `total()` — sum of all amounts, rounded to 2 dp.
+          checks:
+            - type: test
+              name: Expense and ExpenseBook
+              code: |
+                from expenses import Expense, ExpenseBook
+                b = ExpenseBook()
+                b.add("Coffee", 2.8, "Food")
+                b.add("Bus", 1.75, "travel")
+                assert b.expenses[0] == Expense("Coffee", 2.8, "food"), f"first expense = {b.expenses[0]!r}"
+                assert b.total() == 4.55, f"total = {b.total()}"
+            - type: test
+              name: Validation
+              code: |
+                from expenses import ExpenseBook
+                b = ExpenseBook()
+                for args in [("", 5, "x"), ("  ", 5, "x"), ("Thing", 0, "x"), ("Thing", -3, "x")]:
+                    try:
+                        b.add(*args)
+                    except ValueError:
+                        continue
+                    raise AssertionError(f"add{args} should raise ValueError")
+                assert b.expenses == [], "invalid expenses must not be added"
+          hints:
+            - "Use `@dataclass` for `Expense`. In `ExpenseBook.__init__`, set `self.expenses = []`."
+            - "In `add`: `if not description.strip(): raise ValueError(...)`, `if amount <= 0: raise ValueError(...)`, then append `Expense(description.strip(), amount, category.lower())`."
+          solution:
+            expenses.py: |
+              from dataclasses import dataclass, field
+
+
+              @dataclass
+              class Expense:
+                  description: str
+                  amount: float
+                  category: str
+
+
+              class ExpenseBook:
+                  def __init__(self):
+                      self.expenses = []
+
+                  def add(self, description, amount, category):
+                      if not description.strip():
+                          raise ValueError("Description is required")
+                      if amount <= 0:
+                          raise ValueError("Amount must be positive")
+                      expense = Expense(description.strip(), amount, category.lower())
+                      self.expenses.append(expense)
+                      return expense
+
+                  def total(self):
+                      return round(sum(e.amount for e in self.expenses), 2)
+        - title: Reports
+          instructions: |
+            Add two methods to `ExpenseBook`:
+
+            - `by_category()` — returns a dict of category → total (rounded to 2 dp).
+            - `report()` — returns a list of strings, one per category sorted by total (highest first), formatted with the category left-aligned in 12 characters and the amount right-aligned in 8 with 2 decimals, followed by a total line:
+
+            ```
+            food           12.30
+            travel          4.50
+            TOTAL          16.80
+            ```
+
+            Tip: `f"{name:<12}{amount:>8.2f}"`.
+          checks:
+            - type: test
+              name: by_category
+              code: |
+                from expenses import ExpenseBook
+                b = ExpenseBook()
+                for d, a, c in [("a", 2.5, "food"), ("b", 4.5, "travel"), ("c", 9.8, "Food")]:
+                    b.add(d, a, c)
+                assert b.by_category() == {"food": 12.3, "travel": 4.5}, f"by_category = {b.by_category()!r}"
+            - type: test
+              name: report lines
+              code: |
+                from expenses import ExpenseBook
+                b = ExpenseBook()
+                for d, a, c in [("a", 2.5, "food"), ("b", 4.5, "travel"), ("c", 9.8, "food")]:
+                    b.add(d, a, c)
+                expected = ["food           12.30", "travel          4.50", "TOTAL          16.80"]
+                assert b.report() == expected, "report() returned:\n" + "\n".join(b.report())
+          hints:
+            - "Build totals with `totals[e.category] = totals.get(e.category, 0) + e.amount`, then round each value."
+            - "Sort `by_category().items()` with `key=lambda p: p[1], reverse=True` and format each line; append the TOTAL line last."
+          solution:
+            expenses.py: |
+              from dataclasses import dataclass, field
+
+
+              @dataclass
+              class Expense:
+                  description: str
+                  amount: float
+                  category: str
+
+
+              class ExpenseBook:
+                  def __init__(self):
+                      self.expenses = []
+
+                  def add(self, description, amount, category):
+                      if not description.strip():
+                          raise ValueError("Description is required")
+                      if amount <= 0:
+                          raise ValueError("Amount must be positive")
+                      expense = Expense(description.strip(), amount, category.lower())
+                      self.expenses.append(expense)
+                      return expense
+
+                  def total(self):
+                      return round(sum(e.amount for e in self.expenses), 2)
+
+                  def by_category(self):
+                      totals = {}
+                      for e in self.expenses:
+                          totals[e.category] = totals.get(e.category, 0) + e.amount
+                      return {c: round(t, 2) for c, t in totals.items()}
+
+                  def report(self):
+                      lines = []
+                      for category, amount in sorted(self.by_category().items(), key=lambda p: p[1], reverse=True):
+                          lines.append(f"{category:<12}{amount:>8.2f}")
+                      lines.append(f"{'TOTAL':<12}{self.total():>8.2f}")
+                      return lines
+        - title: Saving and loading
+          instructions: |
+            In `storage.py` write:
+
+            - `save_expenses(path, book)` — writes a CSV with the header `description,amount,category` and one row per expense.
+            - `load_expenses(path)` — returns a new `ExpenseBook` filled from the CSV. If the file doesn't exist, return an empty book.
+
+            Descriptions may contain commas (e.g. `"Lunch, with Sam"`) — the `csv` module handles quoting for you.
+          checks:
+            - type: test
+              name: Round trip through CSV
+              code: |
+                from expenses import ExpenseBook
+                from storage import save_expenses, load_expenses
+                b = ExpenseBook()
+                b.add("Lunch, with Sam", 14.2, "food")
+                b.add("Train", 23.5, "travel")
+                save_expenses("test.csv", b)
+                loaded = load_expenses("test.csv")
+                assert loaded.expenses == b.expenses, f"loaded {loaded.expenses!r}"
+                assert isinstance(loaded.expenses[0].amount, float), "Convert amount back to float when loading"
+            - type: test
+              name: CSV header
+              code: |
+                from expenses import ExpenseBook
+                from storage import save_expenses
+                b = ExpenseBook(); b.add("x", 1, "y")
+                save_expenses("h.csv", b)
+                assert open("h.csv").readline().strip() == "description,amount,category"
+            - type: test
+              name: Missing file gives an empty book
+              code: |
+                from storage import load_expenses
+                assert load_expenses("nope.csv").expenses == []
+          hints:
+            - "Use `csv.writer(f).writerow([...])` with `open(path, \"w\", newline=\"\", encoding=\"utf-8\")`."
+            - "For loading, use `csv.DictReader` and `book.add(row[\"description\"], float(row[\"amount\"]), row[\"category\"])`, inside a `try`/`except FileNotFoundError`."
+          solution:
+            storage.py: |
+              import csv
+              from expenses import ExpenseBook
+
+
+              def save_expenses(path, book):
+                  with open(path, "w", newline="", encoding="utf-8") as f:
+                      writer = csv.writer(f)
+                      writer.writerow(["description", "amount", "category"])
+                      for e in book.expenses:
+                          writer.writerow([e.description, e.amount, e.category])
+
+
+              def load_expenses(path):
+                  book = ExpenseBook()
+                  try:
+                      with open(path, newline="", encoding="utf-8") as f:
+                          for row in csv.DictReader(f):
+                              book.add(row["description"], float(row["amount"]), row["category"])
+                  except FileNotFoundError:
+                      pass
+                  return book
+        - title: The command loop
+          instructions: |
+            Write `main.py`. It loads `expenses.csv`, then reads commands until `quit`:
+
+            - `add <amount> <category> <description...>` — e.g. `add 3.50 food Morning coffee`. Prints `Added: Morning coffee (3.50)`. Invalid input prints `Error: <message>` and the loop continues (catch `ValueError`).
+            - `report` — prints the report lines.
+            - `quit` — saves to `expenses.csv` and prints `Saved 2 expenses.` (with the right number).
+            - anything else prints `Unknown command`.
+          checks:
+            - type: output
+              name: A full session
+              stdin: "add 3.50 food Morning coffee\nadd abc food Broken\nadd 12 travel Taxi home\nfly\nreport\nquit\n"
+              expect: |
+                Added: Morning coffee (3.50)
+                Error: could not convert string to float: 'abc'
+                Added: Taxi home (12.00)
+                Unknown command
+                travel         12.00
+                food            3.50
+                TOTAL          15.50
+                Saved 2 expenses.
+            - type: test
+              name: Data persists between runs
+              stdin: "add 5 books Novel\nquit\n"
+              code: |
+                second = run_program("report\nquit\n")
+                assert "books" in second and "TOTAL           5.00" in second, "The second run should load the saved expense:\n" + second
+          hints:
+            - "Split once into at most 4 parts: `parts = line.split(maxsplit=3)`; for `add`, `amount = float(parts[1])` (this raises ValueError for 'abc')."
+            - "Wrap the add handling in `try: ... except ValueError as e: print(f\"Error: {e}\")`. On `quit`, call `save_expenses` then `break`."
+          solution:
+            main.py: |
+              from storage import load_expenses, save_expenses
+
+              PATH = "expenses.csv"
+              book = load_expenses(PATH)
+
+              while True:
+                  line = input("> ").strip()
+                  if not line:
+                      continue
+                  parts = line.split(maxsplit=3)
+                  command = parts[0]
+                  if command == "add":
+                      try:
+                          if len(parts) < 4:
+                              raise ValueError("usage: add <amount> <category> <description>")
+                          amount = float(parts[1])
+                          expense = book.add(parts[3], amount, parts[2])
+                          print(f"Added: {expense.description} ({expense.amount:.2f})")
+                      except ValueError as e:
+                          print(f"Error: {e}")
+                  elif command == "report":
+                      for row in book.report():
+                          print(row)
+                  elif command == "quit":
+                      save_expenses(PATH, book)
+                      print(f"Saved {len(book.expenses)} expenses.")
+                      break
+                  else:
+                      print("Unknown command")
+
+  - id: final-assessment
+    kind: assessment
+    title: Final assessment
+    objective: Demonstrate everything you've learned in a knowledge check and three independent coding tasks.
+    minutes: 60
+    passMark: 75
+    body: |
+      This assessment has two parts:
+
+      1. **Knowledge check** — 8 questions across the whole course (75% to pass).
+      2. **Coding tasks** — three problems you haven't seen before. Hints are available, but try without them first.
+
+      Complete both parts to finish the course.
+    quiz:
+      - q: What does this print?
+        code: |
+          nums = [1, 2, 3]
+          other = nums
+          other.append(4)
+          print(len(nums))
+        choices: ["3", "4", "Error", "None"]
+        answer: 1
+        explain: "`other = nums` doesn't copy — both names refer to the same list."
+      - q: Which is the right way to read a whole number and handle bad input?
+        choices: ["`try: n = int(input()) except: pass`", "`try: n = int(input())` / `except ValueError: print(\"Not a number\")`", "`n = int(input()) or 0`", "`if input().isnumber(): ...`"]
+        answer: 1
+        explain: "Catch the specific ValueError that int() raises."
+      - q: "What is `[x * 2 for x in range(5) if x % 2 == 1]`?"
+        choices: ["[2, 6]", "[0, 4, 8]", "[1, 3]", "[2, 6, 10]"]
+        answer: 0
+        explain: "Odd x in range(5) are 1 and 3; doubled → [2, 6]."
+      - q: What does `d.get("k", 0)` return if "k" isn't in the dictionary d?
+        choices: ["KeyError", "None", "0", "\"k\""]
+        answer: 2
+        explain: "get returns the default instead of raising."
+      - q: Which statement about `return` and `print` is true?
+        choices: ["They are interchangeable", "`print` sends a value back to the caller", "`return` ends the function and gives a value to the caller", "A function must contain both"]
+        answer: 2
+        explain: "print only displays; return hands back a value."
+      - q: Why use `if __name__ == "__main__":`?
+        choices: ["To speed up imports", "So that code runs only when the file is executed directly, not when imported", "It's required in every file", "To define the main class"]
+        answer: 1
+        explain: "It separates reusable module code from script code."
+      - q: What's wrong with `def add(item, items=[]):`?
+        choices: ["Nothing", "Lists can't be parameters", "The default list is shared across calls", "It must return items"]
+        answer: 2
+        explain: "Use `items=None` and create a new list inside."
+      - q: "In a class, what does `__eq__` control?"
+        choices: ["Assignment with =", "Comparison with ==", "Printing", "Copying"]
+        answer: 1
+        explain: "Without it, == compares identity."
+    tasks:
+      - title: Run-length encoding
+        prompt: |
+          Write `encode(text)` and `decode(text)` for run-length encoding:
+
+          - `encode("aaabccdddd")` → `"3a1b2c4d"`
+          - `decode("3a1b2c4d")` → `"aaabccdddd"`
+          - Counts can be more than 9: `encode("x" * 12)` → `"12x"`.
+          - Empty string encodes/decodes to empty string. Input text contains only letters.
+        starter: |
+          def encode(text):
+              pass
+
+
+          def decode(text):
+              pass
+        checks:
+          - type: test
+            name: encode
+            code: |
+              assert encode("aaabccdddd") == "3a1b2c4d", f"got {encode('aaabccdddd')!r}"
+              assert encode("x" * 12) == "12x"
+              assert encode("") == ""
+              assert encode("abc") == "1a1b1c"
+          - type: test
+            name: decode and round trip
+            code: |
+              assert decode("3a1b2c4d") == "aaabccdddd"
+              assert decode("12x") == "x" * 12
+              for t in ["", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzza", "aAaA", "q"]:
+                  assert decode(encode(t)) == t, f"round trip failed for {t!r}"
+        hints:
+          - "For encode, walk the string keeping the current character and a count; when the character changes, append `f\"{count}{char}\"`."
+          - "For decode, accumulate digits into a number string; when you hit a letter, append `letter * int(number)` and reset."
+        solution: |
+          def encode(text):
+              if not text:
+                  return ""
+              out = []
+              current, count = text[0], 1
+              for ch in text[1:]:
+                  if ch == current:
+                      count += 1
+                  else:
+                      out.append(f"{count}{current}")
+                      current, count = ch, 1
+              out.append(f"{count}{current}")
+              return "".join(out)
+
+
+          def decode(text):
+              out = []
+              number = ""
+              for ch in text:
+                  if ch.isdigit():
+                      number += ch
+                  else:
+                      out.append(ch * int(number))
+                      number = ""
+              return "".join(out)
+      - title: Library loans
+        prompt: |
+          Write a class `Library`:
+
+          - `add_book(title, copies=1)` — adds copies of a title (adding the same title again increases copies).
+          - `borrow(title, member)` — lends a copy. Raise `KeyError` for unknown titles and `ValueError` if no copies are available or the member already has that title.
+          - `return_book(title, member)` — returns it; raise `ValueError` if that member didn't borrow it.
+          - `available(title)` — number of copies on the shelf.
+          - `loans(member)` — sorted list of titles the member has.
+        starter: |
+          class Library:
+              pass
+        checks:
+          - type: test
+            name: Borrowing and returning
+            code: |
+              lib = Library()
+              lib.add_book("Dune", 2)
+              lib.add_book("Emma")
+              lib.add_book("Dune")
+              assert lib.available("Dune") == 3
+              lib.borrow("Dune", "ana"); lib.borrow("Emma", "ana"); lib.borrow("Dune", "ben")
+              assert lib.available("Dune") == 1 and lib.available("Emma") == 0
+              assert lib.loans("ana") == ["Dune", "Emma"]
+              lib.return_book("Dune", "ana")
+              assert lib.available("Dune") == 2 and lib.loans("ana") == ["Emma"]
+              assert lib.loans("nobody") == []
+          - type: test
+            name: Errors
+            code: |
+              lib = Library(); lib.add_book("Emma")
+              def expect(exc, f, *a):
+                  try:
+                      f(*a)
+                  except exc:
+                      return
+                  raise AssertionError(f"{f.__name__}{a} should raise {exc.__name__}")
+              expect(KeyError, lib.borrow, "Ghost", "ana")
+              lib.borrow("Emma", "ana")
+              expect(ValueError, lib.borrow, "Emma", "ben")
+              lib.add_book("Emma")
+              expect(ValueError, lib.borrow, "Emma", "ana")
+              expect(ValueError, lib.return_book, "Emma", "ben")
+        hints:
+          - "Keep `self.copies = {}` (title → shelf count) and `self.borrowed = {}` (member → set of titles)."
+          - "In borrow: check `title not in self.copies` → KeyError; then the member's set and the shelf count → ValueError."
+        solution: |
+          class Library:
+              def __init__(self):
+                  self.copies = {}
+                  self.borrowed = {}
+
+              def add_book(self, title, copies=1):
+                  self.copies[title] = self.copies.get(title, 0) + copies
+
+              def borrow(self, title, member):
+                  if title not in self.copies:
+                      raise KeyError(title)
+                  mine = self.borrowed.setdefault(member, set())
+                  if title in mine:
+                      raise ValueError("already borrowed")
+                  if self.copies[title] == 0:
+                      raise ValueError("no copies available")
+                  self.copies[title] -= 1
+                  mine.add(title)
+
+              def return_book(self, title, member):
+                  mine = self.borrowed.get(member, set())
+                  if title not in mine:
+                      raise ValueError("not borrowed by this member")
+                  mine.remove(title)
+                  self.copies[title] += 1
+
+              def available(self, title):
+                  return self.copies.get(title, 0)
+
+              def loans(self, member):
+                  return sorted(self.borrowed.get(member, set()))
+      - title: Log analyser
+        prompt: |
+          `server.log` contains lines like `2026-03-01 12:00:01 ERROR Disk full`. Write `summarise(path)` returning a dict:
+
+          - `"counts"`: level → number of lines (levels are INFO, WARNING, ERROR, or whatever appears)
+          - `"first_error"`: the message of the first ERROR line (text after the level), or `None`
+          - `"busiest_hour"`: the hour (as a two-character string like `"12"`) with the most lines; ties go to the earliest hour
+
+          Skip blank or malformed lines (fewer than 4 space-separated parts).
+        entry: main.py
+        files:
+          main.py: |
+            def summarise(path):
+                pass
+          server.log: |
+            2026-03-01 09:15:00 INFO Server started
+            2026-03-01 09:20:11 WARNING Slow response
+            2026-03-01 12:00:01 ERROR Disk full
+            garbage line
+
+            2026-03-01 12:05:44 INFO Cleanup done
+            2026-03-01 12:30:00 ERROR Disk full again
+            2026-03-01 15:00:00 INFO Backup complete
+        checks:
+          - type: test
+            name: Summary of server.log
+            code: |
+              r = summarise("server.log")
+              assert r["counts"] == {"INFO": 3, "WARNING": 1, "ERROR": 2}, f"counts = {r['counts']!r}"
+              assert r["first_error"] == "Disk full", f"first_error = {r['first_error']!r}"
+              assert r["busiest_hour"] == "12", f"busiest_hour = {r['busiest_hour']!r}"
+          - type: test
+            name: Tie-break and no errors
+            code: |
+              with open("t.log", "w") as f:
+                  f.write("2026-01-01 10:00:00 INFO a\n2026-01-01 08:00:00 INFO b\n")
+              r = summarise("t.log")
+              assert r["first_error"] is None
+              assert r["busiest_hour"] == "08", f"tie should go to the earliest hour, got {r['busiest_hour']!r}"
+        hints:
+          - "`parts = line.split(maxsplit=3)` gives date, time, level, message. `time[:2]` is the hour."
+          - "Count hours in a dict, then `min(hours, key=lambda h: (-hours[h], h))` picks the most frequent, earliest hour."
+        solution:
+          main.py: |
+            def summarise(path):
+                counts, hours = {}, {}
+                first_error = None
+                with open(path, encoding="utf-8") as f:
+                    for line in f:
+                        parts = line.split(maxsplit=3)
+                        if len(parts) < 4:
+                            continue
+                        _, time, level, message = parts
+                        counts[level] = counts.get(level, 0) + 1
+                        hour = time[:2]
+                        hours[hour] = hours.get(hour, 0) + 1
+                        if level == "ERROR" and first_error is None:
+                            first_error = message.strip()
+                busiest = min(hours, key=lambda h: (-hours[h], h)) if hours else None
+                return {"counts": counts, "first_error": first_error, "busiest_hour": busiest}

@@ -1,0 +1,607 @@
+id: loops
+title: Repeating with loops
+level: beginner
+summary: while loops, for loops with range, accumulators, break/continue, nested loops — and your first project.
+lessons:
+  - id: while
+    kind: lesson
+    title: while loops
+    objective: Repeat code while a condition stays True.
+    minutes: 12
+    body: |
+      A `while` loop repeats its block **as long as its condition is True**:
+
+      ```python
+      count = 3
+      while count > 0:
+          print(count)
+          count = count - 1
+      print("Go!")
+      ```
+
+      Each repetition is called an **iteration**. Before every iteration Python re-checks the condition. When it becomes False, the program continues after the loop.
+
+      Something inside the loop **must** eventually make the condition False — here, `count` goes down by one each time. If nothing changes, you get an **infinite loop**. (If that happens, press **Stop**.)
+
+      `count = count - 1` can be shortened to `count -= 1`. Likewise `+=`, `*=`.
+    example:
+      code: |
+        balance = 100
+        years = 0
+        while balance < 200:
+            balance = balance * 1.07
+            years += 1
+        print(f"Doubled after {years} years: £{balance:.2f}")
+      caption: Loops are great when you don't know in advance how many repetitions you need.
+    terms:
+      - { term: iteration, meaning: One repetition of a loop's block. }
+      - { term: infinite loop, meaning: A loop whose condition never becomes False. }
+    mistakes:
+      - { mistake: Forgetting to update the loop variable, fix: "If `count` never changes, `while count > 0` runs forever. Make sure something in the block moves towards stopping." }
+    exercise:
+      prompt: |
+        Read a whole number `n` and count down from `n` to 1, one number per line, then print `Liftoff!`.
+
+        Input `3` gives:
+        ```
+        3
+        2
+        1
+        Liftoff!
+        ```
+      starter: |
+        n = int(input("Start from: "))
+
+      checks:
+        - { type: output, name: "3 → 3 2 1 Liftoff!", stdin: "3\n", expect: "3\n2\n1\nLiftoff!" }
+        - { type: output, name: "1 → 1 Liftoff!", stdin: "1\n", expect: "1\nLiftoff!" }
+        - { type: output, name: "0 → just Liftoff!", stdin: "0\n", expect: "Liftoff!" }
+        - type: source
+          name: Uses a while loop
+          pattern: "\\bwhile\\b"
+          message: This lesson is about while loops — use one for the countdown.
+      hints:
+        - "Loop `while n > 0:` and print `n` inside the loop."
+        - "Inside the loop, decrease `n` with `n -= 1`. Print `Liftoff!` after the loop (not indented)."
+      solution: |
+        n = int(input("Start from: "))
+        while n > 0:
+            print(n)
+            n -= 1
+        print("Liftoff!")
+      wrong:
+        - |
+          n = int(input())
+          while n >= 0:
+              print(n)
+              n -= 1
+          print("Liftoff!")
+
+  - id: for-range
+    kind: lesson
+    title: for loops and range()
+    objective: Repeat code a known number of times with for and range.
+    minutes: 14
+    body: |
+      When you know how many times to repeat, use a `for` loop with `range()`:
+
+      ```python
+      for i in range(5):
+          print(i)        # 0, 1, 2, 3, 4
+      ```
+
+      `i` is the **loop variable**: each iteration it takes the next value from the range.
+
+      | Call | Produces |
+      |---|---|
+      | `range(5)` | 0, 1, 2, 3, 4 — starts at 0, **stops before** 5 |
+      | `range(1, 6)` | 1, 2, 3, 4, 5 |
+      | `range(0, 20, 5)` | 0, 5, 10, 15 — the third value is the step |
+      | `range(10, 0, -2)` | 10, 8, 6, 4, 2 |
+
+      The "stops before" rule trips everyone up at first. `range(1, n + 1)` is the usual way to count from 1 to n.
+
+      `for` also loops over the characters of a string: `for ch in "hey": print(ch)`.
+    example:
+      code: |
+        for i in range(1, 4):
+            print(f"Round {i}")
+        for even in range(0, 11, 2):
+            print(even, end=" ")
+        print()
+        for letter in "Python":
+            print(letter.upper(), end="-")
+      caption: "`end=\" \"` replaces the usual newline after print with a space."
+    mistakes:
+      - { mistake: "`range(1, 10)` to count 1–10", fix: "The stop value is excluded, so use `range(1, 11)`." }
+    exercise:
+      prompt: |
+        Read a number `n` and print its times table from 1 to 10, like this for `n = 7`:
+
+        ```
+        7 x 1 = 7
+        7 x 2 = 14
+        ...
+        7 x 10 = 70
+        ```
+      starter: |
+        n = int(input("Times table for: "))
+
+      checks:
+        - type: output
+          name: Table of 7
+          stdin: "7\n"
+          expect: |
+            7 x 1 = 7
+            7 x 2 = 14
+            7 x 3 = 21
+            7 x 4 = 28
+            7 x 5 = 35
+            7 x 6 = 42
+            7 x 7 = 49
+            7 x 8 = 56
+            7 x 9 = 63
+            7 x 10 = 70
+        - type: test
+          name: Works for other numbers
+          stdin: "12\n"
+          code: |
+            assert lines[0] == "12 x 1 = 12" and lines[-1] == "12 x 10 = 120" and len(lines) == 10, "For 12 the table should run from '12 x 1 = 12' to '12 x 10 = 120'."
+      hints:
+        - "`for i in range(1, 11):` gives i = 1 to 10."
+        - "Inside the loop: `print(f\"{n} x {i} = {n * i}\")`."
+      solution: |
+        n = int(input("Times table for: "))
+        for i in range(1, 11):
+            print(f"{n} x {i} = {n * i}")
+      alternatives:
+        - |
+          n = int(input())
+          i = 1
+          while i <= 10:
+              print(n, "x", i, "=", n * i)
+              i += 1
+      wrong:
+        - |
+          n = int(input())
+          for i in range(1, 10):
+              print(f"{n} x {i} = {n * i}")
+
+  - id: accumulators
+    kind: lesson
+    title: Totals, counts and averages
+    objective: Use accumulator variables to build up results across a loop.
+    minutes: 14
+    body: |
+      A very common loop pattern is the **accumulator**: start a variable before the loop, then update it on every iteration.
+
+      ```python
+      total = 0                 # 1. start before the loop
+      for price in [3, 5, 2]:
+          total += price        # 2. update inside the loop
+      print(total)              # 3. use after the loop → 10
+      ```
+
+      Accumulators come in different flavours:
+      - **sum**: start at `0`, add each value
+      - **count**: start at `0`, add `1` when something matches
+      - **max / min**: start with the first value, replace it when you find a bigger/smaller one
+
+      A typical program reads *how many* values there are, then loops that many times calling `input()`.
+    example:
+      code: |
+        count = int(input("How many temperatures? "))
+        total = 0
+        hot_days = 0
+        for day in range(count):
+            t = float(input(f"Day {day + 1}: "))
+            total += t
+            if t > 25:
+                hot_days += 1
+        print(f"Average: {total / count:.1f}")
+        print(f"Hot days: {hot_days}")
+    mistakes:
+      - { mistake: "Setting `total = 0` inside the loop", fix: "That resets it every iteration. Initialise accumulators before the loop starts." }
+    exercise:
+      prompt: |
+        The first input line is how many numbers follow. Then read that many whole numbers (one per line) and print:
+
+        ```
+        Total: 24
+        Average: 6.0
+        Largest: 10
+        ```
+
+        (for the numbers 4, 10, 2, 8). Format the average with 1 decimal place.
+      starter: |
+        count = int(input("How many numbers? "))
+
+      checks:
+        - { type: output, name: "4, 10, 2, 8", stdin: "4\n4\n10\n2\n8\n", expect: "Total: 24\nAverage: 6.0\nLargest: 10" }
+        - { type: output, name: "single number", stdin: "1\n7\n", expect: "Total: 7\nAverage: 7.0\nLargest: 7" }
+        - { type: output, name: "negative numbers", stdin: "3\n-5\n-2\n-9\n", expect: "Total: -16\nAverage: -5.3\nLargest: -2" }
+      hints:
+        - "Keep `total` (start 0) and `largest`. For `largest`, a safe start is the first number read — or start with `None` and set it the first time."
+        - "Inside the loop: `total += n` and `if largest is None or n > largest: largest = n`."
+      solution: |
+        count = int(input("How many numbers? "))
+        total = 0
+        largest = None
+        for _ in range(count):
+            n = int(input())
+            total += n
+            if largest is None or n > largest:
+                largest = n
+        print(f"Total: {total}")
+        print(f"Average: {total / count:.1f}")
+        print(f"Largest: {largest}")
+      alternatives:
+        - |
+          count = int(input())
+          nums = [int(input()) for _ in range(count)]
+          print(f"Total: {sum(nums)}")
+          print(f"Average: {sum(nums) / count:.1f}")
+          print(f"Largest: {max(nums)}")
+      wrong:
+        - |
+          count = int(input())
+          total = 0
+          largest = 0
+          for _ in range(count):
+              n = int(input())
+              total += n
+              if n > largest:
+                  largest = n
+          print(f"Total: {total}")
+          print(f"Average: {total / count:.1f}")
+          print(f"Largest: {largest}")
+
+  - id: break-continue
+    kind: lesson
+    title: break, continue and sentinel loops
+    objective: Control loops with break and continue, and read input until a stop word.
+    minutes: 14
+    body: |
+      - `break` exits the loop immediately.
+      - `continue` skips the rest of this iteration and jumps to the next one.
+
+      They make a useful pattern for reading an unknown amount of input: loop forever with `while True`, and `break` when you see a **sentinel** value such as `done`.
+
+      ```python
+      while True:
+          word = input("Word (or 'done'): ")
+          if word == "done":
+              break
+          if word == "":
+              continue          # ignore blank lines
+          print(word.upper())
+      ```
+
+      Use `break` sparingly — a loop with a clear condition is often easier to read. But for "keep asking until…" problems, `while True` + `break` is the standard idiom.
+    example:
+      code: |
+        for n in range(1, 20):
+            if n % 3 != 0:
+                continue
+            if n > 12:
+                break
+            print(n)
+    exercise:
+      prompt: |
+        Read whole numbers one per line until the user types `done`. Ignore any **negative** numbers (use `continue`). Then print how many numbers were counted and their sum:
+
+        ```
+        Count: 3
+        Sum: 15
+        ```
+
+        (for the input `5`, `-2`, `4`, `6`, `done`).
+      starter: |
+        count = 0
+        total = 0
+
+      checks:
+        - { type: output, name: "5, -2, 4, 6, done", stdin: "5\n-2\n4\n6\ndone\n", expect: "Count: 3\nSum: 15" }
+        - { type: output, name: "done straight away", stdin: "done\n", expect: "Count: 0\nSum: 0" }
+        - { type: output, name: "only negatives", stdin: "-1\n-7\ndone\n", expect: "Count: 0\nSum: 0" }
+        - { type: output, name: "zero counts", stdin: "0\n10\ndone\n", expect: "Count: 2\nSum: 10" }
+      hints:
+        - "Use `while True:`, read `text = input()`, and `break` when `text == \"done\"`."
+        - "Convert with `n = int(text)`; if `n < 0`, `continue`. Otherwise update both accumulators."
+      solution: |
+        count = 0
+        total = 0
+        while True:
+            text = input("Number or 'done': ")
+            if text == "done":
+                break
+            n = int(text)
+            if n < 0:
+                continue
+            count += 1
+            total += n
+        print(f"Count: {count}")
+        print(f"Sum: {total}")
+      wrong:
+        - |
+          count = 0
+          total = 0
+          while True:
+              text = input()
+              if text == "done":
+                  break
+              n = int(text)
+              count += 1
+              total += n
+          print(f"Count: {count}")
+          print(f"Sum: {total}")
+
+  - id: nested-loops
+    kind: lesson
+    title: Nested loops
+    objective: Use a loop inside another loop to work in two dimensions.
+    minutes: 12
+    body: |
+      A loop can contain another loop. The **inner** loop runs completely for **each** iteration of the outer loop:
+
+      ```python
+      for row in range(3):
+          for col in range(4):
+              print("*", end="")
+          print()          # newline after each row
+      ```
+
+      prints a 3×4 rectangle of stars. Nested loops are how you handle grids, tables and combinations.
+
+      Tip: the inner range can depend on the outer variable. `for col in range(row + 1)` makes each row one longer than the last — a triangle.
+
+      Also handy: `"*" * 5` gives `"*****"` without a loop at all.
+    example:
+      code: |
+        for row in range(1, 4):
+            for col in range(1, 4):
+                print(row * col, end="\t")
+            print()
+    exercise:
+      prompt: |
+        Read a height `h` and print a right-angled triangle of `#` characters, `h` rows tall. For `h = 4`:
+
+        ```
+        #
+        ##
+        ###
+        ####
+        ```
+      starter: |
+        h = int(input("Height: "))
+
+      checks:
+        - { type: output, name: "height 4", stdin: "4\n", expect: "#\n##\n###\n####" }
+        - { type: output, name: "height 1", stdin: "1\n", expect: "#" }
+        - { type: output, name: "height 6", stdin: "6\n", expect: "#\n##\n###\n####\n#####\n######" }
+      hints:
+        - "The outer loop goes over rows: `for row in range(1, h + 1):`."
+        - "Row number `row` needs `row` hashes — print `\"#\" * row`, or use an inner loop with `end=\"\"`."
+      solution: |
+        h = int(input("Height: "))
+        for row in range(1, h + 1):
+            for _ in range(row):
+                print("#", end="")
+            print()
+      alternatives:
+        - |
+          h = int(input())
+          for row in range(1, h + 1):
+              print("#" * row)
+      wrong:
+        - |
+          h = int(input())
+          for row in range(h):
+              print("#" * row)
+
+  - id: predict-loops
+    kind: predict
+    title: "Predict: loop tracing"
+    objective: Trace loops and accumulators by hand.
+    minutes: 7
+    body: Track the value of every variable after each iteration. Writing them down in a little table really helps.
+    predict:
+      code: |
+        total = 0
+        for i in range(1, 5):
+            if i == 3:
+                continue
+            total += i
+        print(total)
+        n = 10
+        steps = 0
+        while n > 1:
+            n = n // 2
+            steps += 1
+        print(n, steps)
+        for ch in "abc":
+            print(ch * 2, end=" ")
+      explain: |
+        - `range(1, 5)` is 1, 2, 3, 4. The `continue` skips 3, so total = 1 + 2 + 4 = **7**.
+        - n halves (whole-number division): 10 → 5 → 2 → 1. That's 3 steps, so **1 3**.
+        - Each character is doubled and printed with a space instead of a newline: **aa bb cc** (with a trailing space).
+
+  - id: debug-loop
+    kind: debug
+    title: "Debug: the average that never ends"
+    objective: Fix an infinite loop and an off-by-one error.
+    minutes: 10
+    body: |
+      Two of the most common loop bugs:
+
+      1. **Infinite loops** — the condition never becomes False. CODERA stops programs that run too long, and the **Stop** button ends one immediately.
+      2. **Off-by-one errors** — looping one time too many or too few, often because of `range`'s excluded stop value or `<` vs `<=`.
+    exercise:
+      prompt: |
+        This program should print the sum of the whole numbers from 1 to `n` inclusive (for `n = 5` that's 1+2+3+4+5 = 15) and then every **odd** number from 1 to `n` on one line.
+
+        Expected output for `5`:
+        ```
+        Sum: 15
+        Odd: 1 3 5
+        ```
+        Run it carefully (have the Stop button ready!) and fix it.
+      starter: |
+        n = int(input("n: "))
+        total = 0
+        i = 1
+        while i < n:
+            total += i
+        print(f"Sum: {total}")
+
+        print("Odd:", end="")
+        for k in range(1, n, 2):
+            print(f" {k}", end="")
+        print()
+      checks:
+        - { type: output, name: "n = 5", stdin: "5\n", expect: "Sum: 15\nOdd: 1 3 5" }
+        - { type: output, name: "n = 6", stdin: "6\n", expect: "Sum: 21\nOdd: 1 3 5" }
+        - { type: output, name: "n = 1", stdin: "1\n", expect: "Sum: 1\nOdd: 1" }
+      hints:
+        - "Inside the `while` loop, `i` never changes — add `i += 1`. Also check the condition: should `n` itself be included?"
+        - "`range(1, n, 2)` stops *before* n, so for n = 5 it never reaches 5. Use `range(1, n + 1, 2)`."
+      solution: |
+        n = int(input("n: "))
+        total = 0
+        i = 1
+        while i <= n:
+            total += i
+            i += 1
+        print(f"Sum: {total}")
+
+        print("Odd:", end="")
+        for k in range(1, n + 1, 2):
+            print(f" {k}", end="")
+        print()
+
+  - id: project-gradebook
+    kind: project
+    title: "Project: grade book"
+    objective: Build a complete program step by step, combining input, loops, conditions and accumulators.
+    minutes: 40
+    project:
+      entry: main.py
+      brief: |
+        You'll build a small grade book for a teacher. It reads student scores, calculates statistics, assigns grades and draws a text bar chart.
+
+        Each milestone adds a feature. Your code carries over between milestones, and each one is checked before you move on. You can create extra files with the **+** button if you like, but everything can live in `main.py`.
+      files:
+        main.py: |
+          # Grade book
+          # Milestone 1: read scores until a blank line
+
+      steps:
+        - title: Read the scores
+          instructions: |
+            Read scores (whole numbers 0–100) one per line until the user enters a **blank line**. Then print how many scores were entered:
+
+            ```
+            Scores entered: 4
+            ```
+
+            Tip: `input()` returns `""` when the user just presses Enter.
+          checks:
+            - { type: output, name: "4 scores", stdin: "70\n85\n92\n40\n\n", expect: "Scores entered: 4", match: contains }
+            - { type: output, name: "no scores", stdin: "\n", expect: "Scores entered: 0", match: contains }
+          hints:
+            - "Use `while True:` and `break` when `text == \"\"`."
+            - "Keep a counter, or store the scores in a list with `scores.append(int(text))` and use `len(scores)` (lists are covered fully in the next module)."
+          solution:
+            main.py: |
+              # Grade book
+              scores = []
+              while True:
+                  text = input("Score (blank to finish): ")
+                  if text == "":
+                      break
+                  scores.append(int(text))
+              print(f"Scores entered: {len(scores)}")
+        - title: Statistics
+          instructions: |
+            After the count, print the average (1 decimal place), the highest and lowest score:
+
+            ```
+            Scores entered: 4
+            Average: 71.8
+            Highest: 92
+            Lowest: 40
+            ```
+
+            If no scores were entered, print only the count (no statistics — avoid dividing by zero!).
+          checks:
+            - { type: output, name: "statistics", stdin: "70\n85\n92\n40\n\n", expect: "Scores entered: 4\nAverage: 71.8\nHighest: 92\nLowest: 40", match: contains }
+            - type: test
+              name: No crash with zero scores
+              stdin: "\n"
+              code: |
+                assert "Average" not in output, "With no scores, don't print an average (it would divide by zero)."
+          hints:
+            - "`sum(scores) / len(scores)` gives the average; `max()` and `min()` give the extremes."
+            - "Wrap the statistics in `if scores:` (an empty list counts as False)."
+          solution:
+            main.py: |
+              # Grade book
+              scores = []
+              while True:
+                  text = input("Score (blank to finish): ")
+                  if text == "":
+                      break
+                  scores.append(int(text))
+              print(f"Scores entered: {len(scores)}")
+              if scores:
+                  print(f"Average: {sum(scores) / len(scores):.1f}")
+                  print(f"Highest: {max(scores)}")
+                  print(f"Lowest: {min(scores)}")
+        - title: Grade distribution chart
+          instructions: |
+            Finally, show how many students got each grade (A ≥ 90, B ≥ 75, C ≥ 60, D ≥ 40, otherwise F) as a bar chart, one `*` per student, after the statistics. Every grade is listed even when its count is 0:
+
+            ```
+            A: *
+            B: *
+            C: *
+            D: *
+            F:
+            ```
+
+            (for 70, 85, 92, 40). Note there's no trailing space after `F:` when the bar is empty.
+          checks:
+            - { type: output, name: "chart for 70, 85, 92, 40", stdin: "70\n85\n92\n40\n\n", expect: "A: *\nB: *\nC: *\nD: *\nF:", match: contains }
+            - { type: output, name: "chart with repeats", stdin: "95\n91\n30\n10\n76\n\n", expect: "A: **\nB: *\nC:\nD:\nF: **", match: contains }
+          hints:
+            - "Count each grade with five counters (or a dictionary — coming soon) in a loop over `scores`."
+            - "Print with `print(f\"A: {'*' * a_count}\".rstrip())` — `.rstrip()` removes the trailing space when the count is 0."
+          solution:
+            main.py: |
+              # Grade book
+              scores = []
+              while True:
+                  text = input("Score (blank to finish): ")
+                  if text == "":
+                      break
+                  scores.append(int(text))
+              print(f"Scores entered: {len(scores)}")
+              if scores:
+                  print(f"Average: {sum(scores) / len(scores):.1f}")
+                  print(f"Highest: {max(scores)}")
+                  print(f"Lowest: {min(scores)}")
+
+              a = b = c = d = f = 0
+              for s in scores:
+                  if s >= 90:
+                      a += 1
+                  elif s >= 75:
+                      b += 1
+                  elif s >= 60:
+                      c += 1
+                  elif s >= 40:
+                      d += 1
+                  else:
+                      f += 1
+              for letter, n in [("A", a), ("B", b), ("C", c), ("D", d), ("F", f)]:
+                  print(f"{letter}: {'*' * n}".rstrip())

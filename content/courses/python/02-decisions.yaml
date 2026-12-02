@@ -1,0 +1,507 @@
+id: decisions
+title: Making decisions
+level: beginner
+summary: Booleans, comparisons, if/elif/else and combining conditions with and, or and not.
+lessons:
+  - id: booleans
+    kind: lesson
+    title: True, False and comparisons
+    objective: Compare values to produce booleans.
+    minutes: 10
+    body: |
+      Programs make decisions by asking yes/no questions. Python's answer to a yes/no question is a **boolean**: either `True` or `False` (capital first letter).
+
+      **Comparison operators** produce booleans:
+
+      | Operator | Meaning | Example | Result |
+      |---|---|---|---|
+      | `==` | equal to | `3 == 3` | `True` |
+      | `!=` | not equal to | `3 != 4` | `True` |
+      | `<` `>` | less / greater than | `5 > 9` | `False` |
+      | `<=` `>=` | or equal | `5 <= 5` | `True` |
+
+      Remember: **one** `=` stores a value, **two** `==` compares values.
+
+      Strings can be compared too. `"cat" == "Cat"` is `False` — comparisons are case-sensitive.
+
+      You can store a boolean in a variable and print it:
+
+      ```python
+      age = 20
+      is_adult = age >= 18
+      print(is_adult)   # True
+      ```
+    example:
+      code: |
+        temperature = 23
+        print(temperature > 20)
+        print(temperature == 30)
+        password = "open sesame"
+        print(password == "open sesame")
+        print("apple" != "Apple")
+    terms:
+      - { term: boolean, meaning: "A value that is either True or False." }
+      - { term: comparison operator, meaning: "==, !=, <, >, <=, >= — they compare two values and give a boolean." }
+    mistakes:
+      - { mistake: "`if x = 5:`", fix: "Use `==` to compare: `if x == 5:`." }
+      - { mistake: "Comparing `input()` text to a number: `input() == 5`", fix: "Input is a string, so `\"5\" == 5` is False. Convert first: `int(input()) == 5`." }
+    exercise:
+      prompt: |
+        Read a person's age (a whole number) and print two lines:
+        1. whether they can vote (age 18 or over) — `True` or `False`
+        2. whether they are exactly 18
+
+        For input `18` the output is:
+        ```
+        True
+        True
+        ```
+        For input `40` it is `True` then `False`.
+      starter: |
+        age = int(input("Age: "))
+
+      checks:
+        - { type: output, name: "18 → True, True", stdin: "18\n", expect: "True\nTrue" }
+        - { type: output, name: "40 → True, False", stdin: "40\n", expect: "True\nFalse" }
+        - { type: output, name: "12 → False, False", stdin: "12\n", expect: "False\nFalse" }
+      hints:
+        - "You don't need `if` here. `print(age >= 18)` prints the boolean result directly."
+        - "For the second line use `==`: `print(age == 18)`."
+      solution: |
+        age = int(input("Age: "))
+        print(age >= 18)
+        print(age == 18)
+      wrong:
+        - |
+          age = int(input())
+          print(age > 18)
+          print(age == 18)
+
+  - id: if-else
+    kind: lesson
+    title: if and else
+    objective: Run different code depending on a condition.
+    minutes: 12
+    body: |
+      An `if` statement runs a block of code **only when its condition is True**:
+
+      ```python
+      if temperature > 25:
+          print("It's hot!")
+          print("Drink water.")
+      print("Have a nice day.")   # always runs
+      ```
+
+      Three things matter:
+      1. The line ends with a **colon** `:`.
+      2. The code that belongs to the `if` is **indented** (4 spaces — press Tab). This indented group is called a **block**.
+      3. The block ends when the indentation goes back.
+
+      Add `else:` to run something when the condition is False:
+
+      ```python
+      if balance >= price:
+          print("Purchase complete")
+      else:
+          print("Not enough money")
+      ```
+
+      Exactly one of the two blocks runs — never both, never neither.
+    example:
+      code: |
+        number = int(input("Enter a whole number: "))
+        if number % 2 == 0:
+            print(number, "is even")
+        else:
+            print(number, "is odd")
+        print("Done!")
+      caption: "`number % 2 == 0` checks whether there's no remainder when dividing by 2."
+    terms:
+      - { term: condition, meaning: An expression that is True or False. }
+      - { term: block, meaning: "Indented lines that belong to an if, else, loop or function." }
+    mistakes:
+      - { mistake: Forgetting the colon after the condition, fix: "Every `if`, `elif` and `else` line ends with `:`." }
+      - { mistake: "Indenting `else` to match the code inside `if`", fix: "`else` lines up with its `if`, not with the code inside it." }
+    exercise:
+      prompt: |
+        A cinema charges £8 for adults and £5 for anyone **under 16**. Read an age and print the price in this format:
+
+        ```
+        Ticket price: £5
+        ```
+      starter: |
+        age = int(input("Age: "))
+
+      checks:
+        - { type: output, name: "10 → £5", stdin: "10\n", expect: "Ticket price: £5" }
+        - { type: output, name: "15 → £5 (boundary)", stdin: "15\n", expect: "Ticket price: £5" }
+        - { type: output, name: "16 → £8 (boundary)", stdin: "16\n", expect: "Ticket price: £8" }
+        - { type: output, name: "45 → £8", stdin: "45\n", expect: "Ticket price: £8" }
+        - type: source
+          name: Uses if/else
+          pattern: "\\bif\\b[\\s\\S]*\\belse\\b"
+          message: Use an if/else statement to choose the price.
+      hints:
+        - "The condition is `age < 16`. Indent the line(s) under `if` and under `else` by 4 spaces."
+        - "Inside each block, print the right message — or set a `price` variable in each block and print once afterwards."
+      solution: |
+        age = int(input("Age: "))
+        if age < 16:
+            price = 5
+        else:
+            price = 8
+        print(f"Ticket price: £{price}")
+      alternatives:
+        - |
+          age = int(input())
+          if age >= 16:
+              print("Ticket price: £8")
+          else:
+              print("Ticket price: £5")
+      wrong:
+        - |
+          age = int(input())
+          if age <= 16:
+              print("Ticket price: £5")
+          else:
+              print("Ticket price: £8")
+
+  - id: elif
+    kind: lesson
+    title: Several choices with elif
+    objective: Choose between more than two options and order conditions correctly.
+    minutes: 14
+    body: |
+      `elif` (short for *else if*) lets you check several conditions in turn:
+
+      ```python
+      if speed > 70:
+          print("Too fast")
+      elif speed > 50:
+          print("A bit fast")
+      else:
+          print("OK")
+      ```
+
+      Python checks the conditions **from top to bottom** and runs **only the first block whose condition is True**. Everything after that is skipped.
+
+      That means **order matters**. If you checked `speed > 50` first, a speed of 90 would match it and print "A bit fast" — the `> 70` branch would never be reached. When ranges overlap, put the most specific (or highest) condition first.
+
+      `else` is optional and catches everything that didn't match.
+    example:
+      code: |
+        hour = int(input("Hour (0-23): "))
+        if hour < 12:
+            print("Good morning")
+        elif hour < 18:
+            print("Good afternoon")
+        else:
+            print("Good evening")
+    exercise:
+      prompt: |
+        Convert an exam score (0–100) into a grade:
+
+        | Score | Grade |
+        |---|---|
+        | 90 or more | A |
+        | 75–89 | B |
+        | 60–74 | C |
+        | 40–59 | D |
+        | below 40 | F |
+
+        Print `Grade: A` (etc.).
+      starter: |
+        score = int(input("Score: "))
+
+      checks:
+        - { type: output, name: "95 → A", stdin: "95\n", expect: "Grade: A" }
+        - { type: output, name: "90 → A (boundary)", stdin: "90\n", expect: "Grade: A" }
+        - { type: output, name: "89 → B", stdin: "89\n", expect: "Grade: B" }
+        - { type: output, name: "75 → B", stdin: "75\n", expect: "Grade: B" }
+        - { type: output, name: "60 → C", stdin: "60\n", expect: "Grade: C" }
+        - { type: output, name: "40 → D", stdin: "40\n", expect: "Grade: D" }
+        - { type: output, name: "39 → F", stdin: "39\n", expect: "Grade: F" }
+      hints:
+        - Start with the highest band (`score >= 90`) and work downwards with `elif`.
+        - "Because the first matching branch wins, `elif score >= 75` only runs for scores below 90 — you don't need `score < 90 and ...`."
+      solution: |
+        score = int(input("Score: "))
+        if score >= 90:
+            grade = "A"
+        elif score >= 75:
+            grade = "B"
+        elif score >= 60:
+            grade = "C"
+        elif score >= 40:
+            grade = "D"
+        else:
+            grade = "F"
+        print(f"Grade: {grade}")
+      alternatives:
+        - |
+          s = int(input())
+          if s < 40:
+              print("Grade: F")
+          elif s < 60:
+              print("Grade: D")
+          elif s < 75:
+              print("Grade: C")
+          elif s < 90:
+              print("Grade: B")
+          else:
+              print("Grade: A")
+      wrong:
+        - |
+          score = int(input())
+          if score >= 40:
+              print("Grade: D")
+          elif score >= 60:
+              print("Grade: C")
+          elif score >= 75:
+              print("Grade: B")
+          elif score >= 90:
+              print("Grade: A")
+          else:
+              print("Grade: F")
+
+  - id: logic
+    kind: lesson
+    title: Combining conditions
+    objective: Use and, or and not to build complex conditions.
+    minutes: 14
+    body: |
+      Join conditions with **logical operators**:
+
+      | Operator | True when… |
+      |---|---|
+      | `a and b` | **both** are True |
+      | `a or b` | **at least one** is True |
+      | `not a` | `a` is False |
+
+      ```python
+      if age >= 18 and has_ticket:
+          print("Welcome in")
+      if day == "Saturday" or day == "Sunday":
+          print("Weekend!")
+      ```
+
+      Python also allows **chained comparisons**: `0 <= x <= 100` means `0 <= x and x <= 100`.
+
+      Use brackets to make complex logic readable: `(a or b) and c` is different from `a or (b and c)`.
+
+      ### A classic: leap years
+      A year is a leap year if it is divisible by 4, **except** century years (divisible by 100), **unless** they're divisible by 400. So 2024 and 2000 are leap years but 1900 isn't.
+    example:
+      code: |
+        day = input("Day: ")
+        raining = input("Raining? (yes/no) ") == "yes"
+        weekend = day == "Saturday" or day == "Sunday"
+        if weekend and not raining:
+            print("Go to the park!")
+        else:
+            print("Stay in and code.")
+    mistakes:
+      - { mistake: "`if day == \"Sat\" or \"Sun\":`", fix: "Each side of `or` must be a full condition: `if day == \"Sat\" or day == \"Sun\":`. The original is always True because the non-empty string \"Sun\" counts as True." }
+    exercise:
+      prompt: |
+        Read a year and print `Leap year` or `Not a leap year` using the rules above.
+
+        Write it as a **single condition** combining `and`/`or`, or with `if`/`elif` — both are fine.
+      starter: |
+        year = int(input("Year: "))
+
+      checks:
+        - { type: output, name: "2024 → leap", stdin: "2024\n", expect: "Leap year" }
+        - { type: output, name: "2023 → not leap", stdin: "2023\n", expect: "Not a leap year" }
+        - { type: output, name: "1900 → not leap (century)", stdin: "1900\n", expect: "Not a leap year" }
+        - { type: output, name: "2000 → leap (divisible by 400)", stdin: "2000\n", expect: "Leap year" }
+        - { type: output, name: "2100 → not leap", stdin: "2100\n", expect: "Not a leap year" }
+      hints:
+        - "\"Divisible by 4\" is `year % 4 == 0`. \"Not divisible by 100\" is `year % 100 != 0`."
+        - "Combine: `(year % 4 == 0 and year % 100 != 0) or year % 400 == 0`."
+      solution: |
+        year = int(input("Year: "))
+        if (year % 4 == 0 and year % 100 != 0) or year % 400 == 0:
+            print("Leap year")
+        else:
+            print("Not a leap year")
+      alternatives:
+        - |
+          year = int(input())
+          if year % 400 == 0:
+              print("Leap year")
+          elif year % 100 == 0:
+              print("Not a leap year")
+          elif year % 4 == 0:
+              print("Leap year")
+          else:
+              print("Not a leap year")
+      wrong:
+        - |
+          year = int(input())
+          if year % 4 == 0:
+              print("Leap year")
+          else:
+              print("Not a leap year")
+
+  - id: debug-grades
+    kind: debug
+    title: "Debug: the shipping calculator"
+    objective: Find logic errors — bugs where the code runs but gives the wrong answer.
+    minutes: 12
+    body: |
+      Not every bug crashes the program. A **logic error** is when the code runs happily but does the wrong thing. These are harder to find because Python can't point to them.
+
+      Strategies:
+      - **Test boundaries**: values exactly on the edge of a condition (like 50 when the rule is "50 or more").
+      - **Trace by hand**: pick an input and follow the code line by line.
+      - **Add temporary prints** to see values while the program runs.
+    exercise:
+      prompt: |
+        Shipping rules:
+        - Orders of **£50 or more** ship free.
+        - Orders of **£20 or more** (but under £50) cost £2.99.
+        - Smaller orders cost £4.99.
+        - Members always ship free, whatever the order total.
+
+        The program reads the order total and whether the customer is a member (`yes`/`no`), then prints the shipping cost. It runs without errors but gives wrong answers. Find and fix the logic errors.
+      starter: |
+        total = float(input("Order total: "))
+        member = input("Member? ") == "yes"
+
+        if total > 50 or member:
+            shipping = 0
+        elif total >= 50:
+            shipping = 2.99
+        else:
+            shipping = 4.99
+
+        print(f"Shipping: £{shipping:.2f}")
+      checks:
+        - { type: output, name: "£50, non-member → free", stdin: "50\nno\n", expect: "Shipping: £0.00" }
+        - { type: output, name: "£30, non-member → £2.99", stdin: "30\nno\n", expect: "Shipping: £2.99" }
+        - { type: output, name: "£20, non-member → £2.99", stdin: "20\nno\n", expect: "Shipping: £2.99" }
+        - { type: output, name: "£10, non-member → £4.99", stdin: "10\nno\n", expect: "Shipping: £4.99" }
+        - { type: output, name: "£10, member → free", stdin: "10\nyes\n", expect: "Shipping: £0.00" }
+      hints:
+        - "Try an order of exactly £50 by hand. Which branch does `total > 50` send it to?"
+        - "The `elif` should test the £20 threshold, not £50."
+      solution: |
+        total = float(input("Order total: "))
+        member = input("Member? ") == "yes"
+
+        if total >= 50 or member:
+            shipping = 0
+        elif total >= 20:
+            shipping = 2.99
+        else:
+            shipping = 4.99
+
+        print(f"Shipping: £{shipping:.2f}")
+
+  - id: predict-logic
+    kind: predict
+    title: "Predict: which branch runs?"
+    objective: Trace if/elif/else and boolean operators by hand.
+    minutes: 6
+    body: Work through each `if` carefully. Remember only the **first** true branch of an if/elif chain runs.
+    predict:
+      code: |
+        x = 15
+        if x > 10:
+            print("A")
+        elif x > 5:
+            print("B")
+        if x % 2 == 0 or x > 12:
+            print("C")
+        if not x < 20:
+            print("D")
+        else:
+            print("E")
+        print(x > 10 and x < 12)
+      explain: |
+        - `x > 10` is True, so **A** prints and the `elif` is skipped (B never prints).
+        - The next `if` is a separate statement. `15 % 2 == 0` is False but `15 > 12` is True, so `or` gives True → **C**.
+        - `x < 20` is True, so `not x < 20` is False → the `else` runs → **E**.
+        - `x > 10 and x < 12`: the second part is False, so the result is **False**.
+
+  - id: challenge-bmi
+    kind: challenge
+    title: "Challenge: password strength"
+    objective: Combine string checks and conditions to solve a new problem.
+    minutes: 15
+    body: |
+      Two string tools you'll need:
+      - `len(text)` gives the number of characters.
+      - `"x" in text` is True if the text contains `x` anywhere. `any(ch.isdigit() for ch in text)` is True if any character is a digit — you'll learn exactly how that works in the loops module; for now you can use it as a ready-made phrase.
+    exercise:
+      prompt: |
+        Read a password and rate it:
+
+        - `Weak` — fewer than 8 characters
+        - `Medium` — 8 or more characters but **no digit**
+        - `Strong` — 8 or more characters **and** at least one digit
+
+        Print `Strength: Weak` / `Strength: Medium` / `Strength: Strong`.
+      starter: |
+        password = input("Password: ")
+
+      checks:
+        - { type: output, name: "short → Weak", stdin: "abc12\n", expect: "Strength: Weak" }
+        - { type: output, name: "8 letters → Medium", stdin: "abcdefgh\n", expect: "Strength: Medium" }
+        - { type: output, name: "letters + digit → Strong", stdin: "sunshine7\n", expect: "Strength: Strong" }
+        - { type: output, name: "7 chars with digit → Weak", stdin: "abc1234\n", expect: "Strength: Weak" }
+      hints:
+        - "Check the length first: `if len(password) < 8:`."
+        - "Store `has_digit = any(ch.isdigit() for ch in password)` and use it in an `elif`."
+      solution: |
+        password = input("Password: ")
+        has_digit = any(ch.isdigit() for ch in password)
+        if len(password) < 8:
+            print("Strength: Weak")
+        elif has_digit:
+            print("Strength: Strong")
+        else:
+            print("Strength: Medium")
+      wrong:
+        - |
+          password = input()
+          if len(password) < 8:
+              print("Strength: Weak")
+          else:
+              print("Strength: Strong")
+
+  - id: quiz-decisions
+    kind: quiz
+    title: "Quiz: decisions"
+    objective: Check your understanding of conditions.
+    minutes: 5
+    body: Answer all questions and submit. 70% to pass.
+    quiz:
+      - q: What does `print(5 == 5.0)` show?
+        choices: ["True", "False", "An error", "5"]
+        answer: 0
+        explain: "Python compares the numeric values; 5 and 5.0 are equal."
+      - q: "With `x = 7`, what prints?"
+        code: |
+          if x > 5:
+              print("big")
+          elif x > 3:
+              print("medium")
+          else:
+              print("small")
+        choices: ["big", "medium", "big and medium", "small"]
+        answer: 0
+        explain: "Only the first matching branch runs. `x > 5` matches, so the rest is skipped."
+      - q: Which condition is True only when `n` is between 1 and 10 inclusive?
+        choices: ["`1 < n < 10`", "`n >= 1 or n <= 10`", "`1 <= n <= 10`", "`n in 1..10`"]
+        answer: 2
+        explain: "Chained comparison `1 <= n <= 10` includes both ends. Using `or` would be True for every number."
+      - q: Why is `if colour == "red" or "blue":` a bug?
+        choices: ["`or` can't be used in if", "The string \"blue\" on its own is always truthy, so the condition is always True", "It should use `and`", "Strings can't be compared"]
+        answer: 1
+        explain: "Each side of `or` is evaluated separately. A non-empty string counts as True."
+      - q: What is `not (3 > 2 and 2 > 3)`?
+        choices: ["True", "False", "None", "Error"]
+        answer: 0
+        explain: "`3 > 2 and 2 > 3` is `True and False` → False; `not False` → True."

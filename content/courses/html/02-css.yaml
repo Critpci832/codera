@@ -1,0 +1,428 @@
+id: css-basics
+title: Styling with CSS
+level: beginner
+summary: Selectors, colours, the box model, typography and the cascade.
+lessons:
+  - id: css-intro
+    kind: lesson
+    title: CSS rules and selectors
+    objective: Link a stylesheet and style elements with type, class and id selectors.
+    minutes: 14
+    body: |
+      **CSS** (Cascading Style Sheets) controls how HTML looks. A CSS **rule** has a **selector** and **declarations**:
+
+      ```css
+      h1 {
+        color: #1d4ed8;
+        font-size: 2rem;
+      }
+      ```
+
+      Link a stylesheet from the HTML `<head>`:
+
+      ```html
+      <link rel="stylesheet" href="style.css">
+      ```
+
+      | Selector | Matches |
+      |---|---|
+      | `p` | every `<p>` |
+      | `.note` | elements with `class="note"` |
+      | `#intro` | the element with `id="intro"` |
+      | `nav a` | `<a>` elements inside a `<nav>` (descendant) |
+      | `h1, h2` | both (a group) |
+
+      Classes are reusable and can be combined (`class="card featured"`); an id must be unique on the page. Prefer classes for styling.
+
+      Colours can be named (`teal`), hex (`#2563eb`), `rgb(37 99 235)` or `hsl(221 83% 53%)`.
+
+      This lesson's workspace has two files — switch between `index.html` and `style.css` with the tabs.
+    example:
+      code: |
+        <style>
+          body { font-family: system-ui, sans-serif; background: #f8fafc; }
+          h1 { color: #1d4ed8; }
+          .tag { background: #dbeafe; color: #1e40af; padding: 2px 8px; border-radius: 999px; }
+          #intro { font-size: 1.2rem; }
+        </style>
+        <h1>Styled page</h1>
+        <p id="intro">CSS turns structure into design.</p>
+        <p><span class="tag">new</span> <span class="tag">css</span></p>
+      caption: In the exercise you'll use a separate style.css file — the better practice.
+    exercise:
+      prompt: |
+        Link `style.css` from `index.html`, then in `style.css`:
+
+        - give the `body` a background colour of `#f1f5f9`
+        - make all `h1` text `#1d4ed8`
+        - give elements with the class `highlight` a background of `#fef08a`
+        - make the element with id `lead` **bold** (`font-weight: 700`)
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8">
+              <title>Styled</title>
+            </head>
+            <body>
+              <h1>Welcome</h1>
+              <p id="lead">This paragraph should be bold.</p>
+              <p>Some <span class="highlight">highlighted</span> words and <span class="highlight">more</span>.</p>
+            </body>
+          </html>
+        style.css: |
+          /* your rules here */
+      entry: index.html
+      checks:
+        - type: source
+          name: Stylesheet is linked
+          file: index.html
+          pattern: "<link[^>]+href=[\"']style\\.css[\"']"
+          message: Add <link rel="stylesheet" href="style.css"> inside <head>.
+        - type: dom
+          name: Body background and heading colour
+          code: |
+            assert(css("body", "background-color") === rgb("#f1f5f9"), "body background should be #f1f5f9");
+            assert(css("h1", "color") === rgb("#1d4ed8"), "h1 colour should be #1d4ed8");
+        - type: dom
+          name: Class and id selectors
+          code: |
+            assert($$(".highlight").every(el => css(el, "background-color") === rgb("#fef08a")), ".highlight background should be #fef08a");
+            assert(css("#lead", "font-weight") === "700", "#lead should have font-weight 700");
+            assert(css("p:not(#lead)", "font-weight") === "400", "Only #lead should be bold — use the id selector.");
+      hints:
+        - "In the head: `<link rel=\"stylesheet\" href=\"style.css\">`."
+        - "`body { background-color: #f1f5f9; }`, `h1 { color: #1d4ed8; }`, `.highlight { background: #fef08a; }`, `#lead { font-weight: 700; }`"
+      solution:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head>
+              <meta charset="UTF-8">
+              <title>Styled</title>
+              <link rel="stylesheet" href="style.css">
+            </head>
+            <body>
+              <h1>Welcome</h1>
+              <p id="lead">This paragraph should be bold.</p>
+              <p>Some <span class="highlight">highlighted</span> words and <span class="highlight">more</span>.</p>
+            </body>
+          </html>
+        style.css: |
+          body { background-color: #f1f5f9; }
+          h1 { color: #1d4ed8; }
+          .highlight { background: #fef08a; }
+          #lead { font-weight: 700; }
+
+  - id: css-box-model
+    kind: lesson
+    title: The box model
+    objective: Control spacing and size with padding, border, margin and box-sizing.
+    minutes: 15
+    body: |
+      Every element is a rectangular **box** made of four layers, from inside out:
+
+      1. **content** — the text or image
+      2. **padding** — space inside the border
+      3. **border** — the edge
+      4. **margin** — space outside, separating it from neighbours
+
+      ```css
+      .card {
+        width: 300px;
+        padding: 16px;              /* all sides */
+        border: 2px solid #cbd5e1;
+        margin: 24px auto;          /* top/bottom 24px, left/right auto = centred */
+        border-radius: 12px;
+      }
+      ```
+
+      Shorthands go clockwise from the top: `padding: 8px 16px` (top/bottom, left/right), `margin: 0 0 1rem 0` (top, right, bottom, left).
+
+      By default `width` sets only the **content** width, so padding and border make the box bigger. Most developers switch that off:
+
+      ```css
+      *, *::before, *::after { box-sizing: border-box; }
+      ```
+
+      Now `width: 300px` means the whole box is 300px wide.
+
+      Block elements (`div`, `p`, `h1`) stack vertically and fill the width; inline elements (`span`, `a`) flow within text and ignore width/height. `display: inline-block` mixes the two.
+    example:
+      code: |
+        <style>
+          * { box-sizing: border-box; }
+          .box { width: 220px; padding: 20px; border: 4px solid #2563eb; margin: 16px; background: #eff6ff; }
+          .content-box { box-sizing: content-box; }
+        </style>
+        <div class="box">border-box: 220px wide in total</div>
+        <div class="box content-box">content-box: 220 + 40 + 8 = 268px wide</div>
+    exercise:
+      prompt: |
+        Style the `.card` elements in `style.css` so that each card:
+
+        - is exactly **320px wide in total** including padding and border (use `box-sizing: border-box`)
+        - has `24px` padding on all sides
+        - has a `1px solid` border of colour `#cbd5e1`
+        - has `16px` rounded corners
+        - is **centred horizontally** with `32px` of margin above and below
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head><meta charset="UTF-8"><title>Cards</title><link rel="stylesheet" href="style.css"></head>
+            <body>
+              <div class="card"><h2>Plan A</h2><p>For individuals.</p></div>
+              <div class="card"><h2>Plan B</h2><p>For teams.</p></div>
+            </body>
+          </html>
+        style.css: |
+          .card {
+
+          }
+      entry: index.html
+      checks:
+        - type: dom
+          name: Total width is 320px with 24px padding
+          code: |
+            const c = $(".card");
+            assert(Math.round(c.getBoundingClientRect().width) === 320, `The card is ${Math.round(c.getBoundingClientRect().width)}px wide — it should be 320px including padding and border.`);
+            assert(css(c, "padding-top") === "24px" && css(c, "padding-left") === "24px", "Use 24px padding on all sides.");
+        - type: dom
+          name: Border and corners
+          code: |
+            const c = $(".card");
+            assert(css(c, "border-top-width") === "1px" && css(c, "border-top-style") === "solid", "Use a 1px solid border.");
+            assert(css(c, "border-top-color") === rgb("#cbd5e1"), "Border colour should be #cbd5e1.");
+            assert(css(c, "border-top-left-radius") === "16px", "Use border-radius: 16px.");
+        - type: dom
+          name: Centred with vertical margin
+          code: |
+            const c = $(".card");
+            const r = c.getBoundingClientRect();
+            const left = r.left, right = document.documentElement.clientWidth - r.right;
+            assert(Math.abs(left - right) <= 1, "Centre the card horizontally with auto left/right margins.");
+            assert(css(c, "margin-top") === "32px" && css(c, "margin-bottom") === "32px", "Use 32px margin above and below.");
+      hints:
+        - "`box-sizing: border-box; width: 320px; padding: 24px;`"
+        - "`border: 1px solid #cbd5e1; border-radius: 16px; margin: 32px auto;`"
+      solution:
+        style.css: |
+          .card {
+            box-sizing: border-box;
+            width: 320px;
+            padding: 24px;
+            border: 1px solid #cbd5e1;
+            border-radius: 16px;
+            margin: 32px auto;
+          }
+
+  - id: css-typography
+    kind: lesson
+    title: Typography and units
+    objective: Set readable text with font stacks, relative units and line height.
+    minutes: 13
+    body: |
+      Good typography makes pages comfortable to read:
+
+      ```css
+      body {
+        font-family: "Segoe UI", system-ui, sans-serif;   /* a font stack with fallbacks */
+        font-size: 1rem;
+        line-height: 1.6;                                 /* unitless: 1.6 × font size */
+        color: #1e293b;
+      }
+      h1 { font-size: 2.25rem; letter-spacing: -0.02em; }
+      .muted { color: #64748b; }
+      ```
+
+      ### Units
+      - `px` — fixed pixels.
+      - `rem` — relative to the **root** font size (usually 16px). `2rem` = 32px. Users who enlarge their browser's text get bigger text too — great for accessibility.
+      - `em` — relative to the **element's own** font size.
+      - `%`, `vw`/`vh` — relative to the parent or viewport.
+
+      Keep line length readable with `max-width: 65ch` (about 65 characters).
+
+      Other text properties: `font-weight`, `font-style`, `text-align`, `text-transform: uppercase`, `text-decoration`.
+    example:
+      code: |
+        <style>
+          body { font-family: Georgia, serif; line-height: 1.7; max-width: 60ch; margin: 2rem auto; color: #1e293b; }
+          h1 { font-family: system-ui, sans-serif; font-size: 2.5rem; line-height: 1.1; }
+          .kicker { text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.8rem; color: #2563eb; }
+        </style>
+        <p class="kicker">Long read</p>
+        <h1>Why line length matters</h1>
+        <p>Lines that are too long make it hard for your eyes to find the start of the next line…</p>
+    exercise:
+      prompt: |
+        In `style.css`:
+
+        - `body`: font family stack starting with `system-ui` and ending with `sans-serif`, `line-height` of `1.6`, and a `max-width` of `65ch` centred with `margin: 0 auto`
+        - `h1`: `2.5rem` (40px)
+        - `.caption`: `0.875rem`, colour `#64748b`, uppercase
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head><meta charset="UTF-8"><title>Article</title><link rel="stylesheet" href="style.css"></head>
+            <body>
+              <p class="caption">Feature</p>
+              <h1>Designing for reading</h1>
+              <p>Typography is the craft of arranging type to make written language legible, readable and appealing.</p>
+            </body>
+          </html>
+        style.css: |
+          body {
+
+          }
+      entry: index.html
+      checks:
+        - type: dom
+          name: Body font, line height and width
+          code: |
+            const ff = css("body", "font-family");
+            assert(/^system-ui/.test(ff) && /sans-serif$/.test(ff), `font-family is "${ff}" — start with system-ui and end with sans-serif.`);
+            const lh = parseFloat(css("body", "line-height")), fs = parseFloat(css("body", "font-size"));
+            assert(Math.abs(lh / fs - 1.6) < 0.01, "Set line-height: 1.6.");
+            assert(/ch$/.test(getComputedStyle(document.body).maxWidth) || Math.abs(parseFloat(css("body", "max-width")) - 65 * 8) < 400, "Set max-width: 65ch.");
+            const sheet = [...document.styleSheets].flatMap(s => [...s.cssRules]).find(r => r.selectorText === "body");
+            assert(sheet && sheet.style.maxWidth === "65ch", "Use max-width: 65ch on body.");
+        - type: dom
+          name: Heading size in rem
+          code: |
+            assert(css("h1", "font-size") === "40px", `h1 is ${css("h1", "font-size")} — use 2.5rem.`);
+            const rule = [...document.styleSheets].flatMap(s => [...s.cssRules]).find(r => r.selectorText === "h1");
+            assert(rule && rule.style.fontSize === "2.5rem", "Write the size in rem units.");
+        - type: dom
+          name: Caption style
+          code: |
+            assert(css(".caption", "font-size") === "14px", "Caption font-size should be 0.875rem (14px).");
+            assert(css(".caption", "color") === rgb("#64748b"), "Caption colour should be #64748b.");
+            assert(css(".caption", "text-transform") === "uppercase", "Make the caption uppercase.");
+      hints:
+        - "`body { font-family: system-ui, \"Segoe UI\", sans-serif; line-height: 1.6; max-width: 65ch; margin: 0 auto; }`"
+        - "`h1 { font-size: 2.5rem; }` and `.caption { font-size: 0.875rem; color: #64748b; text-transform: uppercase; }`"
+      solution:
+        style.css: |
+          body {
+            font-family: system-ui, "Segoe UI", sans-serif;
+            line-height: 1.6;
+            max-width: 65ch;
+            margin: 0 auto;
+          }
+          h1 { font-size: 2.5rem; }
+          .caption {
+            font-size: 0.875rem;
+            color: #64748b;
+            text-transform: uppercase;
+          }
+
+  - id: css-cascade-debug
+    kind: debug
+    title: "Debug: the cascade"
+    objective: Use specificity and source order to work out which rule wins.
+    minutes: 14
+    body: |
+      When several rules set the same property on an element, the browser picks one:
+
+      1. **Specificity** — more specific selectors win. Roughly: id (`#x`) beats class/attribute/pseudo-class (`.x`, `[type]`, `:hover`) beats element (`p`). Count them: `#nav .link` (1 id, 1 class) beats `.menu .link` (2 classes).
+      2. **Source order** — if specificity is equal, the rule that comes **later** wins.
+      3. **Inheritance** — some properties (like `color` and `font-family`) are inherited from the parent when no rule sets them.
+
+      `!important` overrides all of this — avoid it; it makes styles very hard to change later.
+
+      Tip: browser developer tools show which rules apply and which are crossed out. In CODERA, reason it out from the selectors.
+    exercise:
+      prompt: |
+        The design should be:
+
+        - navigation links: white (`#ffffff`)
+        - the **active** navigation link: yellow (`#facc15`)
+        - all buttons: blue background `#2563eb`
+        - the **danger** button: red background `#dc2626`
+
+        But the stylesheet has cascade problems. Fix `style.css` **without** using `!important` and without changing the HTML.
+      files:
+        index.html: |
+          <!DOCTYPE html>
+          <html lang="en">
+            <head><meta charset="UTF-8"><title>Cascade</title><link rel="stylesheet" href="style.css"></head>
+            <body>
+              <nav id="menu">
+                <a href="#">Home</a>
+                <a href="#" class="active">Docs</a>
+                <a href="#">Blog</a>
+              </nav>
+              <button>Save</button>
+              <button class="danger">Delete</button>
+            </body>
+          </html>
+        style.css: |
+          nav { background: #0f172a; padding: 12px; }
+          .active { color: #facc15; }
+          #menu a { color: #ffffff; }
+
+          .danger { background: #dc2626; }
+          button { background: #2563eb; color: white; border: 0; padding: 8px 14px; }
+          button { background: #2563eb !important; }
+      entry: index.html
+      checks:
+        - type: dom
+          name: Link colours
+          code: |
+            const links = $$("nav a");
+            assert(css(links[0], "color") === rgb("#ffffff"), "Normal links should be white.");
+            assert(css(".active", "color") === rgb("#facc15"), "The active link should be yellow — its selector needs to be at least as specific as #menu a.");
+        - type: dom
+          name: Button colours
+          code: |
+            assert(css("button:not(.danger)", "background-color") === rgb("#2563eb"), "Normal buttons should be blue.");
+            assert(css(".danger", "background-color") === rgb("#dc2626"), "The danger button should be red.");
+        - type: source
+          name: No !important
+          file: style.css
+          pattern: "!\\s*important"
+          absent: true
+          message: Remove !important and fix the cascade with specificity or source order instead.
+      hints:
+        - "`#menu a` (1 id + 1 element) beats `.active` (1 class). Use a more specific selector like `#menu a.active` or `#menu .active`."
+        - "Delete the `!important` rule, then put the `.danger` rule **after** the `button` rule (or make it `button.danger`)."
+      solution:
+        style.css: |
+          nav { background: #0f172a; padding: 12px; }
+          #menu a { color: #ffffff; }
+          #menu a.active { color: #facc15; }
+
+          button { background: #2563eb; color: white; border: 0; padding: 8px 14px; }
+          button.danger { background: #dc2626; }
+
+  - id: css-quiz
+    kind: quiz
+    title: "Quiz: CSS basics"
+    objective: Check your understanding of CSS fundamentals.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: "With `box-sizing: border-box`, `width: 200px; padding: 20px; border: 5px solid` gives a total width of…"
+        choices: ["200px", "240px", "250px", "190px"]
+        answer: 0
+        explain: "border-box includes padding and border in the width."
+      - q: Which selector is most specific?
+        choices: [".nav .item", "#main p", "ul li a", "a:hover"]
+        answer: 1
+        explain: "One id outweighs any number of classes and elements."
+      - q: "If the root font size is 16px, what is `1.5rem`?"
+        choices: ["15px", "24px", "1.5px", "Depends on the parent"]
+        answer: 1
+        explain: "rem is relative to the root: 1.5 × 16 = 24."
+      - q: "What does `margin: 0 auto` do to a block with a set width?"
+        choices: ["Removes all margins", "Centres it horizontally", "Centres it vertically", "Nothing"]
+        answer: 1
+        explain: "Equal automatic left/right margins centre the box."
+      - q: Two rules with equal specificity set the same property. Which wins?
+        choices: ["The first one", "The later one in the stylesheet", "Neither", "The shorter one"]
+        answer: 1
+        explain: "Source order breaks ties."

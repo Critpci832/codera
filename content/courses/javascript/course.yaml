@@ -1,0 +1,20 @@
+id: javascript
+language: javascript
+title: JavaScript Fundamentals
+description: Learn the JavaScript language properly — values, control flow, functions, objects, array methods, classes, errors, async code and modules — with programs that run on the bundled Node.js engine.
+outcomes:
+  - Write and debug JavaScript programs from scratch
+  - Use functions, closures and callbacks fluently
+  - Transform data with objects, destructuring and array methods
+  - Model problems with classes and handle errors properly
+  - Write asynchronous code with promises and async/await
+  - Organise code into modules and test it
+modules:
+  - 01-basics.yaml
+  - 02-decisions.yaml
+  - 03-loops-arrays.yaml
+  - 04-functions.yaml
+  - 05-objects.yaml
+  - 06-classes-errors.yaml
+  - 07-async-modules.yaml
+  - 08-capstone.yaml

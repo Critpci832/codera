@@ -1,0 +1,539 @@
+id: objects
+title: Classes and objects
+level: advanced
+summary: Model real things with classes — attributes, methods, special methods, inheritance and dataclasses.
+lessons:
+  - id: classes
+    kind: lesson
+    title: Your first class
+    objective: Define a class with __init__, attributes and methods, and create objects from it.
+    minutes: 18
+    body: |
+      A **class** is a blueprint for creating **objects** that bundle data (**attributes**) with behaviour (**methods**).
+
+      ```python
+      class BankAccount:
+          def __init__(self, owner, balance=0):
+              self.owner = owner          # attributes
+              self.balance = balance
+
+          def deposit(self, amount):      # a method
+              self.balance += amount
+              return self.balance
+
+      acc = BankAccount("Ada", 100)       # create an object (an "instance")
+      acc.deposit(50)
+      print(acc.owner, acc.balance)       # Ada 150
+      ```
+
+      - `__init__` runs automatically when you create an object; it sets up the attributes.
+      - `self` is the object the method is working on. Python passes it for you: `acc.deposit(50)` becomes `BankAccount.deposit(acc, 50)`.
+      - Each object has its **own** attributes — two accounts don't share a balance.
+
+      Classes shine when several functions all operate on the same data: instead of passing a dictionary around, the data and the functions that change it live together.
+    example:
+      code: |
+        class Counter:
+            def __init__(self, start=0):
+                self.value = start
+
+            def increment(self, step=1):
+                self.value += step
+
+            def reset(self):
+                self.value = 0
+
+        clicks = Counter()
+        laps = Counter(10)
+        clicks.increment()
+        clicks.increment()
+        laps.increment(5)
+        print(clicks.value, laps.value)
+        clicks.reset()
+        print(clicks.value, laps.value)
+    terms:
+      - { term: class, meaning: A blueprint describing what data and behaviour objects of that type have. }
+      - { term: instance, meaning: One object created from a class. }
+      - { term: self, meaning: The instance a method is called on. }
+    mistakes:
+      - { mistake: "Forgetting `self` as the first parameter", fix: "Every method's first parameter is `self`: `def deposit(self, amount):`." }
+      - { mistake: "Writing `balance += amount` inside a method", fix: "Attributes must be accessed through the object: `self.balance += amount`." }
+    exercise:
+      prompt: |
+        Write a class `BankAccount`:
+
+        - `BankAccount(owner, balance=0)` stores both values as attributes.
+        - `deposit(amount)` adds to the balance; raises `ValueError` if `amount <= 0`.
+        - `withdraw(amount)` subtracts; raises `ValueError` if `amount <= 0` or if it's more than the balance.
+        - `transfer(other, amount)` withdraws from this account and deposits into `other`.
+        - Each account keeps a `history` list of strings like `"deposit 50"`, `"withdraw 20"` (a transfer records a withdraw on one and a deposit on the other).
+      starter: |
+        class BankAccount:
+            pass
+
+      checks:
+        - type: test
+          name: Creating accounts
+          code: |
+            a = BankAccount("Ada")
+            b = BankAccount("Lin", 100)
+            assert (a.owner, a.balance) == ("Ada", 0)
+            assert (b.owner, b.balance) == ("Lin", 100)
+        - type: test
+          name: Deposit, withdraw and history
+          code: |
+            a = BankAccount("Ada", 10)
+            a.deposit(50)
+            a.withdraw(20)
+            assert a.balance == 40, f"balance should be 40, got {a.balance}"
+            assert a.history == ["deposit 50", "withdraw 20"], f"history = {a.history!r}"
+        - type: test
+          name: Invalid amounts raise ValueError
+          code: |
+            a = BankAccount("Ada", 10)
+            for action, amt in [(a.deposit, 0), (a.withdraw, -1), (a.withdraw, 11)]:
+                try:
+                    action(amt)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError(f"{action.__name__}({amt}) should raise ValueError")
+            assert a.balance == 10, "a failed operation must not change the balance"
+        - type: test
+          name: Accounts are independent and transfers work
+          code: |
+            a, b = BankAccount("A", 100), BankAccount("B")
+            a.transfer(b, 30)
+            assert (a.balance, b.balance) == (70, 30), f"balances after transfer: {a.balance}, {b.balance}"
+            assert a.history == ["withdraw 30"] and b.history == ["deposit 30"], f"histories: {a.history}, {b.history}"
+      hints:
+        - "In `__init__`, set `self.owner`, `self.balance` and `self.history = []` (a new list per object)."
+        - "Validate first, then change: `if amount <= 0 or amount > self.balance: raise ValueError(...)`. `transfer` can just call `self.withdraw(amount)` then `other.deposit(amount)`."
+      solution: |
+        class BankAccount:
+            def __init__(self, owner, balance=0):
+                self.owner = owner
+                self.balance = balance
+                self.history = []
+
+            def deposit(self, amount):
+                if amount <= 0:
+                    raise ValueError("Deposit must be positive")
+                self.balance += amount
+                self.history.append(f"deposit {amount}")
+
+            def withdraw(self, amount):
+                if amount <= 0:
+                    raise ValueError("Withdrawal must be positive")
+                if amount > self.balance:
+                    raise ValueError("Insufficient funds")
+                self.balance -= amount
+                self.history.append(f"withdraw {amount}")
+
+            def transfer(self, other, amount):
+                self.withdraw(amount)
+                other.deposit(amount)
+      wrong:
+        - |
+          class BankAccount:
+              history = []
+              def __init__(self, owner, balance=0):
+                  self.owner = owner
+                  self.balance = balance
+              def deposit(self, amount):
+                  if amount <= 0: raise ValueError()
+                  self.balance += amount
+                  self.history.append(f"deposit {amount}")
+              def withdraw(self, amount):
+                  if amount <= 0 or amount > self.balance: raise ValueError()
+                  self.balance -= amount
+                  self.history.append(f"withdraw {amount}")
+              def transfer(self, other, amount):
+                  self.withdraw(amount)
+                  other.deposit(amount)
+
+  - id: special-methods
+    kind: lesson
+    title: Special methods
+    objective: Make objects printable and comparable with __str__, __repr__ and __eq__.
+    minutes: 15
+    body: |
+      Methods with double underscores ("dunder" methods) hook your class into Python's built-in behaviour:
+
+      | Method | Used by |
+      |---|---|
+      | `__str__(self)` | `print(obj)`, `str(obj)` — a friendly description |
+      | `__repr__(self)` | the console, debugging — an unambiguous description |
+      | `__eq__(self, other)` | `obj == other` |
+      | `__lt__(self, other)` | `obj < other`, and therefore `sorted()` |
+      | `__len__(self)` | `len(obj)` |
+
+      Without `__eq__`, two objects are only equal if they're **the same object**, even if all their attributes match.
+
+      ```python
+      class Money:
+          def __init__(self, pence):
+              self.pence = pence
+          def __str__(self):
+              return f"£{self.pence / 100:.2f}"
+          def __eq__(self, other):
+              return isinstance(other, Money) and self.pence == other.pence
+      ```
+    example:
+      code: |
+        class Track:
+            def __init__(self, title, seconds):
+                self.title = title
+                self.seconds = seconds
+            def __str__(self):
+                return f"{self.title} ({self.seconds // 60}:{self.seconds % 60:02d})"
+            def __lt__(self, other):
+                return self.seconds < other.seconds
+
+        tracks = [Track("Intro", 95), Track("Epic", 421), Track("Short", 62)]
+        for t in sorted(tracks):
+            print(t)
+    exercise:
+      prompt: |
+        Write a class `Fraction` for fractions like 3/4:
+
+        - `Fraction(numerator, denominator)` stores them **reduced to lowest terms** (6/8 → 3/4). Raise `ZeroDivisionError` if the denominator is 0. Keep the sign on the numerator (1/-2 → -1/2).
+        - `str(f)` gives `"3/4"`.
+        - `f1 + f2` returns a new `Fraction` (implement `__add__`).
+        - `f1 == f2` compares values: `Fraction(1, 2) == Fraction(2, 4)` is True.
+
+        `math.gcd(a, b)` gives the greatest common divisor.
+      starter: |
+        import math
+
+
+        class Fraction:
+            pass
+
+      checks:
+        - type: test
+          name: Reduces and prints
+          code: |
+            assert str(Fraction(6, 8)) == "3/4", f"str(Fraction(6, 8)) = {str(Fraction(6, 8))!r}"
+            assert str(Fraction(1, -2)) == "-1/2", f"str(Fraction(1, -2)) = {str(Fraction(1, -2))!r}"
+            assert str(Fraction(0, 5)) == "0/1", f"str(Fraction(0, 5)) = {str(Fraction(0, 5))!r}"
+        - type: test
+          name: Addition
+          code: |
+            r = Fraction(1, 2) + Fraction(1, 3)
+            assert isinstance(r, Fraction) and str(r) == "5/6", f"1/2 + 1/3 = {r}"
+            assert str(Fraction(3, 4) + Fraction(1, 4)) == "1/1"
+        - type: test
+          name: Equality by value
+          code: |
+            assert Fraction(1, 2) == Fraction(2, 4)
+            assert not (Fraction(1, 2) == Fraction(1, 3))
+        - type: test
+          name: Zero denominator
+          code: |
+            try:
+                Fraction(1, 0)
+            except ZeroDivisionError:
+                pass
+            else:
+                raise AssertionError("Fraction(1, 0) should raise ZeroDivisionError")
+      hints:
+        - "In `__init__`: check for zero, then `g = math.gcd(n, d)`; if `d < 0`, flip both signs; store `n // g` and `d // g`."
+        - "`a/b + c/d = (a*d + c*b) / (b*d)` — return `Fraction(...)` so it reduces automatically. Since fractions are always reduced, `__eq__` can compare numerators and denominators directly."
+      solution: |
+        import math
+
+
+        class Fraction:
+            def __init__(self, numerator, denominator):
+                if denominator == 0:
+                    raise ZeroDivisionError("denominator cannot be zero")
+                if denominator < 0:
+                    numerator, denominator = -numerator, -denominator
+                g = math.gcd(numerator, denominator)
+                self.num = numerator // g
+                self.den = denominator // g
+
+            def __str__(self):
+                return f"{self.num}/{self.den}"
+
+            def __repr__(self):
+                return f"Fraction({self.num}, {self.den})"
+
+            def __add__(self, other):
+                return Fraction(self.num * other.den + other.num * self.den, self.den * other.den)
+
+            def __eq__(self, other):
+                return isinstance(other, Fraction) and (self.num, self.den) == (other.num, other.den)
+
+  - id: inheritance
+    kind: lesson
+    title: Inheritance
+    objective: Share and specialise behaviour with subclasses and super().
+    minutes: 16
+    body: |
+      **Inheritance** lets a class build on another. The **subclass** gets all the parent's attributes and methods, and can add or **override** them:
+
+      ```python
+      class Shape:
+          def __init__(self, name):
+              self.name = name
+          def area(self):
+              raise NotImplementedError
+          def describe(self):
+              return f"{self.name} with area {self.area():.2f}"
+
+      class Circle(Shape):
+          def __init__(self, radius):
+              super().__init__("circle")     # run the parent's __init__
+              self.radius = radius
+          def area(self):                    # override
+              return 3.14159 * self.radius ** 2
+      ```
+
+      `describe` is written once in `Shape` but works for every subclass, because it calls `self.area()` — and each subclass supplies its own version. That's **polymorphism**: the same call does the right thing for each type.
+
+      Use inheritance for genuine *is-a* relationships (a Circle **is a** Shape). Don't force it — often a class that *contains* another object is simpler.
+    example:
+      code: |
+        class Animal:
+            def __init__(self, name):
+                self.name = name
+            def speak(self):
+                return "..."
+            def introduce(self):
+                return f"{self.name} says {self.speak()}"
+
+        class Dog(Animal):
+            def speak(self):
+                return "Woof"
+
+        class Cat(Animal):
+            def speak(self):
+                return "Meow"
+
+        for pet in [Dog("Rex"), Cat("Tom"), Animal("Generic")]:
+            print(pet.introduce())
+    exercise:
+      prompt: |
+        Write a base class `Shape` and two subclasses:
+
+        - `Shape` has a `name` attribute, an `area()` method that raises `NotImplementedError`, and `describe()` returning `"<name>: <area to 2 dp>"`, e.g. `"rectangle: 12.00"`.
+        - `Rectangle(width, height)` — name `"rectangle"`.
+        - `Square(side)` — a subclass of **Rectangle**, name `"square"`.
+        - `Circle(radius)` — name `"circle"`, area uses `math.pi`.
+
+        Finally write `total_area(shapes)` returning the sum of the areas of a list of shapes.
+      starter: |
+        import math
+
+      checks:
+        - type: test
+          name: Areas and descriptions
+          code: |
+            assert Rectangle(3, 4).describe() == "rectangle: 12.00", Rectangle(3, 4).describe()
+            assert Square(5).describe() == "square: 25.00", Square(5).describe()
+            assert Circle(1).describe() == "circle: 3.14", Circle(1).describe()
+        - type: test
+          name: Class hierarchy
+          code: |
+            assert issubclass(Square, Rectangle), "Square should inherit from Rectangle"
+            assert issubclass(Rectangle, Shape) and issubclass(Circle, Shape)
+            try:
+                Shape("blob").area()
+            except NotImplementedError:
+                pass
+            else:
+                raise AssertionError("Shape.area() should raise NotImplementedError")
+        - type: test
+          name: total_area works for mixed shapes
+          code: |
+            t = total_area([Rectangle(2, 3), Square(2), Circle(2)])
+            assert abs(t - (6 + 4 + math.pi * 4)) < 1e-9, f"total_area = {t}"
+            assert total_area([]) == 0
+      hints:
+        - "`Shape.__init__(self, name)` sets `self.name`; `describe` returns `f\"{self.name}: {self.area():.2f}\"`."
+        - "`class Square(Rectangle):` with `def __init__(self, side): super().__init__(side, side); self.name = \"square\"`."
+      solution: |
+        import math
+
+
+        class Shape:
+            def __init__(self, name):
+                self.name = name
+
+            def area(self):
+                raise NotImplementedError
+
+            def describe(self):
+                return f"{self.name}: {self.area():.2f}"
+
+
+        class Rectangle(Shape):
+            def __init__(self, width, height):
+                super().__init__("rectangle")
+                self.width = width
+                self.height = height
+
+            def area(self):
+                return self.width * self.height
+
+
+        class Square(Rectangle):
+            def __init__(self, side):
+                super().__init__(side, side)
+                self.name = "square"
+
+
+        class Circle(Shape):
+            def __init__(self, radius):
+                super().__init__("circle")
+                self.radius = radius
+
+            def area(self):
+                return math.pi * self.radius ** 2
+
+
+        def total_area(shapes):
+            return sum(s.area() for s in shapes)
+
+  - id: dataclasses
+    kind: lesson
+    title: Dataclasses
+    objective: Remove boilerplate from data-holding classes with @dataclass.
+    minutes: 14
+    body: |
+      Many classes mostly *hold data*. Writing `__init__`, `__repr__` and `__eq__` for them is repetitive. The `dataclasses` module generates them for you:
+
+      ```python
+      from dataclasses import dataclass, field
+
+      @dataclass
+      class Book:
+          title: str
+          author: str
+          pages: int = 0
+          tags: list = field(default_factory=list)   # a new list per object
+
+      b = Book("Dune", "Herbert", 412)
+      print(b)          # Book(title='Dune', author='Herbert', pages=412, tags=[])
+      b == Book("Dune", "Herbert", 412)   # True
+      ```
+
+      The `name: type` lines are **type hints**. Dataclasses use them to know which fields exist; Python doesn't enforce the types at runtime.
+
+      You can still add ordinary methods. `@dataclass(order=True)` also generates `<`, `>` etc. comparing fields in order.
+    example:
+      code: |
+        from dataclasses import dataclass
+
+        @dataclass(order=True)
+        class Version:
+            major: int
+            minor: int
+            patch: int = 0
+
+            def bump_minor(self):
+                return Version(self.major, self.minor + 1, 0)
+
+        versions = [Version(1, 4, 2), Version(1, 10), Version(0, 9, 9)]
+        print(sorted(versions))
+        print(Version(1, 4).bump_minor())
+    exercise:
+      prompt: |
+        Write a dataclass `Item` with fields `name: str`, `price: float`, `quantity: int = 1`, and a method `total()` returning `price * quantity`.
+
+        Then write a dataclass `Basket` with a field `items` that defaults to a **new empty list** for each basket, and methods:
+        - `add(item)` — adds an `Item`
+        - `total()` — the sum of item totals rounded to 2 dp
+        - `most_expensive()` — the `Item` with the highest `total()`, or `None` if empty
+      starter: |
+        from dataclasses import dataclass, field
+
+      checks:
+        - type: test
+          name: Item is a dataclass
+          code: |
+            import dataclasses
+            assert dataclasses.is_dataclass(Item), "Decorate Item with @dataclass"
+            assert Item("pen", 1.5) == Item("pen", 1.5, 1), "Item should compare by value with a default quantity of 1"
+            assert Item("pen", 1.5, 4).total() == 6.0
+        - type: test
+          name: Basket totals
+          code: |
+            b = Basket()
+            b.add(Item("pen", 1.25, 4))
+            b.add(Item("pad", 3.10))
+            assert b.total() == 8.1, f"total = {b.total()}"
+            assert b.most_expensive().name == "pen"
+        - type: test
+          name: Baskets don't share items
+          code: |
+            b1, b2 = Basket(), Basket()
+            b1.add(Item("x", 1))
+            assert b2.items == [], "Use field(default_factory=list) so each Basket gets its own list"
+            assert Basket().most_expensive() is None
+      hints:
+        - "`items: list = field(default_factory=list)` gives each Basket its own list."
+        - "`most_expensive` can use `max(self.items, key=lambda i: i.total())` after checking the list isn't empty."
+      solution: |
+        from dataclasses import dataclass, field
+
+
+        @dataclass
+        class Item:
+            name: str
+            price: float
+            quantity: int = 1
+
+            def total(self):
+                return self.price * self.quantity
+
+
+        @dataclass
+        class Basket:
+            items: list = field(default_factory=list)
+
+            def add(self, item):
+                self.items.append(item)
+
+            def total(self):
+                return round(sum(i.total() for i in self.items), 2)
+
+            def most_expensive(self):
+                if not self.items:
+                    return None
+                return max(self.items, key=lambda i: i.total())
+
+  - id: quiz-objects
+    kind: quiz
+    title: "Quiz: classes and objects"
+    objective: Check your understanding of object-oriented Python.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: What is `self`?
+        choices: ["A keyword that creates objects", "The instance the method was called on", "The class itself", "A global variable"]
+        answer: 1
+        explain: "`acc.deposit(5)` passes `acc` as `self`."
+      - q: What prints?
+        code: |
+          class P:
+              def __init__(self, x):
+                  self.x = x
+          print(P(1) == P(1))
+        choices: ["True", "False", "Error", "None"]
+        answer: 1
+        explain: "Without `__eq__`, == checks identity. Two separate objects are not identical."
+      - q: What does `super().__init__(...)` do in a subclass?
+        choices: ["Creates a new parent object", "Runs the parent class's __init__ on this object", "Deletes the parent", "Makes the class abstract"]
+        answer: 1
+        explain: "It lets the parent set up its attributes before the subclass adds more."
+      - q: Why use `field(default_factory=list)` in a dataclass?
+        choices: ["It's faster", "So each instance gets its own new list instead of sharing one", "Lists aren't allowed otherwise", "It makes the list read-only"]
+        answer: 1
+        explain: "Same reason as the mutable default argument trap."
+      - q: Which method controls what `print(obj)` shows?
+        choices: ["__init__", "__print__", "__str__", "__eq__"]
+        answer: 2
+        explain: "print calls str(obj), which calls __str__."

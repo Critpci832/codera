@@ -1,0 +1,32 @@
+// Narrow, typed bridge between the renderer and the main process.
+import { contextBridge, ipcRenderer } from 'electron';
+
+const on = (channel: string) => (cb: (payload: any) => void) => {
+  const fn = (_e: unknown, p: any) => cb(p);
+  ipcRenderer.on(channel, fn);
+  return () => ipcRenderer.removeListener(channel, fn);
+};
+
+contextBridge.exposeInMainWorld('codera', {
+  catalog: () => ipcRenderer.invoke('catalog:get'),
+  course: (id: string) => ipcRenderer.invoke('course:get', id),
+  getState: () => ipcRenderer.invoke('state:get'),
+  setState: (s: unknown) => ipcRenderer.send('state:set', s),
+  info: () => ipcRenderer.invoke('app:info'),
+  openDataFolder: () => ipcRenderer.invoke('app:openData'),
+  openExternal: (url: string) => ipcRenderer.invoke('app:openExternal', url),
+  setTheme: (t: string) => ipcRenderer.send('theme:set', t),
+  run: (req: unknown) => ipcRenderer.invoke('run:start', req),
+  stdin: (runId: string, data: string) => ipcRenderer.send('run:stdin', { runId, data }),
+  eof: (runId: string) => ipcRenderer.send('run:eof', runId),
+  stop: (runId: string) => ipcRenderer.send('run:stop', runId),
+  onRunData: on('run:data'),
+  onRunExit: on('run:exit'),
+  check: (req: unknown) => ipcRenderer.invoke('check:run', req),
+  runtimeStatus: () => ipcRenderer.invoke('runtime:status'),
+  installRuntime: (id: string) => ipcRenderer.invoke('runtime:install', id),
+  cancelRuntime: (id: string) => ipcRenderer.send('runtime:cancel', id),
+  removeRuntime: (id: string) => ipcRenderer.invoke('runtime:remove', id),
+  onRuntimeProgress: on('runtime:progress'),
+  exportCourse: (payload: unknown) => ipcRenderer.invoke('export:course', payload),
+});

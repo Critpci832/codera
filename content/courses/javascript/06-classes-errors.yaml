@@ -1,0 +1,460 @@
+id: js-classes-errors
+title: Classes and errors
+level: advanced
+summary: Classes, getters and private fields, inheritance, and robust error handling.
+lessons:
+  - id: js-classes
+    kind: lesson
+    title: Classes
+    objective: Define classes with constructors, methods, getters and private fields.
+    minutes: 16
+    body: |
+      A **class** is a template for objects with shared behaviour:
+
+      ```js
+      class Timer {
+        #seconds = 0;                 // private field (only usable inside the class)
+        constructor(label) {
+          this.label = label;         // public property
+        }
+        tick() {
+          this.#seconds++;
+          return this;                // returning this allows chaining
+        }
+        get display() {               // getter: accessed like a property
+          const m = Math.floor(this.#seconds / 60);
+          return `${m}:${String(this.#seconds % 60).padStart(2, "0")}`;
+        }
+        static fromMinutes(label, min) { /* a method on the class itself */ }
+      }
+
+      const t = new Timer("tea");
+      t.tick().tick();
+      t.display;   // "0:02"
+      ```
+
+      - `constructor` runs when you call `new`.
+      - Methods are shared by all instances; `this` refers to the instance.
+      - `#private` fields can't be read or changed from outside — they protect the object's invariants.
+    example:
+      code: |
+        class Temperature {
+          #celsius;
+          constructor(celsius) { this.#celsius = celsius; }
+          get fahrenheit() { return this.#celsius * 9 / 5 + 32; }
+          set fahrenheit(f) { this.#celsius = (f - 32) * 5 / 9; }
+          toString() { return `${this.#celsius.toFixed(1)}°C`; }
+        }
+        const t = new Temperature(20);
+        console.log(t.fahrenheit);
+        t.fahrenheit = 212;
+        console.log(`${t}`);
+    exercise:
+      prompt: |
+        Write a class `ShoppingCart`:
+
+        - `add(name, price, qty = 1)` — adds an item (adding an existing name increases its quantity). Returns `this` for chaining.
+        - `remove(name)` — removes it entirely.
+        - getter `total` — sum of price × qty, rounded to 2 dp.
+        - getter `count` — total number of units.
+        - `applyCoupon(code)` — `"SAVE10"` gives 10% off the total (only once); any other code throws an `Error` with the message `"Invalid coupon"`.
+
+        Store items in a **private** field so they can't be modified from outside.
+      starter: |
+        class ShoppingCart {
+
+        }
+      checks:
+        - type: test
+          name: Adding and totals
+          code: |
+            const c = new ShoppingCart();
+            c.add("pen", 1.2, 3).add("pad", 4).add("pen", 1.2);
+            assertEqual(c.count, 5);
+            assertEqual(c.total, 8.8);
+            c.remove("pad");
+            assertEqual(c.total, 4.8);
+        - type: test
+          name: Coupons
+          code: |
+            const c = new ShoppingCart().add("book", 20);
+            c.applyCoupon("SAVE10");
+            assertEqual(c.total, 18);
+            c.applyCoupon("SAVE10");
+            assertEqual(c.total, 18, "the coupon only applies once");
+            let msg = null;
+            try { c.applyCoupon("FREE"); } catch (e) { msg = e.message; }
+            assertEqual(msg, "Invalid coupon");
+        - type: test
+          name: Items are private
+          code: |
+            const c = new ShoppingCart().add("x", 1);
+            assert(Object.keys(c).length === 0, "Keep state in private #fields — found public properties: " + Object.keys(c).join(", "));
+      hints:
+        - "Use `#items = new Map();` (name → {price, qty}) and `#discount = 0;`."
+        - "`get total() { let t = 0; for (const { price, qty } of this.#items.values()) t += price * qty; return Math.round(t * (1 - this.#discount) * 100) / 100; }`"
+      solution: |
+        class ShoppingCart {
+          #items = new Map();
+          #discount = 0;
+
+          add(name, price, qty = 1) {
+            const existing = this.#items.get(name);
+            this.#items.set(name, { price, qty: (existing?.qty ?? 0) + qty });
+            return this;
+          }
+
+          remove(name) {
+            this.#items.delete(name);
+            return this;
+          }
+
+          get count() {
+            let n = 0;
+            for (const { qty } of this.#items.values()) n += qty;
+            return n;
+          }
+
+          get total() {
+            let t = 0;
+            for (const { price, qty } of this.#items.values()) t += price * qty;
+            return Math.round(t * (1 - this.#discount) * 100) / 100;
+          }
+
+          applyCoupon(code) {
+            if (code !== "SAVE10") throw new Error("Invalid coupon");
+            this.#discount = 0.1;
+          }
+        }
+
+  - id: js-inheritance
+    kind: lesson
+    title: Inheritance
+    objective: Extend classes, call super and override methods.
+    minutes: 14
+    body: |
+      `extends` creates a subclass that inherits everything from its parent:
+
+      ```js
+      class Animal {
+        constructor(name) { this.name = name; }
+        speak() { return `${this.name} makes a sound`; }
+      }
+
+      class Dog extends Animal {
+        constructor(name, breed) {
+          super(name);          // must call before using `this`
+          this.breed = breed;
+        }
+        speak() {               // override
+          return `${super.speak()} — woof!`;
+        }
+      }
+      ```
+
+      `instanceof` checks the class chain: `new Dog("Rex") instanceof Animal` is `true`.
+
+      Favour shallow hierarchies. Inheritance works best when subclasses really are specialised versions of the parent and share most behaviour.
+    example:
+      code: |
+        class Shape {
+          area() { return 0; }
+          describe() { return `${this.constructor.name} with area ${this.area().toFixed(2)}`; }
+        }
+        class Circle extends Shape {
+          constructor(r) { super(); this.r = r; }
+          area() { return Math.PI * this.r ** 2; }
+        }
+        class Rect extends Shape {
+          constructor(w, h) { super(); this.w = w; this.h = h; }
+          area() { return this.w * this.h; }
+        }
+        for (const s of [new Circle(1), new Rect(2, 5)]) console.log(s.describe());
+    exercise:
+      prompt: |
+        Write a base class `Account(owner, balance = 0)` with `deposit(amount)`, `withdraw(amount)` (throws `Error("Insufficient funds")` if balance would go below zero) and a `balance` getter.
+
+        Then `SavingsAccount extends Account` with an extra `rate` (e.g. `0.05`), an `addInterest()` method that deposits `balance * rate` (rounded to 2 dp), and a **withdrawal limit of 3 per instance** — the fourth call throws `Error("Withdrawal limit reached")`.
+      starter: |
+        class Account {
+
+        }
+
+        class SavingsAccount extends Account {
+
+        }
+      checks:
+        - type: test
+          name: Account basics
+          code: |
+            const a = new Account("Ada", 50);
+            a.deposit(25); a.withdraw(10);
+            assertEqual(a.balance, 65);
+            let m; try { a.withdraw(100); } catch (e) { m = e.message; }
+            assertEqual(m, "Insufficient funds");
+            assertEqual(a.balance, 65);
+        - type: test
+          name: Savings interest and limit
+          code: |
+            const s = new SavingsAccount("Lin", 200, 0.05);
+            assert(s instanceof Account, "SavingsAccount should extend Account");
+            s.addInterest();
+            assertEqual(s.balance, 210);
+            s.withdraw(1); s.withdraw(1); s.withdraw(1);
+            let m; try { s.withdraw(1); } catch (e) { m = e.message; }
+            assertEqual(m, "Withdrawal limit reached");
+            assertEqual(s.balance, 207);
+      hints:
+        - "Store the balance in a field (e.g. `this._balance`), expose `get balance()`. SavingsAccount's constructor: `super(owner, balance); this.rate = rate; this.withdrawals = 0;`."
+        - "Override `withdraw(amount)`: check the limit, call `super.withdraw(amount)`, then increment the counter (so failed withdrawals don't count)."
+      solution: |
+        class Account {
+          constructor(owner, balance = 0) {
+            this.owner = owner;
+            this._balance = balance;
+          }
+          get balance() {
+            return this._balance;
+          }
+          deposit(amount) {
+            this._balance += amount;
+          }
+          withdraw(amount) {
+            if (amount > this._balance) throw new Error("Insufficient funds");
+            this._balance -= amount;
+          }
+        }
+
+        class SavingsAccount extends Account {
+          constructor(owner, balance = 0, rate = 0) {
+            super(owner, balance);
+            this.rate = rate;
+            this.withdrawals = 0;
+          }
+          addInterest() {
+            this.deposit(Math.round(this.balance * this.rate * 100) / 100);
+          }
+          withdraw(amount) {
+            if (this.withdrawals >= 3) throw new Error("Withdrawal limit reached");
+            super.withdraw(amount);
+            this.withdrawals++;
+          }
+        }
+
+  - id: js-errors
+    kind: lesson
+    title: Throwing and catching errors
+    objective: Handle failures with try/catch/finally and create custom error types.
+    minutes: 15
+    body: |
+      ```js
+      try {
+        const data = JSON.parse(text);
+        process(data);
+      } catch (err) {
+        console.log("Failed:", err.message);
+      } finally {
+        console.log("Always runs");
+      }
+      ```
+
+      Throw your own errors with `throw new Error("message")`. Always throw `Error` objects (not strings) so you get a message and a stack trace.
+
+      **Custom error classes** let callers react differently to different problems:
+
+      ```js
+      class ValidationError extends Error {
+        constructor(field, message) {
+          super(message);
+          this.name = "ValidationError";
+          this.field = field;
+        }
+      }
+
+      try { ... } catch (err) {
+        if (err instanceof ValidationError) showFieldError(err.field);
+        else throw err;      // re-throw errors you can't handle
+      }
+      ```
+
+      Don't swallow errors silently with an empty `catch` — at least log them.
+    example:
+      code: |
+        class NotFoundError extends Error {
+          constructor(what) {
+            super(`${what} not found`);
+            this.name = "NotFoundError";
+          }
+        }
+        const db = { 1: "Ada" };
+        function getUser(id) {
+          if (!(id in db)) throw new NotFoundError(`User ${id}`);
+          return db[id];
+        }
+        for (const id of [1, 7]) {
+          try {
+            console.log(getUser(id));
+          } catch (err) {
+            console.log(`${err.name}: ${err.message}`, err instanceof NotFoundError);
+          }
+        }
+    exercise:
+      prompt: |
+        Write a `ValidationError` class (extending `Error`, with `name` `"ValidationError"` and a `field` property) and `validateSignup({ email, password, age })` which throws a `ValidationError` for the **first** problem found:
+
+        1. `email` must contain `@` → field `"email"`
+        2. `password` must be at least 8 characters → field `"password"`
+        3. `age` must be a number ≥ 13 → field `"age"`
+
+        If valid, return `true`. Finally write `safeValidate(data)` that returns `"ok"` or `"<field>: <message>"`, and re-throws any error that **isn't** a ValidationError.
+      starter: |
+        class ValidationError extends Error {
+
+        }
+
+        function validateSignup({ email, password, age }) {
+
+        }
+
+        function safeValidate(data) {
+
+        }
+      checks:
+        - type: test
+          name: ValidationError
+          code: |
+            const e = new ValidationError("email", "bad");
+            assert(e instanceof Error && e instanceof ValidationError);
+            assertEqual([e.name, e.field, e.message], ["ValidationError", "email", "bad"]);
+        - type: test
+          name: validateSignup
+          code: |
+            assertEqual(validateSignup({ email: "a@b.c", password: "longenough", age: 20 }), true);
+            for (const [data, field] of [[{ email: "nope", password: "x", age: 1 }, "email"], [{ email: "a@b", password: "short", age: 30 }, "password"], [{ email: "a@b", password: "12345678", age: "20" }, "age"], [{ email: "a@b", password: "12345678", age: 12 }, "age"]]) {
+              let err = null;
+              try { validateSignup(data); } catch (e) { err = e; }
+              assert(err instanceof ValidationError, `${JSON.stringify(data)} should throw a ValidationError`);
+              assertEqual(err.field, field);
+            }
+        - type: test
+          name: safeValidate
+          code: |
+            assertEqual(safeValidate({ email: "a@b", password: "12345678", age: 40 }), "ok");
+            assert(/^password: .+/.test(safeValidate({ email: "a@b", password: "123", age: 40 })), "format should be 'password: <message>'");
+            let rethrown = false;
+            try { safeValidate(null); } catch (e) { rethrown = !(e instanceof ValidationError); }
+            assert(rethrown, "errors other than ValidationError (e.g. destructuring null) should be re-thrown");
+      hints:
+        - "`constructor(field, message) { super(message); this.name = \"ValidationError\"; this.field = field; }`"
+        - "In `safeValidate`: `try { validateSignup(data); return \"ok\"; } catch (e) { if (e instanceof ValidationError) return `${e.field}: ${e.message}`; throw e; }`"
+      solution: |
+        class ValidationError extends Error {
+          constructor(field, message) {
+            super(message);
+            this.name = "ValidationError";
+            this.field = field;
+          }
+        }
+
+        function validateSignup({ email, password, age }) {
+          if (typeof email !== "string" || !email.includes("@")) {
+            throw new ValidationError("email", "Email must contain @");
+          }
+          if (typeof password !== "string" || password.length < 8) {
+            throw new ValidationError("password", "Password must be at least 8 characters");
+          }
+          if (typeof age !== "number" || age < 13) {
+            throw new ValidationError("age", "You must be at least 13");
+          }
+          return true;
+        }
+
+        function safeValidate(data) {
+          try {
+            validateSignup(data);
+            return "ok";
+          } catch (e) {
+            if (e instanceof ValidationError) return `${e.field}: ${e.message}`;
+            throw e;
+          }
+        }
+
+  - id: js-debug-classes
+    kind: debug
+    title: "Debug: the broken stopwatch"
+    objective: Fix common class mistakes — this binding, missing super and getters.
+    minutes: 12
+    body: |
+      A classic JavaScript trap: when you pass a method as a callback (`setTimeout(this.tick, 100)` or `arr.forEach(obj.method)`), it loses its `this`. Fix it with an arrow function (`() => this.tick()`) or `.bind(this)`.
+    exercise:
+      prompt: |
+        `LapTimer` extends `Timer`. Running the program should print:
+
+        ```
+        Laps: 3
+        Total: 12
+        Fastest: 2
+        ```
+        Fix the bugs in the classes (don't change the code at the bottom).
+      starter: |
+        class Timer {
+          constructor() {
+            this.elapsed = 0;
+          }
+          add(seconds) {
+            this.elapsed += seconds;
+          }
+        }
+
+        class LapTimer extends Timer {
+          constructor() {
+            this.laps = [];
+          }
+          lap(seconds) {
+            this.add(seconds);
+            this.laps.push(seconds);
+          }
+          fastest() {
+            return Math.min(this.laps);
+          }
+        }
+
+        const t = new LapTimer();
+        [4, 6, 2].forEach(t.lap);
+        console.log(`Laps: ${t.laps.length}`);
+        console.log(`Total: ${t.elapsed}`);
+        console.log(`Fastest: ${t.fastest()}`);
+      checks:
+        - { type: output, name: Program output, expect: "Laps: 3\nTotal: 12\nFastest: 2" }
+      hints:
+        - "A subclass constructor must call `super()` before using `this`."
+        - "`forEach(t.lap)` loses `this` — but you can't change the bottom code, so make `lap` an arrow-function class field: `lap = (seconds) => { ... }`. And `Math.min` needs spread: `Math.min(...this.laps)`."
+      solution: |
+        class Timer {
+          constructor() {
+            this.elapsed = 0;
+          }
+          add(seconds) {
+            this.elapsed += seconds;
+          }
+        }
+
+        class LapTimer extends Timer {
+          constructor() {
+            super();
+            this.laps = [];
+          }
+          lap = (seconds) => {
+            this.add(seconds);
+            this.laps.push(seconds);
+          };
+          fastest() {
+            return Math.min(...this.laps);
+          }
+        }
+
+        const t = new LapTimer();
+        [4, 6, 2].forEach(t.lap);
+        console.log(`Laps: ${t.laps.length}`);
+        console.log(`Total: ${t.elapsed}`);
+        console.log(`Fastest: ${t.fastest()}`);

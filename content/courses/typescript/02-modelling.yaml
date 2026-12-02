@@ -1,0 +1,428 @@
+id: ts-modelling
+title: Modelling data
+level: intermediate
+summary: Interfaces, optional and readonly properties, narrowing, discriminated unions and unknown.
+lessons:
+  - id: ts-interfaces
+    kind: lesson
+    title: Interfaces and type aliases
+    objective: Describe object shapes with interfaces, optional and readonly properties.
+    minutes: 14
+    body: |
+      An **interface** names an object shape:
+
+      ```ts
+      interface Book {
+        readonly isbn: string;     // can't be changed after creation
+        title: string;
+        pages: number;
+        subtitle?: string;         // optional: string | undefined
+        tags: string[];
+      }
+
+      interface Ebook extends Book {   // inherits Book's properties
+        fileSizeMb: number;
+      }
+      ```
+
+      A `type` alias can do the same (`type Book = { ... }`), and can also name unions, tuples and more. A common convention: `interface` for object shapes, `type` for everything else.
+
+      TypeScript uses **structural typing**: any object with the right properties fits the interface — no `implements` keyword needed. And object literals get **excess property checks**: a typo like `titel: "Dune"` is an error.
+    example:
+      code: |
+        interface Point { readonly x: number; readonly y: number }
+        interface Circle { center: Point; radius: number; label?: string }
+
+        function describe(c: Circle): string {
+          const name = c.label ?? "circle";
+          return `${name} at (${c.center.x}, ${c.center.y}), r=${c.radius}`;
+        }
+        console.log(describe({ center: { x: 0, y: 0 }, radius: 2 }));
+        console.log(describe({ center: { x: 1, y: 5 }, radius: 1, label: "dot" }));
+    exercise:
+      prompt: |
+        Define an interface `Product` with a **readonly** `id: number`, `name: string`, `price: number`, optional `discountPercent?: number`, and `tags: string[]`.
+
+        Then write:
+        - `finalPrice(p: Product): number` — applies the discount if present, rounded to 2 dp
+        - `withTag(p: Product, tag: string): Product` — returns a **new** product with the tag added (no duplicates); the original is unchanged
+      starter: |
+        interface Product {
+
+        }
+
+        function finalPrice(p: Product): number {
+
+        }
+
+        function withTag(p: Product, tag: string): Product {
+
+        }
+      checks:
+        - type: test
+          name: finalPrice
+          code: |
+            assertEqual(finalPrice({ id: 1, name: "Pen", price: 2.5, tags: [] }), 2.5);
+            assertEqual(finalPrice({ id: 2, name: "Lamp", price: 19.99, discountPercent: 15, tags: [] }), 16.99);
+        - type: test
+          name: withTag returns a new product
+          code: |
+            const p = { id: 1, name: "Pen", price: 1, tags: ["office"] };
+            const q = withTag(p, "sale");
+            assertEqual(q.tags, ["office", "sale"]);
+            assertEqual(p.tags, ["office"], "the original must not change");
+            assertEqual(withTag(q, "sale").tags, ["office", "sale"]);
+        - type: source
+          name: Product interface with readonly id and optional discount
+          pattern: "interface\\s+Product\\s*\\{[^}]*readonly\\s+id\\s*:\\s*number[^}]*discountPercent\\?\\s*:\\s*number"
+          message: "Product needs `readonly id: number` and an optional `discountPercent?: number`."
+      hints:
+        - "`const pct = p.discountPercent ?? 0; return Math.round(p.price * (1 - pct / 100) * 100) / 100;`"
+        - "`return p.tags.includes(tag) ? { ...p } : { ...p, tags: [...p.tags, tag] };`"
+      solution: |
+        interface Product {
+          readonly id: number;
+          name: string;
+          price: number;
+          discountPercent?: number;
+          tags: string[];
+        }
+
+        function finalPrice(p: Product): number {
+          const pct = p.discountPercent ?? 0;
+          return Math.round(p.price * (1 - pct / 100) * 100) / 100;
+        }
+
+        function withTag(p: Product, tag: string): Product {
+          if (p.tags.includes(tag)) return { ...p, tags: [...p.tags] };
+          return { ...p, tags: [...p.tags, tag] };
+        }
+
+  - id: ts-discriminated-unions
+    kind: lesson
+    title: Discriminated unions
+    objective: Model variants safely and handle every case with exhaustive checks.
+    minutes: 16
+    body: |
+      A **discriminated union** is a union of object types that share a literal "tag" property:
+
+      ```ts
+      type Shape =
+        | { kind: "circle"; radius: number }
+        | { kind: "rect"; width: number; height: number }
+        | { kind: "triangle"; base: number; height: number };
+
+      function area(s: Shape): number {
+        switch (s.kind) {
+          case "circle": return Math.PI * s.radius ** 2;     // s is the circle variant here
+          case "rect": return s.width * s.height;
+          case "triangle": return (s.base * s.height) / 2;
+        }
+      }
+      ```
+
+      Checking `s.kind` **narrows** `s` to one variant, so TypeScript knows exactly which properties exist.
+
+      **Exhaustiveness checking**: if someone later adds a new variant, you want every `switch` to complain. Assign the leftover value to `never`:
+
+      ```ts
+      default: {
+        const unreachable: never = s;   // ✗ error if a case is missing
+        throw new Error(`Unhandled: ${unreachable}`);
+      }
+      ```
+
+      This pattern models states (loading/success/error), events and messages without invalid combinations.
+    example:
+      code: |
+        type Result =
+          | { status: "loading" }
+          | { status: "success"; data: string[] }
+          | { status: "error"; message: string };
+
+        function render(r: Result): string {
+          switch (r.status) {
+            case "loading": return "Loading…";
+            case "success": return `${r.data.length} items`;
+            case "error": return `Error: ${r.message}`;
+          }
+        }
+        console.log(render({ status: "success", data: ["a", "b"] }));
+        console.log(render({ status: "error", message: "offline" }));
+    exercise:
+      prompt: |
+        Model payments as a discriminated union `Payment` on the property `method`:
+
+        - `"card"` with `last4: string`
+        - `"bank"` with `iban: string`
+        - `"voucher"` with `code: string` and `value: number`
+
+        Write `describePayment(p: Payment, amount: number): string`:
+        - card → `"£12.50 by card ending 4242"`
+        - bank → `"£12.50 by bank transfer from GB12…"` (first 4 characters of the IBAN then `…`)
+        - voucher → `"£12.50 with voucher SAVE10"`, or `"Voucher SAVE10 covers only £5.00"` if the voucher's value is less than the amount
+
+        Include an **exhaustive** `never` check in a `default` branch.
+      starter: |
+        type Payment =
+
+        function describePayment(p: Payment, amount: number): string {
+
+        }
+      checks:
+        - type: test
+          name: Each method
+          code: |
+            assertEqual(describePayment({ method: "card", last4: "4242" }, 12.5), "£12.50 by card ending 4242");
+            assertEqual(describePayment({ method: "bank", iban: "GB12ABCD1234" }, 12.5), "£12.50 by bank transfer from GB12…");
+            assertEqual(describePayment({ method: "voucher", code: "SAVE10", value: 20 }, 12.5), "£12.50 with voucher SAVE10");
+            assertEqual(describePayment({ method: "voucher", code: "SAVE10", value: 5 }, 12.5), "Voucher SAVE10 covers only £5.00");
+        - type: source
+          name: Exhaustive never check
+          pattern: ":\\s*never\\s*=\\s*p\\b"
+          message: "Add `const unreachable: never = p;` in a default branch."
+      hints:
+        - "`type Payment = { method: \"card\"; last4: string } | { method: \"bank\"; iban: string } | { method: \"voucher\"; code: string; value: number };`"
+        - "`switch (p.method) { case \"card\": ... default: { const unreachable: never = p; throw new Error(String(unreachable)); } }` and format money with `amount.toFixed(2)`."
+      solution: |
+        type Payment =
+          | { method: "card"; last4: string }
+          | { method: "bank"; iban: string }
+          | { method: "voucher"; code: string; value: number };
+
+        function describePayment(p: Payment, amount: number): string {
+          const money = (n: number) => `£${n.toFixed(2)}`;
+          switch (p.method) {
+            case "card":
+              return `${money(amount)} by card ending ${p.last4}`;
+            case "bank":
+              return `${money(amount)} by bank transfer from ${p.iban.slice(0, 4)}…`;
+            case "voucher":
+              return p.value < amount
+                ? `Voucher ${p.code} covers only ${money(p.value)}`
+                : `${money(amount)} with voucher ${p.code}`;
+            default: {
+              const unreachable: never = p;
+              throw new Error(`Unknown payment ${String(unreachable)}`);
+            }
+          }
+        }
+
+  - id: ts-unknown-narrowing
+    kind: lesson
+    title: unknown and type guards
+    objective: Validate untrusted data safely with unknown and custom type guards.
+    minutes: 16
+    body: |
+      Data from outside your program — JSON, user input, files — has no guaranteed type. Type it as **`unknown`**, not `any`:
+
+      - `any` lets you do anything (and crash at runtime).
+      - `unknown` lets you do **nothing** until you narrow it.
+
+      Narrowing tools: `typeof x === "string"`, `Array.isArray(x)`, `x instanceof Date`, `"key" in obj`, and comparisons with `null`.
+
+      A **type guard** is a function whose return type is a type predicate `value is T`. When it returns true, TypeScript narrows the value:
+
+      ```ts
+      interface User { name: string; age: number }
+
+      function isUser(value: unknown): value is User {
+        return typeof value === "object" && value !== null
+          && typeof (value as Record<string, unknown>).name === "string"
+          && typeof (value as Record<string, unknown>).age === "number";
+      }
+
+      const data: unknown = JSON.parse(text);
+      if (isUser(data)) console.log(data.name.toUpperCase());   // safe
+      ```
+    example:
+      code: |
+        function describe(value: unknown): string {
+          if (typeof value === "string") return `text of length ${value.length}`;
+          if (typeof value === "number") return `number ${value.toFixed(1)}`;
+          if (Array.isArray(value)) return `array of ${value.length}`;
+          if (value === null) return "null";
+          if (typeof value === "object") return `object with keys ${Object.keys(value).join(", ")}`;
+          return typeof value;
+        }
+        for (const v of ["hi", 3.14159, [1, 2], null, { a: 1 }, true]) console.log(describe(v));
+    exercise:
+      prompt: |
+        Write a type guard and a parser for settings loaded from JSON:
+
+        ```ts
+        interface Settings { theme: "dark" | "light"; fontSize: number; plugins: string[] }
+        ```
+
+        - `isSettings(value: unknown): value is Settings` — checks every property's type (fontSize must be a number between 8 and 40; every plugin must be a string).
+        - `loadSettings(json: string): Settings` — parses the JSON; returns it if valid, otherwise returns the defaults `{ theme: "dark", fontSize: 14, plugins: [] }`. Invalid JSON also gives the defaults.
+
+        Don't use `any`.
+      starter: |
+        interface Settings {
+          theme: "dark" | "light";
+          fontSize: number;
+          plugins: string[];
+        }
+
+        function isSettings(value: unknown): value is Settings {
+
+        }
+
+        function loadSettings(json: string): Settings {
+
+        }
+      checks:
+        - type: test
+          name: isSettings
+          code: |
+            assertEqual(isSettings({ theme: "light", fontSize: 16, plugins: ["git"] }), true);
+            for (const bad of [null, "x", { theme: "blue", fontSize: 16, plugins: [] }, { theme: "dark", fontSize: "16", plugins: [] }, { theme: "dark", fontSize: 100, plugins: [] }, { theme: "dark", fontSize: 14, plugins: [1] }, { theme: "dark", fontSize: 14 }]) {
+              assertEqual(isSettings(bad), false, `isSettings(${JSON.stringify(bad)})`);
+            }
+        - type: test
+          name: loadSettings
+          code: |
+            assertEqual(loadSettings('{"theme":"light","fontSize":18,"plugins":[]}'), { theme: "light", fontSize: 18, plugins: [] });
+            const d = { theme: "dark", fontSize: 14, plugins: [] };
+            assertEqual(loadSettings('{"theme":"light"}'), d);
+            assertEqual(loadSettings("not json"), d);
+        - type: source
+          name: No any
+          pattern: "\\bany\\b"
+          absent: true
+          message: Use unknown and narrowing instead of any.
+      hints:
+        - "Start: `if (typeof value !== \"object\" || value === null) return false; const v = value as Record<string, unknown>;`"
+        - "Then check `v.theme === \"dark\" || v.theme === \"light\"`, `typeof v.fontSize === \"number\" && v.fontSize >= 8 && v.fontSize <= 40`, and `Array.isArray(v.plugins) && v.plugins.every(p => typeof p === \"string\")`."
+      solution: |
+        interface Settings {
+          theme: "dark" | "light";
+          fontSize: number;
+          plugins: string[];
+        }
+
+        function isSettings(value: unknown): value is Settings {
+          if (typeof value !== "object" || value === null) return false;
+          const v = value as Record<string, unknown>;
+          return (v.theme === "dark" || v.theme === "light")
+            && typeof v.fontSize === "number" && v.fontSize >= 8 && v.fontSize <= 40
+            && Array.isArray(v.plugins) && v.plugins.every((p) => typeof p === "string");
+        }
+
+        function loadSettings(json: string): Settings {
+          const defaults: Settings = { theme: "dark", fontSize: 14, plugins: [] };
+          try {
+            const data: unknown = JSON.parse(json);
+            return isSettings(data) ? data : defaults;
+          } catch {
+            return defaults;
+          }
+        }
+
+  - id: ts-classes
+    kind: lesson
+    title: Classes with types
+    objective: Write typed classes with access modifiers and implement interfaces.
+    minutes: 14
+    body: |
+      TypeScript adds **access modifiers** and **parameter properties** to classes:
+
+      ```ts
+      interface Shape { area(): number }
+
+      class Rectangle implements Shape {
+        constructor(private readonly width: number, private readonly height: number) {}
+        area(): number { return this.width * this.height; }
+      }
+      ```
+
+      - `public` (default), `private` (only inside the class), `protected` (class and subclasses), `readonly`.
+      - Writing a modifier in the constructor parameters declares and assigns the property in one go.
+      - `implements` makes the compiler check the class satisfies an interface.
+
+      Note that `private` is enforced by the compiler only; JavaScript's own `#private` fields are enforced at runtime too. Both are fine — be consistent.
+    example:
+      code: |
+        interface Logger { log(message: string): void }
+
+        class MemoryLogger implements Logger {
+          private lines: string[] = [];
+          constructor(private readonly prefix: string) {}
+          log(message: string): void { this.lines.push(`${this.prefix} ${message}`); }
+          get count(): number { return this.lines.length; }
+          dump(): string { return this.lines.join("\n"); }
+        }
+        const logger = new MemoryLogger("[app]");
+        logger.log("started");
+        logger.log("ready");
+        console.log(logger.count);
+        console.log(logger.dump());
+    exercise:
+      prompt: |
+        Implement the `Queue<T>`-like interface below for numbers as a class `NumberQueue implements Queue`:
+
+        - `enqueue(n: number): void`, `dequeue(): number | undefined` (first-in, first-out), getter `size: number`
+        - a constructor parameter `private readonly capacity: number` — `enqueue` throws `Error("Queue full")` when at capacity
+        - keep items in a `private` array
+      starter: |
+        interface Queue {
+          enqueue(n: number): void;
+          dequeue(): number | undefined;
+          readonly size: number;
+        }
+
+        class NumberQueue implements Queue {
+
+        }
+      checks:
+        - type: test
+          name: FIFO behaviour
+          code: |
+            const q = new NumberQueue(3);
+            q.enqueue(1); q.enqueue(2); q.enqueue(3);
+            assertEqual(q.size, 3);
+            assertEqual([q.dequeue(), q.dequeue()], [1, 2]);
+            assertEqual(q.size, 1);
+            q.dequeue();
+            assertEqual(q.dequeue(), undefined);
+        - type: test
+          name: Capacity
+          code: |
+            const q = new NumberQueue(1);
+            q.enqueue(5);
+            let msg = null;
+            try { q.enqueue(6); } catch (e) { msg = e.message; }
+            assertEqual(msg, "Queue full");
+        - type: source
+          name: Uses a private readonly constructor parameter
+          pattern: "constructor\\s*\\(\\s*private\\s+readonly\\s+capacity\\s*:\\s*number"
+          message: "Declare `constructor(private readonly capacity: number)`."
+      hints:
+        - "`private items: number[] = [];` and `constructor(private readonly capacity: number) {}`."
+        - "`dequeue(): number | undefined { return this.items.shift(); }` and `get size(): number { return this.items.length; }`."
+      solution: |
+        interface Queue {
+          enqueue(n: number): void;
+          dequeue(): number | undefined;
+          readonly size: number;
+        }
+
+        class NumberQueue implements Queue {
+          private items: number[] = [];
+
+          constructor(private readonly capacity: number) {}
+
+          enqueue(n: number): void {
+            if (this.items.length >= this.capacity) throw new Error("Queue full");
+            this.items.push(n);
+          }
+
+          dequeue(): number | undefined {
+            return this.items.shift();
+          }
+
+          get size(): number {
+            return this.items.length;
+          }
+        }

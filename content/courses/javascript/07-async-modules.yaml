@@ -1,0 +1,452 @@
+id: js-async-modules
+title: Async code, modules and testing
+level: advanced
+summary: Promises, async/await, the event loop, splitting code into modules, and testing with assert.
+lessons:
+  - id: js-promises
+    kind: lesson
+    title: Promises
+    objective: Represent future values with promises and chain then/catch.
+    minutes: 16
+    body: |
+      Some operations take time — reading files, network requests, timers. JavaScript doesn't wait for them; it carries on and handles the result **later**. A **Promise** represents a value that will be available in the future. It is either *pending*, *fulfilled* (with a value) or *rejected* (with an error).
+
+      ```js
+      function delay(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+      }
+
+      delay(500)
+        .then(() => "done waiting")
+        .then(message => console.log(message))
+        .catch(err => console.log("Failed:", err.message));
+      ```
+
+      - `new Promise((resolve, reject) => ...)` creates one; call `resolve(value)` or `reject(error)`.
+      - `.then(fn)` runs when it's fulfilled; returning a value (or another promise) passes it down the chain.
+      - `.catch(fn)` handles a rejection anywhere earlier in the chain.
+
+      Combinators: `Promise.all([...])` waits for all (rejects if any reject); `Promise.race([...])` settles with the first to finish; `Promise.allSettled` reports every outcome.
+    example:
+      code: |
+        const wait = (ms, value) => new Promise(resolve => setTimeout(() => resolve(value), ms));
+        const fail = ms => new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms));
+
+        console.log("start");
+        wait(30, 21).then(n => n * 2).then(n => console.log("got", n));
+        Promise.all([wait(20, "a"), wait(10, "b")]).then(values => console.log(values));
+        Promise.race([wait(50, "slow"), fail(10)]).catch(e => console.log("race:", e.message));
+        console.log("end of script");
+    exercise:
+      prompt: |
+        Write two functions that return promises:
+
+        1. `delay(ms, value)` — fulfils with `value` after `ms` milliseconds.
+        2. `withTimeout(promise, ms)` — fulfils with the promise's value if it settles within `ms`; otherwise **rejects** with an `Error` whose message is `"Timed out after <ms>ms"`.
+      starter: |
+        function delay(ms, value) {
+
+        }
+
+        function withTimeout(promise, ms) {
+
+        }
+      checks:
+        - type: test
+          name: delay resolves with the value
+          code: |
+            const start = Date.now();
+            const v = await delay(60, "hi");
+            assertEqual(v, "hi");
+            assert(Date.now() - start >= 50, "delay should actually wait");
+        - type: test
+          name: withTimeout passes fast results through
+          code: |
+            assertEqual(await withTimeout(delay(10, 42), 200), 42);
+        - type: test
+          name: withTimeout rejects slow promises
+          code: |
+            let msg = null;
+            try { await withTimeout(delay(300, "late"), 50); } catch (e) { msg = e.message; }
+            assertEqual(msg, "Timed out after 50ms");
+      hints:
+        - "`return new Promise(resolve => setTimeout(() => resolve(value), ms));`"
+        - "Race the promise against one that rejects: `Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(...)), ms))])`."
+      solution: |
+        function delay(ms, value) {
+          return new Promise(resolve => setTimeout(() => resolve(value), ms));
+        }
+
+        function withTimeout(promise, ms) {
+          const timeout = new Promise((_, reject) => {
+            setTimeout(() => reject(new Error(`Timed out after ${ms}ms`)), ms);
+          });
+          return Promise.race([promise, timeout]);
+        }
+
+  - id: js-async-await
+    kind: lesson
+    title: async and await
+    objective: Write asynchronous code that reads like synchronous code, sequentially and in parallel.
+    minutes: 16
+    body: |
+      `async`/`await` is a nicer syntax for promises:
+
+      ```js
+      async function loadUser(id) {
+        try {
+          const user = await fetchUser(id);        // pauses this function until settled
+          const posts = await fetchPosts(user.id);
+          return { user, posts };                  // the async function returns a promise
+        } catch (err) {
+          console.log("Could not load:", err.message);
+          return null;
+        }
+      }
+      ```
+
+      - `await` can only be used inside an `async` function (or at the top level of ES modules).
+      - Use ordinary `try/catch` for errors.
+      - **Sequential vs parallel**: awaiting one after another runs them in sequence. If the operations don't depend on each other, start them all and await together:
+
+      ```js
+      const [a, b] = await Promise.all([fetchA(), fetchB()]);   // in parallel
+      ```
+    example:
+      code: |
+        const fakeFetch = (name, ms) => new Promise(r => setTimeout(() => r(`${name} data`), ms));
+
+        async function sequential() {
+          const t = Date.now();
+          const a = await fakeFetch("a", 50);
+          const b = await fakeFetch("b", 50);
+          console.log(a, b, "sequential ~", Math.round((Date.now() - t) / 50) * 50, "ms");
+        }
+        async function parallel() {
+          const t = Date.now();
+          const [a, b] = await Promise.all([fakeFetch("a", 50), fakeFetch("b", 50)]);
+          console.log(a, b, "parallel ~", Math.round((Date.now() - t) / 50) * 50, "ms");
+        }
+        sequential().then(parallel);
+    exercise:
+      prompt: |
+        A fake API is provided: `getUser(id)` and `getOrders(userId)` each take ~100ms; `getUser` rejects for unknown ids.
+
+        Write:
+
+        1. `async function userSummary(id)` — returns `"<name> has <n> orders"`, or `"User <id> not found"` if `getUser` rejects.
+        2. `async function summaries(ids)` — returns an array of summaries for all ids, fetched **in parallel** (three ids should take ~200ms, not ~600ms).
+      starter: |
+        const users = { 1: "Ada", 2: "Lin", 3: "Bo" };
+        const orders = { 1: ["o1", "o2"], 2: [], 3: ["o3"] };
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        async function getUser(id) {
+          await wait(100);
+          if (!(id in users)) throw new Error("not found");
+          return { id, name: users[id] };
+        }
+        async function getOrders(userId) {
+          await wait(100);
+          return orders[userId] ?? [];
+        }
+
+        async function userSummary(id) {
+
+        }
+
+        async function summaries(ids) {
+
+        }
+      checks:
+        - type: test
+          name: userSummary
+          code: |
+            assertEqual(await userSummary(1), "Ada has 2 orders");
+            assertEqual(await userSummary(2), "Lin has 0 orders");
+            assertEqual(await userSummary(9), "User 9 not found");
+        - type: test
+          name: summaries runs in parallel
+          code: |
+            const t = Date.now();
+            const r = await summaries([1, 3, 9]);
+            const ms = Date.now() - t;
+            assertEqual(r, ["Ada has 2 orders", "Bo has 1 orders", "User 9 not found"]);
+            assert(ms < 400, `summaries took ${ms}ms — use Promise.all to run the requests in parallel`);
+      hints:
+        - "`try { const user = await getUser(id); const list = await getOrders(user.id); return `${user.name} has ${list.length} orders`; } catch { return `User ${id} not found`; }`"
+        - "`return Promise.all(ids.map(id => userSummary(id)));`"
+      solution: |
+        const users = { 1: "Ada", 2: "Lin", 3: "Bo" };
+        const orders = { 1: ["o1", "o2"], 2: [], 3: ["o3"] };
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        async function getUser(id) {
+          await wait(100);
+          if (!(id in users)) throw new Error("not found");
+          return { id, name: users[id] };
+        }
+        async function getOrders(userId) {
+          await wait(100);
+          return orders[userId] ?? [];
+        }
+
+        async function userSummary(id) {
+          try {
+            const user = await getUser(id);
+            const list = await getOrders(user.id);
+            return `${user.name} has ${list.length} orders`;
+          } catch {
+            return `User ${id} not found`;
+          }
+        }
+
+        async function summaries(ids) {
+          return Promise.all(ids.map(id => userSummary(id)));
+        }
+      wrong:
+        - |
+          const users = { 1: "Ada", 2: "Lin", 3: "Bo" };
+          const orders = { 1: ["o1", "o2"], 2: [], 3: ["o3"] };
+          const wait = ms => new Promise(r => setTimeout(r, ms));
+          async function getUser(id) { await wait(100); if (!(id in users)) throw new Error("x"); return { id, name: users[id] }; }
+          async function getOrders(u) { await wait(100); return orders[u] ?? []; }
+          async function userSummary(id) {
+            try { const u = await getUser(id); const l = await getOrders(u.id); return `${u.name} has ${l.length} orders`; }
+            catch { return `User ${id} not found`; }
+          }
+          async function summaries(ids) {
+            const out = [];
+            for (const id of ids) out.push(await userSummary(id));
+            return out;
+          }
+
+  - id: js-predict-event-loop
+    kind: predict
+    title: "Predict: the event loop"
+    objective: Understand the order in which synchronous code, promises and timers run.
+    minutes: 8
+    body: |
+      JavaScript runs one thing at a time. After the current script finishes, it processes **microtasks** (promise callbacks) first, then **macrotasks** (timers).
+    predict:
+      code: |
+        console.log("1");
+        setTimeout(() => console.log("2"), 0);
+        Promise.resolve().then(() => console.log("3"));
+        (async () => {
+          console.log("4");
+          await null;
+          console.log("5");
+        })();
+        console.log("6");
+      explain: |
+        - Synchronous code runs first, top to bottom: **1**, then the async function starts and runs up to its first `await`, printing **4**, then **6**.
+        - Then microtasks run in the order they were queued: the `.then` callback (**3**) and the code after `await` (**5**).
+        - Finally the timer callback runs: **2**. Even a 0ms timeout waits until all synchronous code and microtasks are done.
+
+  - id: js-modules
+    kind: lesson
+    title: Modules
+    objective: Split code into files with module.exports/require and understand ES module syntax.
+    minutes: 14
+    body: |
+      Node.js programs are split into **modules** — one file each. In the CommonJS style (Node's default for `.js` files):
+
+      ```js
+      // mathutils.js
+      function square(x) { return x * x; }
+      const PI = 3.14159;
+      module.exports = { square, PI };
+      ```
+
+      ```js
+      // main.js
+      const { square, PI } = require("./mathutils.js");
+      console.log(square(4), PI);
+      ```
+
+      Each module has its own scope: variables you don't export stay private.
+
+      ### ES modules
+      Browsers and modern tooling use the standard **ES module** syntax, which you'll see everywhere:
+
+      ```js
+      export function square(x) { return x * x; }
+      export default class Calculator { ... }
+      import Calculator, { square } from "./mathutils.js";
+      ```
+
+      The idea is identical — only the syntax differs. In CODERA's Node.js lessons we use `require`/`module.exports`; the TypeScript course uses `import`/`export`.
+    example:
+      code: |
+        // Built-in Node modules are imported the same way:
+        const path = require("path");
+        const os = require("os");
+        console.log(path.join("projects", "codera", "main.js"));
+        console.log(path.extname("notes.txt"));
+        console.log(typeof os.platform());
+    exercise:
+      prompt: |
+        This project has two files. In `validators.js`, write and **export** `isEmail(text)` (contains exactly one `@` with text on both sides and a `.` after the `@`) and `isPostcode(text)` (UK-style: matches `/^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i`). Keep a helper `clean(text)` (trims) **private** — don't export it.
+
+        In `main.js`, import them and print the results for the provided list.
+      entry: main.js
+      files:
+        main.js: |
+          // import isEmail and isPostcode from ./validators.js
+
+          const inputs = ["ada@example.com", "not-an-email", " SW1A 1AA ", "12345"];
+          for (const text of inputs) {
+            // print: <text trimmed> email=<true/false> postcode=<true/false>
+          }
+        validators.js: |
+          function clean(text) {
+            return text.trim();
+          }
+
+      checks:
+        - type: output
+          name: Prints results
+          expect: |
+            ada@example.com email=true postcode=false
+            not-an-email email=false postcode=false
+            SW1A 1AA email=false postcode=true
+            12345 email=false postcode=false
+        - type: test
+          name: Exports the validators but not clean()
+          code: |
+            const v = require("./validators.js");
+            assertEqual(typeof v.isEmail, "function");
+            assertEqual(typeof v.isPostcode, "function");
+            assertEqual(v.clean, undefined, "clean should stay private");
+            assertEqual(v.isEmail("a@b"), false, "isEmail needs a . after the @");
+            assertEqual(v.isEmail("a@@b.com"), false);
+            assertEqual(v.isEmail("@b.com"), false);
+      hints:
+        - "`module.exports = { isEmail, isPostcode };` at the bottom of validators.js."
+        - "In main.js: `const { isEmail, isPostcode } = require(\"./validators.js\");` and log `` `${text.trim()} email=${isEmail(text)} postcode=${isPostcode(text)}` ``."
+      solution:
+        validators.js: |
+          function clean(text) {
+            return text.trim();
+          }
+
+          function isEmail(text) {
+            const parts = clean(text).split("@");
+            if (parts.length !== 2) return false;
+            const [user, domain] = parts;
+            return user.length > 0 && domain.includes(".") && !domain.startsWith(".") && !domain.endsWith(".");
+          }
+
+          function isPostcode(text) {
+            return /^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$/i.test(clean(text));
+          }
+
+          module.exports = { isEmail, isPostcode };
+        main.js: |
+          const { isEmail, isPostcode } = require("./validators.js");
+
+          const inputs = ["ada@example.com", "not-an-email", " SW1A 1AA ", "12345"];
+          for (const text of inputs) {
+            console.log(`${text.trim()} email=${isEmail(text)} postcode=${isPostcode(text)}`);
+          }
+
+  - id: js-testing
+    kind: lesson
+    title: Testing with assert
+    objective: Write automated tests that catch bugs, using Node's assert module.
+    minutes: 16
+    body: |
+      Node includes an `assert` module for tests:
+
+      ```js
+      const assert = require("assert");
+
+      assert.strictEqual(add(2, 3), 5);
+      assert.deepStrictEqual(sortNums([3, 1]), [1, 3]);   // compares arrays/objects by content
+      assert.throws(() => divide(1, 0), /zero/);           // expects an error
+      ```
+
+      A failing assertion throws an `AssertionError` with a helpful message. Real projects group tests with a runner (`node --test`, Jest, Vitest), but the assertions are the same.
+
+      Write tests for:
+      - normal cases
+      - **edge cases** — empty input, zero, one item, duplicates
+      - **error cases** — invalid input should throw
+
+      In this exercise your tests are themselves tested: CODERA swaps in buggy versions of the function and checks that your tests notice.
+    example:
+      code: |
+        const assert = require("assert");
+        function initials(name) {
+          return name.split(" ").filter(Boolean).map(w => w[0].toUpperCase()).join("");
+        }
+        assert.strictEqual(initials("ada lovelace"), "AL");
+        assert.strictEqual(initials("  grace  hopper "), "GH");
+        assert.strictEqual(initials(""), "");
+        console.log("all initials tests passed");
+    exercise:
+      prompt: |
+        `chunk(arr, size)` splits an array into groups of `size` (last group may be smaller) and throws a `RangeError` if `size` is less than 1.
+
+        Write a function `runTests(chunk)` that runs **at least 5 assertions** against the `chunk` function it is given. It must **pass** for the correct implementation and **throw** for buggy implementations. Call `runTests(chunk)` at the bottom.
+      starter: |
+        const assert = require("assert");
+
+        function chunk(arr, size) {
+          if (size < 1) throw new RangeError("size must be at least 1");
+          const out = [];
+          for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+          return out;
+        }
+
+        function runTests(chunk) {
+          // your assertions here
+        }
+
+        runTests(chunk);
+        console.log("tests passed");
+      checks:
+        - { type: output, name: Your tests pass on the correct chunk, expect: "tests passed" }
+        - type: test
+          name: Your tests catch buggy versions
+          code: |
+            const bugs = {
+              "drops the last partial chunk": (a, s) => { if (s < 1) throw new RangeError(); const o = []; for (let i = 0; i + s <= a.length; i += s) o.push(a.slice(i, i + s)); return o; },
+              "doesn't validate size": (a, s) => { const o = []; if (s < 1) return o; for (let i = 0; i < a.length; i += s) o.push(a.slice(i, i + s)); return o; },
+              "returns [[]] for empty input": (a, s) => { if (s < 1) throw new RangeError(); if (!a.length) return [[]]; const o = []; for (let i = 0; i < a.length; i += s) o.push(a.slice(i, i + s)); return o; },
+              "off by one in chunk size": (a, s) => { if (s < 1) throw new RangeError(); const o = []; for (let i = 0; i < a.length; i += s) o.push(a.slice(i, i + s + 1)); return o; },
+            };
+            const missed = [];
+            for (const [name, bug] of Object.entries(bugs)) {
+              let caught = false;
+              try { runTests(bug); } catch { caught = true; }
+              if (!caught) missed.push(name);
+            }
+            assert(missed.length === 0, "Your tests didn't catch a version that " + missed.join(" / ") + ".");
+        - type: test
+          name: At least 5 assertions
+          code: |
+            const n = (source.match(/assert\.\w+\(/g) || []).length;
+            assert(n >= 5, `Found ${n} assertions — write at least 5.`);
+      hints:
+        - "Test a normal split (`chunk([1,2,3,4,5], 2)` → `[[1,2],[3,4],[5]]`), an exact split, empty input (`[]`), and size larger than the array."
+        - "For errors: `assert.throws(() => chunk([1], 0), RangeError);`"
+      solution: |
+        const assert = require("assert");
+
+        function chunk(arr, size) {
+          if (size < 1) throw new RangeError("size must be at least 1");
+          const out = [];
+          for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+          return out;
+        }
+
+        function runTests(chunk) {
+          assert.deepStrictEqual(chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+          assert.deepStrictEqual(chunk([1, 2, 3, 4], 2), [[1, 2], [3, 4]]);
+          assert.deepStrictEqual(chunk([], 3), []);
+          assert.deepStrictEqual(chunk([1, 2], 5), [[1, 2]]);
+          assert.throws(() => chunk([1], 0), RangeError);
+        }
+
+        runTests(chunk);
+        console.log("tests passed");

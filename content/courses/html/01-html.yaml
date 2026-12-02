@@ -1,0 +1,585 @@
+id: html-basics
+title: HTML fundamentals
+level: beginner
+summary: Page structure, text, links, images, lists, semantic sections, tables and forms.
+lessons:
+  - id: html-structure
+    kind: lesson
+    title: Your first web page
+    objective: Write the basic structure of an HTML document with headings and paragraphs.
+    minutes: 10
+    body: |
+      **HTML** (HyperText Markup Language) describes the *structure* of a web page using **elements**, written as tags:
+
+      ```html
+      <p>This is a paragraph.</p>
+      ```
+
+      - `<p>` is the **opening tag**, `</p>` the **closing tag**, and the text between is the content.
+      - Elements can be **nested** inside each other — always close the inner one first.
+      - Some elements have no content and no closing tag, like `<br>` (line break).
+
+      Every page has the same skeleton:
+
+      ```html
+      <!DOCTYPE html>
+      <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <title>Shown in the browser tab</title>
+        </head>
+        <body>
+          <h1>Main heading</h1>
+          <p>Visible content goes in the body.</p>
+        </body>
+      </html>
+      ```
+
+      Headings go from `<h1>` (most important — one per page) down to `<h6>`. Use them in order to outline the page, not to make text big.
+
+      The **Preview** tab renders your page with a real browser engine. Press **Run** to refresh it.
+    example:
+      code: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <title>My first page</title>
+          </head>
+          <body>
+            <h1>Hello, web!</h1>
+            <p>This page was written in <strong>HTML</strong>.</p>
+            <h2>Why learn HTML?</h2>
+            <p>Every website you visit is built on it.</p>
+          </body>
+        </html>
+    terms:
+      - { term: element, meaning: "A piece of the page made of an opening tag, content and a closing tag." }
+      - { term: nesting, meaning: Placing elements inside other elements. }
+    exercise:
+      prompt: |
+        Create a page about yourself (or an invented person) with:
+
+        - the title `About me` (in the `<title>`)
+        - one `<h1>` with your name
+        - at least **two** `<h2>` section headings
+        - a paragraph `<p>` under each `<h2>`
+      starter: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <title></title>
+          </head>
+          <body>
+
+          </body>
+        </html>
+      checks:
+        - type: dom
+          name: Title is "About me"
+          code: assert(document.title.trim() === "About me", `The <title> is "${document.title}"`);
+        - type: dom
+          name: Exactly one h1 with text
+          code: |
+            assert($$("h1").length === 1, `Found ${$$("h1").length} <h1> elements — a page should have one.`);
+            assert(text("h1").length > 0, "The <h1> is empty.");
+        - type: dom
+          name: Two or more sections with paragraphs
+          code: |
+            const h2s = $$("h2");
+            assert(h2s.length >= 2, `Found ${h2s.length} <h2> headings — add at least two.`);
+            for (const h of h2s) {
+              let el = h.nextElementSibling;
+              assert(el && el.tagName === "P" && el.textContent.trim(), `Put a non-empty <p> right after the heading "${h.textContent.trim()}".`);
+            }
+      hints:
+        - "Write the title text between `<title>` and `</title>` in the head."
+        - "In the body: `<h1>Ada Lovelace</h1>` then `<h2>Interests</h2><p>...</p>` and another heading + paragraph."
+      solution: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head>
+            <meta charset="UTF-8">
+            <title>About me</title>
+          </head>
+          <body>
+            <h1>Ada Lovelace</h1>
+            <h2>Who I am</h2>
+            <p>I write programs for engines that don't exist yet.</p>
+            <h2>Interests</h2>
+            <p>Mathematics, poetry and machines.</p>
+          </body>
+        </html>
+      wrong:
+        - |
+          <!DOCTYPE html>
+          <html><head><title>About me</title></head>
+          <body><h1>Ada</h1><h1>Again</h1><h2>One</h2><p>x</p><h2>Two</h2><p>y</p></body></html>
+
+  - id: html-text-lists-links
+    kind: lesson
+    title: Text, lists and links
+    objective: Mark up emphasis, lists and hyperlinks with attributes.
+    minutes: 13
+    body: |
+      ### Text-level elements
+      - `<strong>` — important text (bold by default)
+      - `<em>` — emphasis (italic by default)
+      - `<code>` — a fragment of code
+
+      ### Lists
+      ```html
+      <ul>               <!-- unordered: bullets -->
+        <li>Milk</li>
+        <li>Bread</li>
+      </ul>
+      <ol>               <!-- ordered: numbers -->
+        <li>Preheat oven</li>
+        <li>Bake</li>
+      </ol>
+      ```
+
+      ### Links and attributes
+      Elements can have **attributes** — extra information in the opening tag as `name="value"`:
+
+      ```html
+      <a href="https://developer.mozilla.org">MDN Web Docs</a>
+      <a href="#contact">Jump to contact</a>   <!-- link to an id on the same page -->
+      <h2 id="contact">Contact</h2>
+      ```
+
+      Link text should describe the destination — "Read the CSS guide", not "click here". That helps everyone, especially people using screen readers.
+    example:
+      code: |
+        <h1>Pancakes</h1>
+        <p>A <strong>quick</strong> and <em>delicious</em> breakfast.</p>
+        <h2>Ingredients</h2>
+        <ul>
+          <li>100 g flour</li>
+          <li>2 eggs</li>
+          <li>300 ml milk</li>
+        </ul>
+        <h2 id="method">Method</h2>
+        <ol>
+          <li>Whisk everything together.</li>
+          <li>Fry thin layers in a hot pan.</li>
+        </ol>
+        <p><a href="#method">Back to the method</a></p>
+    exercise:
+      prompt: |
+        Build a "Top 3 tools" page:
+
+        - an `<h1>` heading
+        - an **ordered** list with exactly 3 items
+        - each list item contains a **link** (`<a>`) with an `href` starting with `https://`
+        - a paragraph that uses `<strong>` at least once
+      starter: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head><meta charset="UTF-8"><title>Top tools</title></head>
+          <body>
+
+          </body>
+        </html>
+      checks:
+        - type: dom
+          name: Ordered list with three items
+          code: |
+            assert($$("ol").length >= 1, "Use an ordered list: <ol>.");
+            assert($$("ol > li").length === 3, `The ordered list should have exactly 3 <li> items (found ${$$("ol > li").length}).`);
+        - type: dom
+          name: Each item has an https link
+          code: |
+            for (const li of $$("ol > li")) {
+              const a = li.querySelector("a");
+              assert(a, `Item "${li.textContent.trim()}" has no <a> link.`);
+              assert(/^https:\/\//.test(a.getAttribute("href") || ""), `The link "${a.textContent.trim()}" should have an href starting with https://`);
+              assert(a.textContent.trim().length > 0, "Links need descriptive text.");
+            }
+        - type: dom
+          name: Heading and strong text
+          code: |
+            assert($("h1"), "Add an <h1>.");
+            assert($("p strong"), "Add a paragraph containing <strong> text.");
+      hints:
+        - "`<ol><li><a href=\"https://...\">Name</a></li> ... </ol>`"
+        - "Add `<p>My <strong>favourite</strong> is ...</p>` too."
+      solution: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head><meta charset="UTF-8"><title>Top tools</title></head>
+          <body>
+            <h1>My top 3 tools</h1>
+            <ol>
+              <li><a href="https://code.visualstudio.com">VS Code</a></li>
+              <li><a href="https://git-scm.com">Git</a></li>
+              <li><a href="https://developer.mozilla.org">MDN Web Docs</a></li>
+            </ol>
+            <p>The <strong>most useful</strong> one is MDN.</p>
+          </body>
+        </html>
+
+  - id: html-semantic
+    kind: lesson
+    title: Semantic structure and images
+    objective: Organise a page with semantic elements and add accessible images.
+    minutes: 14
+    body: |
+      **Semantic** elements describe *what* content is, not how it looks. They help search engines, screen readers and other developers understand your page:
+
+      | Element | Use for |
+      |---|---|
+      | `<header>` | intro area, usually with logo/title and navigation |
+      | `<nav>` | the main navigation links |
+      | `<main>` | the main content (one per page) |
+      | `<article>` | self-contained content (a post, a product card) |
+      | `<section>` | a themed group of content, usually with a heading |
+      | `<aside>` | related side content |
+      | `<footer>` | closing info, copyright, contacts |
+
+      `<div>` and `<span>` are generic containers with no meaning — use them only for styling when nothing semantic fits.
+
+      ### Images
+      ```html
+      <img src="photo.jpg" alt="A red bicycle leaning against a wall" width="300">
+      ```
+
+      The `alt` text describes the image for people who can't see it. Decorative images get an empty `alt=""`. Missing `alt` is one of the most common accessibility failures on the web.
+    example:
+      code: |
+        <header>
+          <h1>Trail Notes</h1>
+          <nav><a href="#latest">Latest</a> · <a href="#about">About</a></nav>
+        </header>
+        <main>
+          <article id="latest">
+            <h2>Sunrise on the ridge</h2>
+            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='80'%3E%3Crect width='240' height='80' fill='%23f59e0b'/%3E%3C/svg%3E" alt="Orange sky over a mountain ridge">
+            <p>We set off at 4am…</p>
+          </article>
+        </main>
+        <footer><p>© 2026 Trail Notes</p></footer>
+    exercise:
+      prompt: |
+        Restructure this page using semantic elements. The final page must have:
+
+        - a `<header>` containing the `<h1>` and a `<nav>` with the two links
+        - a `<main>` containing **two** `<article>` elements (one per post), each with its `<h2>`
+        - a `<footer>` with the copyright paragraph
+        - an `alt` attribute on the image that describes it (at least 5 characters)
+
+        Don't use any `<div>` elements.
+      starter: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head><meta charset="UTF-8"><title>Blog</title></head>
+          <body>
+            <div class="top">
+              <h1>Byte Sized</h1>
+              <a href="#post-1">First post</a> <a href="#post-2">Second post</a>
+            </div>
+            <div class="content">
+              <div id="post-1">
+                <h2>Learning to code</h2>
+                <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Crect width='120' height='60' fill='%233b82f6'/%3E%3C/svg%3E">
+                <p>It started with one line of code.</p>
+              </div>
+              <div id="post-2">
+                <h2>My first website</h2>
+                <p>Today I published it!</p>
+              </div>
+            </div>
+            <div class="bottom"><p>© 2026 Byte Sized</p></div>
+          </body>
+        </html>
+      checks:
+        - type: dom
+          name: Header with h1 and nav
+          code: |
+            assert($("header h1"), "Put the <h1> inside a <header>.");
+            assert($$("header nav a").length === 2, "Put the two links inside a <nav> in the header.");
+        - type: dom
+          name: Main with two articles
+          code: |
+            assert($$("main").length === 1, "Use one <main> element.");
+            const arts = $$("main article");
+            assert(arts.length === 2, `Found ${arts.length} <article> elements inside <main> — there should be 2.`);
+            assert(arts.every(a => a.querySelector("h2")), "Each article should contain its <h2>.");
+        - type: dom
+          name: Footer and no divs
+          code: |
+            assert($("footer p"), "Put the copyright paragraph inside a <footer>.");
+            assert($$("div").length === 0, `Remove the remaining <div> elements (${$$("div").length} left).`);
+        - type: dom
+          name: Image has meaningful alt text
+          code: |
+            const img = $("img");
+            assert(img, "Keep the image.");
+            assert((img.getAttribute("alt") || "").trim().length >= 5, "Describe the image in its alt attribute.");
+      hints:
+        - "Replace `<div class=\"top\">` with `<header>`, and wrap the links in `<nav>...</nav>`."
+        - "`<div class=\"content\">` → `<main>`, each post div → `<article id=...>`, bottom div → `<footer>`. Add `alt=\"...\"` to the img."
+      solution: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head><meta charset="UTF-8"><title>Blog</title></head>
+          <body>
+            <header>
+              <h1>Byte Sized</h1>
+              <nav><a href="#post-1">First post</a> <a href="#post-2">Second post</a></nav>
+            </header>
+            <main>
+              <article id="post-1">
+                <h2>Learning to code</h2>
+                <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60'%3E%3Crect width='120' height='60' fill='%233b82f6'/%3E%3C/svg%3E" alt="A blue banner for the post">
+                <p>It started with one line of code.</p>
+              </article>
+              <article id="post-2">
+                <h2>My first website</h2>
+                <p>Today I published it!</p>
+              </article>
+            </main>
+            <footer><p>© 2026 Byte Sized</p></footer>
+          </body>
+        </html>
+
+  - id: html-tables
+    kind: lesson
+    title: Tables
+    objective: Present tabular data with accessible table markup.
+    minutes: 12
+    body: |
+      Use tables for **data in rows and columns** — never for page layout.
+
+      ```html
+      <table>
+        <caption>Opening hours</caption>
+        <thead>
+          <tr><th scope="col">Day</th><th scope="col">Hours</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Monday</th><td>9–17</td></tr>
+          <tr><th scope="row">Saturday</th><td>10–14</td></tr>
+        </tbody>
+      </table>
+      ```
+
+      - `<tr>` is a row; `<td>` a data cell; `<th>` a header cell.
+      - `scope="col"` / `scope="row"` tells assistive technology what each header labels.
+      - `<caption>` titles the table.
+      - `<thead>`, `<tbody>` and `<tfoot>` group the rows.
+      - `colspan="2"` makes a cell span two columns.
+    example:
+      code: |
+        <table border="1">
+          <caption>Quarterly sales</caption>
+          <thead><tr><th scope="col">Quarter</th><th scope="col">Units</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Q1</th><td>120</td></tr>
+            <tr><th scope="row">Q2</th><td>180</td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row">Total</th><td>300</td></tr></tfoot>
+        </table>
+    exercise:
+      prompt: |
+        Build a timetable table with:
+
+        - a `<caption>` saying `Class timetable`
+        - a `<thead>` row with **3** column headers (`<th scope="col">`): `Time`, `Monday`, `Tuesday`
+        - a `<tbody>` with **3** rows; each row starts with a `<th scope="row">` for the time, followed by 2 `<td>` cells
+      starter: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head><meta charset="UTF-8"><title>Timetable</title></head>
+          <body>
+            <h1>Timetable</h1>
+
+          </body>
+        </html>
+      checks:
+        - type: dom
+          name: Caption and header row
+          code: |
+            assert(text("table caption") === "Class timetable", "Add <caption>Class timetable</caption> inside the table.");
+            const ths = $$("table thead th");
+            assert(ths.length === 3, `The header row needs 3 <th> cells (found ${ths.length}).`);
+            assert(ths.map(t => t.textContent.trim()).join(",") === "Time,Monday,Tuesday", "Headers should be Time, Monday, Tuesday.");
+            assert(ths.every(t => t.getAttribute("scope") === "col"), 'Give each column header scope="col".');
+        - type: dom
+          name: Three body rows with row headers
+          code: |
+            const rows = $$("table tbody tr");
+            assert(rows.length === 3, `The <tbody> should have 3 rows (found ${rows.length}).`);
+            for (const r of rows) {
+              const first = r.children[0];
+              assert(first && first.tagName === "TH" && first.getAttribute("scope") === "row", 'Start each body row with <th scope="row">.');
+              assert(r.querySelectorAll("td").length === 2, "Each body row needs 2 <td> cells.");
+            }
+      hints:
+        - "`<table><caption>Class timetable</caption><thead><tr><th scope=\"col\">Time</th>...</tr></thead><tbody>...</tbody></table>`"
+        - "A body row: `<tr><th scope=\"row\">09:00</th><td>Maths</td><td>Art</td></tr>`."
+      solution: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head><meta charset="UTF-8"><title>Timetable</title></head>
+          <body>
+            <h1>Timetable</h1>
+            <table>
+              <caption>Class timetable</caption>
+              <thead>
+                <tr><th scope="col">Time</th><th scope="col">Monday</th><th scope="col">Tuesday</th></tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">09:00</th><td>Maths</td><td>Art</td></tr>
+                <tr><th scope="row">11:00</th><td>Science</td><td>History</td></tr>
+                <tr><th scope="row">14:00</th><td>Coding</td><td>Music</td></tr>
+              </tbody>
+            </table>
+          </body>
+        </html>
+
+  - id: html-forms
+    kind: lesson
+    title: Forms
+    objective: Build accessible forms with labels, input types and validation attributes.
+    minutes: 15
+    body: |
+      Forms collect input:
+
+      ```html
+      <form>
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" required>
+
+        <label for="plan">Plan</label>
+        <select id="plan" name="plan">
+          <option value="free">Free</option>
+          <option value="pro">Pro</option>
+        </select>
+
+        <button type="submit">Sign up</button>
+      </form>
+      ```
+
+      - Every input needs a **`<label>`** whose `for` matches the input's `id`. Clicking the label focuses the input, and screen readers announce it.
+      - The `type` changes the keyboard and validation: `text`, `email`, `password`, `number`, `date`, `checkbox`, `radio`…
+      - Validation attributes: `required`, `minlength`, `maxlength`, `min`, `max`, `pattern`. The browser checks them before submitting.
+      - Radio buttons with the same `name` form one group; use `<fieldset>` and `<legend>` to label the group.
+      - `<textarea>` is for multi-line text.
+    example:
+      code: |
+        <form>
+          <p>
+            <label for="name">Name</label><br>
+            <input id="name" name="name" required minlength="2">
+          </p>
+          <fieldset>
+            <legend>Size</legend>
+            <input type="radio" id="s" name="size" value="s"><label for="s">Small</label>
+            <input type="radio" id="l" name="size" value="l" checked><label for="l">Large</label>
+          </fieldset>
+          <p><input type="checkbox" id="news" name="news"><label for="news">Send me news</label></p>
+          <button type="submit">Order</button>
+        </form>
+    exercise:
+      prompt: |
+        Build a contact form with:
+
+        - a required **name** text input (at least 2 characters)
+        - a required **email** input of type `email`
+        - a **message** `<textarea>` (required, at most 500 characters)
+        - a `<select>` called `topic` with at least 3 options
+        - a submit button
+
+        Every input, the textarea and the select must have a matching `<label for>`.
+      starter: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head><meta charset="UTF-8"><title>Contact</title></head>
+          <body>
+            <h1>Contact us</h1>
+            <form>
+
+            </form>
+          </body>
+        </html>
+      checks:
+        - type: dom
+          name: Name and email fields
+          code: |
+            const name = $$("form input").find(i => (i.type === "text") && i.required);
+            assert(name, "Add a required text input for the name.");
+            assert(Number(name.getAttribute("minlength")) === 2, 'Give the name input minlength="2".');
+            const email = $("form input[type=email]");
+            assert(email && email.required, 'Add a required <input type="email">.');
+        - type: dom
+          name: Message textarea and topic select
+          code: |
+            const ta = $("form textarea");
+            assert(ta && ta.required, "Add a required <textarea>.");
+            assert(Number(ta.getAttribute("maxlength")) === 500, 'Limit the message with maxlength="500".');
+            const sel = $("form select[name=topic]");
+            assert(sel, 'Add a <select name="topic">.');
+            assert(sel.options.length >= 3, "The topic select needs at least 3 options.");
+        - type: dom
+          name: Every control has a label
+          code: |
+            for (const el of $$("form input, form textarea, form select")) {
+              if (el.type === "submit" || el.type === "hidden") continue;
+              assert(el.id, `Give each form control an id (a ${el.tagName.toLowerCase()} has none).`);
+              assert($(`label[for="${el.id}"]`), `Add <label for="${el.id}">.`);
+            }
+            assert($("form button[type=submit], form input[type=submit], form button:not([type])"), "Add a submit button.");
+      hints:
+        - "`<label for=\"name\">Name</label><input id=\"name\" name=\"name\" type=\"text\" required minlength=\"2\">`"
+        - "`<textarea id=\"message\" name=\"message\" required maxlength=\"500\"></textarea>` and `<select id=\"topic\" name=\"topic\">` with 3 `<option>`s."
+      solution: |
+        <!DOCTYPE html>
+        <html lang="en">
+          <head><meta charset="UTF-8"><title>Contact</title></head>
+          <body>
+            <h1>Contact us</h1>
+            <form>
+              <p><label for="name">Name</label><br><input type="text" id="name" name="name" required minlength="2"></p>
+              <p><label for="email">Email</label><br><input type="email" id="email" name="email" required></p>
+              <p><label for="topic">Topic</label><br>
+                <select id="topic" name="topic">
+                  <option value="question">Question</option>
+                  <option value="feedback">Feedback</option>
+                  <option value="bug">Bug report</option>
+                </select>
+              </p>
+              <p><label for="message">Message</label><br><textarea id="message" name="message" required maxlength="500"></textarea></p>
+              <button type="submit">Send</button>
+            </form>
+          </body>
+        </html>
+
+  - id: html-quiz
+    kind: quiz
+    title: "Quiz: HTML"
+    objective: Check your understanding of HTML.
+    minutes: 5
+    body: Answer all questions and submit.
+    quiz:
+      - q: What's the purpose of the `alt` attribute on images?
+        choices: ["A tooltip", "A text alternative for people who can't see the image", "The image file name", "Styling"]
+        answer: 1
+        explain: "Screen readers read it, and it's shown if the image fails to load."
+      - q: Which element should contain the page's main content?
+        choices: ["<body>", "<section>", "<main>", "<div id=\"main\">"]
+        answer: 2
+        explain: "<main> is the semantic landmark for the primary content."
+      - q: How do you connect a label to an input?
+        choices: ["Put them next to each other", "label for=\"x\" matching input id=\"x\"", "label name=\"x\"", "input label=\"x\""]
+        answer: 1
+        explain: "for/id pairing links them for accessibility and click-to-focus."
+      - q: When should you use a table?
+        choices: ["To lay out a page in columns", "For data with rows and columns", "For navigation menus", "Never"]
+        answer: 1
+        explain: "Use CSS for layout; tables are for tabular data."
+      - q: How many `<h1>` elements should a page usually have?
+        choices: ["None", "One", "One per section", "As many as you like"]
+        answer: 1
+        explain: "One h1 describes the page; sections use h2–h6."

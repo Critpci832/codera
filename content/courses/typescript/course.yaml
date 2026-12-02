@@ -1,0 +1,14 @@
+id: typescript
+language: typescript
+title: TypeScript Essentials
+description: Add a type system to your JavaScript. The real TypeScript compiler checks your code in strict mode before it runs, so you'll learn to read type errors, model data with interfaces and unions, narrow types safely and write reusable generic code. Take the JavaScript course's first four modules first.
+outcomes:
+  - Annotate variables, functions and data structures with types
+  - Read and fix TypeScript compiler errors
+  - Model data with interfaces, unions and discriminated unions
+  - Narrow types safely and avoid any
+  - Write generic functions and use utility types
+modules:
+  - 01-types.yaml
+  - 02-modelling.yaml
+  - 03-generics.yaml

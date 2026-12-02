@@ -1,0 +1,111 @@
+import React, { useMemo, useState } from 'react';
+import { useApp } from '../lib/store';
+import { LogoMark } from '../components/Logo';
+import { LangBadge, LangDropdown } from '../components/LangDropdown';
+import { IconArrowRight, IconArrowLeft } from '../components/Icons';
+import { fmtMinutes } from '../lib/text';
+
+const LEVELS = [
+  { id: 'beginner', title: 'Complete beginner', desc: "I've never written code, or only copied a few lines." },
+  { id: 'some', title: 'Some experience', desc: "I've written small programs and know what a variable or loop is." },
+  { id: 'experienced', title: 'Experienced', desc: 'I code in another language and want to pick up a new one quickly.' },
+] as const;
+const GOALS = [
+  { id: 'web', title: 'Websites & web apps', desc: 'Pages, interactive sites, front-ends' },
+  { id: 'data', title: 'Data & analysis', desc: 'Working with data, reports, databases' },
+  { id: 'automation', title: 'Automate tasks', desc: 'Scripts that save time on repetitive work' },
+  { id: 'apps', title: 'Apps & back-ends', desc: 'Larger programs, tools, servers' },
+  { id: 'games', title: 'Games', desc: 'Game logic and interactive programs' },
+  { id: 'general', title: 'Not sure yet', desc: 'I want solid foundations first' },
+];
+
+export function recommend(goal: string, exp: string): string[] {
+  const m: Record<string, string[]> = {
+    web: exp === 'beginner' ? ['html', 'javascript'] : ['javascript', 'typescript', 'html'],
+    data: ['python', 'sql'],
+    automation: ['python', 'javascript'],
+    apps: exp === 'experienced' ? ['typescript', 'python'] : ['python', 'javascript'],
+    games: ['python', 'javascript'],
+    general: ['python', 'javascript'],
+  };
+  return m[goal] ?? ['python'];
+}
+
+export function Onboarding() {
+  const app = useApp();
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState(app.state.profile.name ?? '');
+  const [exp, setExp] = useState<string>(app.state.profile.experience ?? '');
+  const [goal, setGoal] = useState<string>(app.state.profile.goal ?? '');
+  const recs = useMemo(() => recommend(goal, exp).filter(id => app.catalog.courses.some(c => c.language === id)), [goal, exp]);
+  const [choice, setChoice] = useState<string>('');
+  const lang = app.language(choice || recs[0]);
+  const course = app.catalog.courses.find(c => c.language === lang?.id);
+
+  const startLesson = () => {
+    if (!course) return null;
+    // Place learners sensibly: experienced learners skip ahead to the first intermediate module.
+    if (exp === 'experienced') return (course.modules.find(m => m.level === 'intermediate') ?? course.modules[0]).lessonIds[0];
+    if (exp === 'some') return (course.modules[1] ?? course.modules[0]).lessonIds[0];
+    return course.modules[0].lessonIds[0];
+  };
+  const finish = async () => {
+    if (!course) return;
+    const first = startLesson()!;
+    app.update(s => ({ ...s, profile: { ...s.profile, onboarded: true, name: name.trim() || undefined, experience: exp as any, goal, recommendedCourse: course.id, recommendedLesson: first }, lastCourseId: course.id }));
+    app.go({ name: 'course', courseId: course.id });
+    if (lang?.runtime === 'python') app.ensureRuntime('python');
+  };
+
+  return (
+    <div className="onboard">
+      <div className="card onboard-card">
+        <div className="row" style={{ marginBottom: 22 }}><LogoMark size={34} /><b style={{ letterSpacing: '.06em', fontSize: 18 }}>CODERA</b><div className="spacer" /><div className="dots" aria-label={`Step ${step + 1} of 4`}>{[0, 1, 2, 3].map(i => <i key={i} className={i <= step ? 'on' : ''} />)}</div></div>
+        {step === 0 && (
+          <>
+            <h1>Welcome to CODERA</h1>
+            <p className="sub">A coding school on your desktop: structured courses, a real code editor and real code execution — all offline once set up. A few quick questions so we can suggest where to start.</p>
+            <label className="stack" style={{ marginTop: 24, gap: 6 }}><span>What should we call you? <span className="muted">(optional)</span></span>
+              <input className="input" value={name} onChange={e => setName(e.target.value)} placeholder="Your first name" autoFocus onKeyDown={e => e.key === 'Enter' && setStep(1)} /></label>
+          </>
+        )}
+        {step === 1 && (
+          <>
+            <h1>How much coding have you done?</h1>
+            <p className="sub">This sets your starting point. You can always revisit earlier lessons.</p>
+            <div className="option-grid">{LEVELS.map(l => <button key={l.id} className={`option ${exp === l.id ? 'sel' : ''}`} onClick={() => setExp(l.id)} aria-pressed={exp === l.id}><b>{l.title}</b><span>{l.desc}</span></button>)}</div>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <h1>What would you like to build?</h1>
+            <p className="sub">We'll recommend a language and course that fits.</p>
+            <div className="option-grid">{GOALS.map(g => <button key={g.id} className={`option ${goal === g.id ? 'sel' : ''}`} onClick={() => { setGoal(g.id); setChoice(''); }} aria-pressed={goal === g.id}><b>{g.title}</b><span>{g.desc}</span></button>)}</div>
+          </>
+        )}
+        {step === 3 && lang && course && (
+          <>
+            <h1>Your recommended start</h1>
+            <p className="sub">Based on your answers{recs.length > 1 ? `, ${app.language(recs[0])?.name} is the best first step${recs[1] ? `; ${app.language(recs[1])?.name} is a great follow-on` : ''}` : ''}.</p>
+            <div className="card" style={{ marginTop: 18, background: 'var(--panel-2)' }}>
+              <div className="row"><LangBadge l={lang} /><div style={{ flex: 1 }}><h2 style={{ margin: 0 }}>{course.title}</h2><div className="muted small">{course.moduleCount} modules · {course.lessonCount} lessons · {course.projectCount} project{course.projectCount === 1 ? '' : 's'} · about {fmtMinutes(course.minutes)}</div></div></div>
+              <p style={{ marginBottom: 0 }}>{course.description}</p>
+              <p className="muted small" style={{ marginBottom: 0 }}>{exp === 'experienced' ? 'You will start at the first intermediate module; the fundamentals remain available for a quick review.' : exp === 'some' ? 'You will start at module 2; module 1 is there for a refresher.' : 'You will start from the very first lesson.'}</p>
+            </div>
+            <div style={{ marginTop: 16 }}>
+              <div className="muted small" style={{ marginBottom: 6 }}>Or pick a different language:</div>
+              <LangDropdown languages={app.catalog.languages.filter(l => l.status !== 'development')} value={lang.id} onChange={setChoice} />
+            </div>
+          </>
+        )}
+        <div className="row" style={{ marginTop: 28 }}>
+          {step > 0 && <button className="btn ghost" onClick={() => setStep(s => s - 1)}><IconArrowLeft size={15} /> Back</button>}
+          <div className="spacer" />
+          {step === 0 && <button className="btn ghost" onClick={() => { app.update(s => ({ ...s, profile: { ...s.profile, onboarded: true } })); app.go({ name: 'catalog' }); }}>Skip — I'll browse</button>}
+          {step < 3 && <button className="btn primary" disabled={(step === 1 && !exp) || (step === 2 && !goal)} onClick={() => setStep(s => s + 1)}>Continue <IconArrowRight size={15} /></button>}
+          {step === 3 && <button className="btn primary lg" onClick={finish}>Start learning <IconArrowRight size={15} /></button>}
+        </div>
+      </div>
+    </div>
+  );
+}

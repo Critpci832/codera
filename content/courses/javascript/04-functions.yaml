@@ -1,0 +1,453 @@
+id: js-functions
+title: Functions in depth
+level: intermediate
+summary: Function declarations and arrow functions, parameters, scope, closures and callbacks.
+lessons:
+  - id: js-function-forms
+    kind: lesson
+    title: Declarations and arrow functions
+    objective: Write functions as declarations, expressions and arrow functions.
+    minutes: 15
+    body: |
+      JavaScript has several ways to write a function:
+
+      ```js
+      // declaration — hoisted, so it can be called before this line
+      function add(a, b) {
+        return a + b;
+      }
+
+      // function expression stored in a variable
+      const subtract = function (a, b) {
+        return a - b;
+      };
+
+      // arrow function — concise, common for small functions
+      const multiply = (a, b) => a * b;          // implicit return
+      const square = x => x * x;                 // one parameter: brackets optional
+      const greet = () => console.log("hi");     // no parameters
+      const makeUser = name => ({ name });       // returning an object needs ( )
+      ```
+
+      With an arrow function's **expression body** (no braces), the value is returned automatically. With braces you must write `return`.
+
+      **Default parameters** fill in missing arguments: `function greet(name = "friend") { ... }`. **Rest parameters** collect any number of arguments into an array: `function sum(...nums) { ... }`.
+    example:
+      code: |
+        const double = n => n * 2;
+        const describe = (name, age = "unknown") => `${name} (age ${age})`;
+        function total(...prices) {
+          let t = 0;
+          for (const p of prices) t += p;
+          return t;
+        }
+        console.log(double(21));
+        console.log(describe("Ada"), describe("Lin", 29));
+        console.log(total(1.5, 2.25, 4));
+    mistakes:
+      - { mistake: "`const f = x => { x * 2 };` returns undefined", fix: "With braces, you need `return x * 2;` — or remove the braces: `x => x * 2`." }
+    exercise:
+      prompt: |
+        Using **arrow functions**, write:
+
+        1. `clamp(value, min = 0, max = 100)` — limits `value` to the range.
+        2. `average(...nums)` — average of any number of arguments; `0` when called with none.
+        3. `formatName(first, last)` — returns `"LAST, First"` (e.g. `formatName("ada", "lovelace")` → `"LOVELACE, Ada"`).
+      starter: |
+        const clamp = 
+
+        const average = 
+
+        const formatName = 
+      checks:
+        - type: test
+          name: clamp with defaults
+          code: |
+            assertEqual(clamp(150), 100); assertEqual(clamp(-5), 0); assertEqual(clamp(42), 42);
+            assertEqual(clamp(5, 10, 20), 10); assertEqual(clamp(25, 10, 20), 20);
+        - type: test
+          name: average with rest parameters
+          code: |
+            assertEqual(average(2, 4, 9), 5); assertEqual(average(), 0); assertEqual(average(7), 7);
+        - type: test
+          name: formatName
+          code: |
+            assertEqual(formatName("ada", "lovelace"), "LOVELACE, Ada");
+            assertEqual(formatName("GRACE", "hopper"), "HOPPER, Grace");
+        - type: source
+          name: Uses arrow functions
+          pattern: "=>[\\s\\S]*=>[\\s\\S]*=>"
+          message: Write all three as arrow functions.
+      hints:
+        - "`const clamp = (value, min = 0, max = 100) => Math.min(max, Math.max(min, value));`"
+        - "`average`: `(...nums) => nums.length === 0 ? 0 : ...` — sum with a loop or `reduce`. For names, `first[0].toUpperCase() + first.slice(1).toLowerCase()`."
+      solution: |
+        const clamp = (value, min = 0, max = 100) => Math.min(max, Math.max(min, value));
+
+        const average = (...nums) => {
+          if (nums.length === 0) return 0;
+          let sum = 0;
+          for (const n of nums) sum += n;
+          return sum / nums.length;
+        };
+
+        const formatName = (first, last) =>
+          `${last.toUpperCase()}, ${first[0].toUpperCase()}${first.slice(1).toLowerCase()}`;
+
+  - id: js-scope-closures
+    kind: lesson
+    title: Scope and closures
+    objective: Understand block scope and how inner functions remember outer variables.
+    minutes: 16
+    body: |
+      **Scope** decides where a variable can be used. `let` and `const` are **block-scoped**: they exist only inside the `{ }` where they're declared.
+
+      ```js
+      if (true) {
+        const secret = 42;
+      }
+      console.log(secret);   // ReferenceError
+      ```
+
+      Inner functions can read variables from the functions around them. A **closure** is a function that *remembers* those variables even after the outer function has finished:
+
+      ```js
+      function makeCounter() {
+        let count = 0;                 // private to this counter
+        return () => {
+          count++;
+          return count;
+        };
+      }
+      const next = makeCounter();
+      next(); // 1
+      next(); // 2
+      const other = makeCounter();
+      other(); // 1 — its own separate count
+      ```
+
+      Closures are everywhere in JavaScript: event handlers, callbacks, and keeping data private without classes.
+    example:
+      code: |
+        function makeGreeter(greeting) {
+          return name => `${greeting}, ${name}!`;
+        }
+        const hello = makeGreeter("Hello");
+        const hola = makeGreeter("Hola");
+        console.log(hello("Ada"), hola("Lin"));
+
+        function makeAccount(balance) {
+          return {
+            deposit: amount => (balance += amount),
+            getBalance: () => balance,
+          };
+        }
+        const acc = makeAccount(10);
+        acc.deposit(5);
+        console.log(acc.getBalance());
+    exercise:
+      prompt: |
+        Write `makeRateLimiter(limit)` that returns a function. Each call to the returned function returns `true` while fewer than `limit` calls have been allowed, then `false` for all further calls. Each limiter keeps its own count.
+
+        Then write `once(fn)` that returns a wrapper which calls `fn` (with the same arguments) **only the first time**, and returns that first result on every later call.
+      starter: |
+        function makeRateLimiter(limit) {
+
+        }
+
+        function once(fn) {
+
+        }
+      checks:
+        - type: test
+          name: Rate limiter
+          code: |
+            const allow = makeRateLimiter(2);
+            assertEqual([allow(), allow(), allow(), allow()], [true, true, false, false]);
+            const other = makeRateLimiter(1);
+            assertEqual(other(), true, "each limiter has its own count");
+        - type: test
+          name: once
+          code: |
+            let calls = 0;
+            const init = once((x, y) => { calls++; return x + y; });
+            assertEqual(init(2, 3), 5);
+            assertEqual(init(10, 10), 5, "later calls return the first result");
+            assertEqual(calls, 1, "fn must run only once");
+      hints:
+        - "Keep a `let used = 0;` inside `makeRateLimiter` and return `() => { if (used < limit) { used++; return true; } return false; }`."
+        - "In `once`, keep `let called = false; let result;` and return `(...args) => { if (!called) { called = true; result = fn(...args); } return result; }`."
+      solution: |
+        function makeRateLimiter(limit) {
+          let used = 0;
+          return () => {
+            if (used < limit) {
+              used++;
+              return true;
+            }
+            return false;
+          };
+        }
+
+        function once(fn) {
+          let called = false;
+          let result;
+          return (...args) => {
+            if (!called) {
+              called = true;
+              result = fn(...args);
+            }
+            return result;
+          };
+        }
+      wrong:
+        - |
+          let used = 0;
+          function makeRateLimiter(limit) {
+            return () => { if (used < limit) { used++; return true; } return false; };
+          }
+          function once(fn) {
+            let result;
+            return (...args) => { result = result ?? fn(...args); return result; };
+          }
+
+  - id: js-callbacks
+    kind: lesson
+    title: Callbacks and higher-order functions
+    objective: Pass functions to other functions and write your own higher-order functions.
+    minutes: 15
+    body: |
+      Functions are values, so you can **pass them as arguments**. A function passed in like this is called a **callback**; a function that takes or returns functions is a **higher-order function**.
+
+      ```js
+      function repeat(times, action) {
+        for (let i = 0; i < times; i++) action(i);
+      }
+      repeat(3, i => console.log("tick", i));
+      ```
+
+      The built-in array methods are higher-order functions:
+
+      ```js
+      [3, 1, 2].forEach(n => console.log(n));
+      [3, 1, 2].sort((a, b) => a - b);        // compare callback
+      ```
+
+      Writing your own versions of these is the best way to understand them — which is exactly what this exercise asks.
+    example:
+      code: |
+        function applyToAll(items, fn) {
+          const out = [];
+          for (const item of items) out.push(fn(item));
+          return out;
+        }
+        console.log(applyToAll([1, 2, 3], n => n * 10));
+        console.log(applyToAll(["a", "b"], s => s.toUpperCase()));
+        setTimeout(() => console.log("This runs last, after a delay"), 50);
+        console.log("This runs first");
+    exercise:
+      prompt: |
+        Write your own versions of three array methods **without** using the built-in `map`, `filter` or `reduce`:
+
+        - `myMap(arr, fn)` — new array of `fn(item, index)` results
+        - `myFilter(arr, test)` — new array of items where `test(item, index)` is truthy
+        - `myReduce(arr, fn, initial)` — combines items: `acc = fn(acc, item)` for each item, starting from `initial`; returns `acc`
+      starter: |
+        function myMap(arr, fn) {
+
+        }
+
+        function myFilter(arr, test) {
+
+        }
+
+        function myReduce(arr, fn, initial) {
+
+        }
+      checks:
+        - type: test
+          name: myMap passes item and index
+          code: |
+            assertEqual(myMap([1, 2, 3], n => n * 2), [2, 4, 6]);
+            assertEqual(myMap(["a", "b"], (s, i) => s + i), ["a0", "b1"]);
+        - type: test
+          name: myFilter
+          code: |
+            assertEqual(myFilter([1, 2, 3, 4], n => n % 2 === 0), [2, 4]);
+            assertEqual(myFilter(["x", "", "y"], s => s), ["x", "y"]);
+        - type: test
+          name: myReduce
+          code: |
+            assertEqual(myReduce([1, 2, 3], (a, b) => a + b, 0), 6);
+            assertEqual(myReduce(["a", "b"], (acc, s) => acc + s.toUpperCase(), ">"), ">AB");
+            assertEqual(myReduce([], (a, b) => a + b, 42), 42);
+        - type: source
+          name: Doesn't use the built-ins
+          pattern: "\\.(map|filter|reduce)\\s*\\("
+          absent: true
+          message: Implement these with loops rather than calling the built-in map/filter/reduce.
+      hints:
+        - "Each is a `for` loop: `for (let i = 0; i < arr.length; i++)`."
+        - "myReduce: `let acc = initial; for (const item of arr) acc = fn(acc, item); return acc;`"
+      solution: |
+        function myMap(arr, fn) {
+          const out = [];
+          for (let i = 0; i < arr.length; i++) out.push(fn(arr[i], i));
+          return out;
+        }
+
+        function myFilter(arr, test) {
+          const out = [];
+          for (let i = 0; i < arr.length; i++) if (test(arr[i], i)) out.push(arr[i]);
+          return out;
+        }
+
+        function myReduce(arr, fn, initial) {
+          let acc = initial;
+          for (const item of arr) acc = fn(acc, item);
+          return acc;
+        }
+
+  - id: js-predict-closures
+    kind: predict
+    title: "Predict: hoisting, closures and timers"
+    objective: Reason about when JavaScript code actually runs.
+    minutes: 8
+    body: This one is about *timing*. Remember that `setTimeout` callbacks run only after all the normal code has finished.
+    predict:
+      code: |
+        console.log(greet());
+        function greet() {
+          return "hi";
+        }
+
+        const fns = [];
+        for (let i = 0; i < 3; i++) {
+          fns.push(() => i);
+        }
+        console.log(fns.map(f => f()));
+
+        setTimeout(() => console.log("timer"), 0);
+        console.log("after timer");
+
+        const counter = (() => {
+          let n = 0;
+          return () => ++n;
+        })();
+        counter();
+        console.log(counter());
+      explain: |
+        - Function **declarations are hoisted**, so `greet()` works before its definition → **hi**.
+        - With `let`, each loop iteration gets its own `i`, and each arrow function closes over its own copy → **[ 0, 1, 2 ]**. (With `var` they'd all print 3!)
+        - `setTimeout(..., 0)` schedules the callback for *later* — after the current script finishes. So **after timer** prints next and **timer** prints at the very end.
+        - The immediately-invoked function returns a closure over `n`; it's called twice, so the logged value is **2**. Final order: hi, [0,1,2], after timer, 2, timer.
+
+  - id: js-debug-functions
+    kind: debug
+    title: "Debug: the discount pipeline"
+    objective: Fix missing returns, wrong arrow-function bodies and callback mistakes.
+    minutes: 12
+    body: |
+      Function bugs often show up as `undefined` appearing where a value should be. If you see `undefined` or `NaN`, trace back: which function returned nothing?
+    exercise:
+      prompt: |
+        `applyPipeline(price, steps)` should pass `price` through each function in `steps` in order and return the final price rounded to 2 decimals. The three step functions are also buggy. With the pipeline at the bottom, the program should print `Final: 36.72`.
+      starter: |
+        const percentOff = pct => price => { price * (1 - pct / 100) };
+        const minus = amount => price => price - amount;
+        const addVat = price => {
+          price * 1.2;
+        };
+
+        function applyPipeline(price, steps) {
+          for (const step of steps) {
+            step(price);
+          }
+          Math.round(price * 100) / 100;
+        }
+
+        const final = applyPipeline(50, [percentOff(20), minus(9.4), addVat]);
+        console.log(`Final: ${final}`);
+      checks:
+        - { type: output, name: Pipeline result, expect: "Final: 36.72" }
+        - type: test
+          name: Step functions return values
+          code: |
+            assertEqual(percentOff(50)(10), 5);
+            assertEqual(addVat(10), 12);
+            assertEqual(applyPipeline(10, []), 10);
+      hints:
+        - "An arrow function with `{ }` needs `return`. Either add `return` or remove the braces."
+        - "In the loop, keep the result: `price = step(price);`. And the function must `return` the rounded value."
+      solution: |
+        const percentOff = pct => price => price * (1 - pct / 100);
+        const minus = amount => price => price - amount;
+        const addVat = price => price * 1.2;
+
+        function applyPipeline(price, steps) {
+          for (const step of steps) {
+            price = step(price);
+          }
+          return Math.round(price * 100) / 100;
+        }
+
+        const final = applyPipeline(50, [percentOff(20), minus(9.4), addVat]);
+        console.log(`Final: ${final}`);
+
+  - id: js-challenge-memo
+    kind: challenge
+    title: "Challenge: memoize"
+    objective: Use closures and objects to cache function results.
+    minutes: 15
+    body: |
+      **Memoization** caches a function's results so repeated calls with the same arguments return instantly. It's a closure (to keep the cache private) plus a lookup structure. A `Map` works well as a cache: `cache.has(key)`, `cache.get(key)`, `cache.set(key, value)`.
+    exercise:
+      prompt: |
+        Write `memoize(fn)` returning a wrapped function that caches results by its arguments (use `JSON.stringify(args)` as the cache key). The wrapper should also have a property `wrapper.calls` counting how many times the **original** `fn` actually ran.
+
+        Then use it to write a fast `fib(n)` (Fibonacci, `fib(0) = 0`, `fib(1) = 1`) so that `fib(80)` returns `23416728348467685` instantly.
+      starter: |
+        function memoize(fn) {
+
+        }
+
+        const fib = 
+      checks:
+        - type: test
+          name: Caches results
+          code: |
+            const slowSquare = memoize(x => x * x);
+            assertEqual(slowSquare(4), 16); assertEqual(slowSquare(4), 16); assertEqual(slowSquare(5), 25);
+            assertEqual(slowSquare.calls, 2, "fn should run once per distinct argument");
+        - type: test
+          name: Multiple arguments
+          code: |
+            const add = memoize((a, b) => a + b);
+            add(1, 2); add(1, 2); add(2, 1);
+            assertEqual(add.calls, 2);
+        - type: test
+          name: Fast Fibonacci
+          code: |
+            assertEqual(fib(10), 55);
+            const t = Date.now();
+            assertEqual(fib(80), 23416728348467685);
+            assert(Date.now() - t < 500, "fib(80) should be fast — make the recursive calls go through the memoized function");
+      hints:
+        - "Inside memoize: `const cache = new Map(); const wrapper = (...args) => { const key = JSON.stringify(args); ... }; wrapper.calls = 0; return wrapper;`"
+        - "`const fib = memoize(n => n < 2 ? n : fib(n - 1) + fib(n - 2));` — the recursive calls use the memoized `fib`."
+      solution: |
+        function memoize(fn) {
+          const cache = new Map();
+          const wrapper = (...args) => {
+            const key = JSON.stringify(args);
+            if (!cache.has(key)) {
+              wrapper.calls++;
+              cache.set(key, fn(...args));
+            }
+            return cache.get(key);
+          };
+          wrapper.calls = 0;
+          return wrapper;
+        }
+
+        const fib = memoize(n => (n < 2 ? n : fib(n - 1) + fib(n - 2)));

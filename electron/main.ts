@@ -1,0 +1,164 @@
+// CODERA — Electron main process.
+import { app, BrowserWindow, ipcMain, dialog, shell, net, session, nativeTheme, Menu } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs';
+import { Readable } from 'node:stream';
+import { zipSync, strToU8 } from 'fflate';
+import { ContentStore } from './content';
+import { StateStore } from './store';
+import { startRun, runChecks, RuntimeMissingError, type EngineConfig } from './runner/engine';
+import { killAll, sweepOldWorkspaces } from './runner/process';
+import { RuntimeManager, type Fetcher } from './runtimes/manager';
+import type { AppState, CheckRequest, RunRequest } from '../src/shared/types';
+
+const isDev = !app.isPackaged;
+const resources = isDev ? path.resolve(__dirname, '..') : process.resourcesPath;
+const contentDir = process.env.CODERA_CONTENT_DIR || path.join(resources, 'content');
+const harnessDir = path.join(resources, isDev ? 'resources/harness' : 'harness');
+
+if (process.env.CODERA_USER_DATA) app.setPath('userData', process.env.CODERA_USER_DATA);
+const userData = app.getPath('userData');
+const sandboxRoot = path.join(userData, 'sandbox');
+
+let win: BrowserWindow | null = null;
+const content = new ContentStore(contentDir);
+let store: StateStore;
+let runtimes: RuntimeManager;
+const runs = new Map<string, ReturnType<typeof startRun>>();
+
+// Downloads go through Chromium's network stack so system proxy settings are honoured.
+const electronFetcher: Fetcher = (url, headers, signal) => new Promise((resolve, reject) => {
+  const req = net.request({ url, redirect: 'follow', session: session.defaultSession });
+  for (const [k, v] of Object.entries(headers)) req.setHeader(k, v);
+  const onAbort = () => { req.abort(); const e = new Error('Cancelled'); e.name = 'AbortError'; reject(e); };
+  signal.addEventListener('abort', onAbort, { once: true });
+  req.on('response', (res) => {
+    const stream = new Readable({ read() {} });
+    res.on('data', (c) => stream.push(c));
+    res.on('end', () => stream.push(null));
+    res.on('error', (e: Error) => stream.destroy(e));
+    (res as any).on('aborted', () => stream.destroy(new Error('The connection was interrupted.')));
+    resolve({ status: res.statusCode, headers: res.headers as any, body: stream as AsyncIterable<Buffer> });
+  });
+  req.on('error', (e) => reject(e));
+  req.end();
+});
+
+function engineConfig(): EngineConfig {
+  return {
+    harnessDir,
+    sandboxRoot,
+    pythonExe: () => process.env.CODERA_PYTHON || runtimes.exePath('python'),
+    nodeExe: process.execPath,
+    nodeEnv: { ELECTRON_RUN_AS_NODE: '1', ELECTRON_NO_ATTACH_CONSOLE: '1' },
+    tsLibDir: isDev ? undefined : path.join(resources, 'tslib'),
+  };
+}
+
+function send(channel: string, payload: unknown) {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+function createWindow() {
+  const state = store.get();
+  win = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 980, minHeight: 640,
+    title: 'CODERA',
+    backgroundColor: state.settings.theme === 'light' ? '#F6F8FC' : '#0A0F1C',
+    icon: path.join(resources, isDev ? 'build/icon.png' : 'icon.png'),
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  });
+  win.once('ready-to-show', () => win?.show());
+  // Never let lesson content navigate the app window or open popups.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:') && !url.startsWith('http://localhost:5173')) e.preventDefault(); });
+  if (process.env.VITE_DEV_SERVER) win.loadURL(process.env.VITE_DEV_SERVER);
+  else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+}
+
+function registerIpc() {
+  ipcMain.handle('catalog:get', () => content.getCatalog());
+  ipcMain.handle('course:get', (_e, id: string) => content.getCourse(id));
+  ipcMain.handle('state:get', () => store.get());
+  ipcMain.on('state:set', (_e, s: AppState) => store.set(s));
+  ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, userData, contentDir, electron: process.versions.electron }));
+  ipcMain.handle('app:openData', () => shell.openPath(userData));
+  ipcMain.on('theme:set', (_e, t: 'dark' | 'light') => { nativeTheme.themeSource = t; win?.setBackgroundColor(t === 'light' ? '#F6F8FC' : '#0A0F1C'); });
+  ipcMain.handle('app:openExternal', (_e, url: string) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
+
+  ipcMain.handle('run:start', async (_e, req: RunRequest) => {
+    try {
+      const r = startRun(engineConfig(), req.runId, req.language, req.files, req.entry, (stream, data) => send('run:data', { runId: req.runId, stream, data }));
+      runs.set(req.runId, r);
+      r.done.then((exit) => { runs.delete(req.runId); send('run:exit', exit); });
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof RuntimeMissingError) return { ok: false, runtimeMissing: e.runtimeId };
+      return { ok: false, error: String((e as Error).message) };
+    }
+  });
+  ipcMain.on('run:stdin', (_e, { runId, data }: { runId: string; data: string }) => runs.get(runId)?.handle?.write(data));
+  ipcMain.on('run:eof', (_e, runId: string) => runs.get(runId)?.handle?.closeStdin());
+  ipcMain.on('run:stop', (_e, runId: string) => runs.get(runId)?.handle?.stop());
+
+  ipcMain.handle('check:run', async (_e, req: CheckRequest) => {
+    try { return { ok: true, report: await runChecks(engineConfig(), req.language, req.files, req.entry, req.checks) }; }
+    catch (e) {
+      if (e instanceof RuntimeMissingError) return { ok: false, runtimeMissing: e.runtimeId };
+      return { ok: false, error: String((e as Error).message) };
+    }
+  });
+
+  ipcMain.handle('runtime:status', () => runtimes.status());
+  ipcMain.handle('runtime:install', async (_e, id: string) => {
+    try { await runtimes.install(id); return { ok: true }; }
+    catch (e) { return { ok: false, error: String((e as Error).message) }; }
+  });
+  ipcMain.on('runtime:cancel', (_e, id: string) => runtimes.cancel(id));
+  ipcMain.handle('runtime:remove', async (_e, id: string) => { await runtimes.remove(id); return runtimes.status(); });
+
+  ipcMain.handle('export:course', async (_e, payload: { courseTitle: string; files: Record<string, string> }) => {
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Export your projects',
+      defaultPath: path.join(app.getPath('documents'), `${payload.courseTitle.replace(/[^\w -]/g, '')} - CODERA projects.zip`),
+      filters: [{ name: 'Zip archive', extensions: ['zip'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false };
+    const entries: Record<string, Uint8Array> = {};
+    for (const [k, v] of Object.entries(payload.files)) entries[k] = strToU8(v);
+    fs.writeFileSync(res.filePath, zipSync(entries, { level: 6 }));
+    shell.showItemInFolder(res.filePath);
+    return { ok: true, path: res.filePath };
+  });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+else {
+  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
+    store = new StateStore(userData);
+    nativeTheme.themeSource = store.get().settings.theme;
+    runtimes = new RuntimeManager(path.join(userData, 'runtimes'), electronFetcher, (p) => send('runtime:progress', p));
+    if (process.env.HTTPS_PROXY && process.env.CODERA_USE_ENV_PROXY) {
+      await session.defaultSession.setProxy({ proxyRules: process.env.HTTPS_PROXY.replace(/^https?:\/\//, '') });
+    }
+    sweepOldWorkspaces(sandboxRoot, 0);
+    registerIpc();
+    createWindow();
+  });
+  app.on('before-quit', () => { killAll(); store?.flush(); });
+  app.on('window-all-closed', () => app.quit());
+}
