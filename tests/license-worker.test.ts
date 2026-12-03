@@ -46,7 +46,7 @@ function fakeStripe() {
   });
 }
 
-const env = () => ({ STRIPE_KEY: 'rk_test', PRICE_ID: PRICE, LICENSES: kv() });
+const env = () => ({ STRIPE_KEY: 'rk_test', PRICE_ID: `price_old, ${PRICE}`, LICENSES: kv() });
 const call = async (e: any, path: string, body: unknown, ip = '1.1.1.1') =>
   (await worker.fetch(new Request('https://w.example' + path, { method: 'POST', body: JSON.stringify(body), headers: { 'cf-connecting-ip': ip } }), e)).json();
 

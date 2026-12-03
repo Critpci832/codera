@@ -8,7 +8,7 @@ import path from 'path';
 
 /** The deployed Cloudflare Worker. Override with CODERA_LICENSE_SERVER for testing. */
 export const LICENSE_SERVER = (process.env.CODERA_LICENSE_SERVER || 'https://codera-license.tylerxdyayyy.workers.dev').replace(/\/$/, '');
-export const BUY_URL = 'https://buy.stripe.com/00w4gAdf68smgKOfSve3e0h';
+export const BUY_URL = 'https://buy.stripe.com/5kQ5kEcb24c6cuy7lZe3e0i';
 
 export type LicenseCode = 'not_found' | 'refunded' | 'in_use' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network';
 export interface LicenseStatus { licensed: boolean; email?: string; revoked?: { code: LicenseCode; message: string } }
