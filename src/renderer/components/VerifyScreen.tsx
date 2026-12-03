@@ -11,7 +11,9 @@ const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const DENY: Record<string, string> = {
   not_found: 'No paid order matches that order ID or email.',
   refunded: 'This order was refunded, so it can no longer unlock CODERA.',
-  in_use: 'This purchase is already activated on another computer.',
+  in_use: 'This purchase is already activated on another computer. Each purchase works on one computer.',
+  move_limit: 'This purchase can’t be moved to another computer right now.',
+  offline_too_long: 'CODERA needs to check your licence online. Connect to the internet and verify again.',
   rate_limited: 'Too many attempts. Please wait a minute and try again.',
   stripe_error: 'The payment provider couldn’t be reached. Please try again shortly.',
   network: 'Couldn’t reach the verification server. Check your internet connection.',
@@ -27,7 +29,7 @@ export function VerifyScreen({ initial, onGranted }: { initial: LicenseStatus; o
   const [phase, setPhase] = useState<Phase>('form');
   const [steps, setSteps] = useState<Step[]>([]);
   const [denial, setDenial] = useState<{ title: string; body: string } | null>(
-    initial.revoked ? { title: 'Licence no longer valid', body: initial.revoked.message || DENY[initial.revoked.code] } : null,
+    initial.revoked ? { title: initial.revoked.code === 'offline_too_long' ? 'Time to check in' : 'Licence no longer valid', body: initial.revoked.message || DENY[initial.revoked.code] } : null,
   );
   const [email, setEmail] = useState<string>();
   const [leaving, setLeaving] = useState(false);

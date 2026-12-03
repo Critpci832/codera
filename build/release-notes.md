@@ -1,3 +1,10 @@
+## CODERA 1.4.1
+
+- **Your licence is now locked to your computer's hardware** (its motherboard ID), so an order ID or email can't simply be shared. Reinstalling Windows doesn't affect it.
+- **Moving to a new computer is limited** to once every 30 days, 3 times in total. Use Settings → Licence → Deactivate on the old computer first.
+- CODERA still works offline, but needs to check in online at least once every 30 days.
+- Existing activations carry over automatically.
+
 ## CODERA 1.4.0
 
 - **Explain my error:** when your code fails, one click opens a step-by-step explanation: what went wrong, the exact line, a fix checklist, and which part of the error message matters.

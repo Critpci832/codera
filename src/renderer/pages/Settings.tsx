@@ -259,7 +259,7 @@ function LicenseSection() {
   const [msg, setMsg] = useState<string>();
   useEffect(() => { api().licenseInfo().then(setLic); }, []);
   async function deactivate() {
-    if (!window.confirm('Deactivate CODERA on this computer? You can then activate your purchase on another computer. CODERA will close and ask for your order ID next time it opens here.')) return;
+    if (!window.confirm('Deactivate CODERA on this computer?\n\nYour purchase can then be activated on one other computer. Moves are limited to one every 30 days (3 in total), so only do this if you are switching computers.\n\nCODERA will close and ask for your order ID next time it opens here.')) return;
     setBusy(true);
     const res = await api().deactivateLicense();
     setBusy(false);
@@ -276,7 +276,7 @@ function LicenseSection() {
         </div>
         {lic && <span className="chip full"><IconCheck size={12} /> Active</span>}
       </div>
-      <Row title="Move to another computer" desc="One purchase works on one computer at a time. Deactivate here first, then enter your order ID or email on the new computer.">
+      <Row title="Move to another computer" desc="Your purchase is locked to this computer’s hardware. To switch computers, deactivate here first, then enter your order ID or email on the new one. Moves are limited to one every 30 days, 3 in total.">
         <button className="btn" disabled={busy || !lic} onClick={deactivate}>{busy ? <span className="spinner" /> : null} Deactivate this computer</button>
       </Row>
       {lic && msg && <div className="muted small">{msg}</div>}

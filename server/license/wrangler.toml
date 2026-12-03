@@ -6,6 +6,11 @@ compatibility_date = "2024-11-01"
 # The CODERA price(s) and/or product(s) on Stripe, comma-separated. Only Checkout Sessions containing one of them unlock the app.
 PRICE_ID = "price_1UiO08KK3c96XxqrC2w2FQz9"
 PRODUCT_ID = "prod_Vjrjw1Ka63yNaf,prod_Vk8Mk9copGugjY"
+# Optional. Moving a purchase to a new computer: at most once every MOVE_COOLDOWN_DAYS, MAX_MOVES times in total.
+# MOVE_COOLDOWN_DAYS = "30"
+# MAX_MOVES = "3"
+# Optional. Shown in deny messages, e.g. "support@yourdomain.com".
+# SUPPORT_CONTACT = ""
 
 # Create with:  npx wrangler kv namespace create LICENSES   and paste the id it prints here.
 [[kv_namespaces]]

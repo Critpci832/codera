@@ -3,12 +3,18 @@
 // The Stripe key never ships in the app. It lives here as the secret STRIPE_KEY
 // (a *restricted*, read-only key). Device bindings live in the KV namespace LICENSES.
 //
-// POST /v1/activate  { query, device }    query = order/receipt/checkout ID or the email used to pay
-// POST /v1/check     { purchase, device } re-check on launch (catches refunds)
-// POST /v1/release   { purchase, device } frees the computer so the purchase can move
+// POST /v1/activate  { query, device, legacy? }    query = order/receipt/checkout ID or the email used to pay
+// POST /v1/check     { purchase, device, legacy? } re-check on launch (catches refunds and moves)
+// POST /v1/release   { purchase, device, legacy? } frees the computer so the purchase can move
+//
+// One purchase = one computer. "device" is a hash of the computer's hardware IDs; "legacy" is the
+// older Windows-only ID from CODERA 1.3–1.4, so existing customers are moved over automatically.
+// Moving to another computer is limited: once every MOVE_COOLDOWN_DAYS (default 30), at most
+// MAX_MOVES times (default 3). Past that, the customer contacts SUPPORT_CONTACT and you reset
+// them by deleting the keys bind:<cs_id> and moves:<cs_id> in the LICENSES KV namespace.
 //
 // Responses: { ok: true, purchase, email } or { ok: false, code, message }
-// codes: not_found | refunded | in_use | bad_request | rate_limited | stripe_error
+// codes: not_found | refunded | in_use | move_limit | bad_request | rate_limited | stripe_error
 
 const STRIPE_VERSION = '2024-06-20';
 const RATE_LIMIT_PER_MINUTE = 10;
@@ -27,14 +33,16 @@ export default {
 
     let body;
     try { body = await request.json(); } catch { return json(fail('bad_request', 'Invalid request.'), 400); }
-    const device = typeof body.device === 'string' && /^[a-f0-9]{64}$/.test(body.device) ? body.device : null;
+    const hex64 = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v) ? v : null;
+    const device = hex64(body.device);
     if (!device) return json(fail('bad_request', 'Invalid device.'), 400);
+    const legacy = hex64(body.legacy);
 
     const path = new URL(request.url).pathname;
     try {
-      if (path === '/v1/activate') return json(await activate(env, String(body.query || '').trim(), device));
-      if (path === '/v1/check') return json(await check(env, String(body.purchase || ''), device));
-      if (path === '/v1/release') return json(await release(env, String(body.purchase || ''), device));
+      if (path === '/v1/activate') return json(await activate(env, String(body.query || '').trim(), device, legacy));
+      if (path === '/v1/check') return json(await check(env, String(body.purchase || ''), device, legacy));
+      if (path === '/v1/release') return json(await release(env, String(body.purchase || ''), device, legacy));
       return json(fail('bad_request', 'Unknown endpoint.'), 404);
     } catch (e) {
       console.error(e);
@@ -45,37 +53,61 @@ export default {
 
 // ---------------------------------------------------------------- endpoints
 
-async function activate(env, query, device) {
+const DAY = 86400000;
+const support = env => env.SUPPORT_CONTACT ? ` Contact ${env.SUPPORT_CONTACT} if you need help.` : ' Contact CODERA support if you need help.';
+const inUse = env => fail('in_use', 'This purchase is already activated on another computer. Each purchase works on one computer. To move it, open CODERA on the old computer and choose Settings → Licence → Deactivate.' + support(env));
+
+/**
+ * Binds the purchase to this computer if it is free, or confirms it already is.
+ * A binding made with the older device ID ("legacy") is upgraded to the new one.
+ */
+async function claim(env, id, device, legacy, email) {
+  const bound = await env.LICENSES.get(`bind:${id}`);
+  if (bound === device) return true;
+  if (bound && !(legacy && bound === legacy)) return false;
+  await env.LICENSES.put(`bind:${id}`, device, { metadata: { at: new Date().toISOString(), email } });
+  return true;
+}
+
+async function activate(env, query, device, legacy) {
   if (!query || query.length > 200) return fail('not_found', 'Enter your order ID or the email you paid with.');
   const sessions = await findSessions(env, query);
   let sawRefund = false, sawInUse = false;
   for (const id of sessions) {
     const p = await purchaseState(env, id);
     if (!p.valid) { if (p.refunded) sawRefund = true; continue; }
-    const bound = await env.LICENSES.get(`bind:${id}`);
-    if (bound && bound !== device) { sawInUse = true; continue; }
-    if (!bound) await env.LICENSES.put(`bind:${id}`, device, { metadata: { at: new Date().toISOString(), email: p.email } });
+    if (!(await claim(env, id, device, legacy, p.email))) { sawInUse = true; continue; }
     return { ok: true, purchase: id, email: p.email };
   }
-  if (sawInUse) return fail('in_use', 'This purchase is already activated on another computer.');
+  if (sawInUse) return inUse(env);
   if (sawRefund) return fail('refunded', 'This order was refunded, so it can no longer be used.');
   return fail('not_found', 'No paid order matches that order ID or email.');
 }
 
-async function check(env, purchase, device) {
+async function check(env, purchase, device, legacy) {
   if (!purchase.startsWith('cs_')) return fail('bad_request', 'Invalid purchase.');
   const p = await purchaseState(env, purchase);
   if (!p.valid) return p.refunded ? fail('refunded', 'This order was refunded.') : fail('not_found', 'This purchase is no longer valid.');
-  const bound = await env.LICENSES.get(`bind:${purchase}`);
-  if (bound && bound !== device) return fail('in_use', 'This purchase is now activated on another computer.');
-  if (!bound) await env.LICENSES.put(`bind:${purchase}`, device, { metadata: { at: new Date().toISOString(), email: p.email } });
+  if (!(await claim(env, purchase, device, legacy, p.email))) return inUse(env);
   return { ok: true, purchase, email: p.email };
 }
 
-async function release(env, purchase, device) {
+async function release(env, purchase, device, legacy) {
+  if (!purchase.startsWith('cs_')) return fail('bad_request', 'Invalid purchase.');
   const bound = await env.LICENSES.get(`bind:${purchase}`);
-  if (bound === device) await env.LICENSES.delete(`bind:${purchase}`);
-  return { ok: true, purchase };
+  if (!bound || (bound !== device && bound !== legacy)) return { ok: true, purchase };   // not bound to this computer: nothing to free
+  const cooldown = Number(env.MOVE_COOLDOWN_DAYS ?? 30), max = Number(env.MAX_MOVES ?? 3);
+  const moves = JSON.parse((await env.LICENSES.get(`moves:${purchase}`)) || '{"count":0}');
+  if (moves.count >= max) {
+    return fail('move_limit', `This purchase has already been moved to a new computer ${moves.count} times, which is the limit.` + support(env));
+  }
+  if (moves.last && Date.now() - Date.parse(moves.last) < cooldown * DAY) {
+    const next = new Date(Date.parse(moves.last) + cooldown * DAY).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    return fail('move_limit', `CODERA can be moved to a new computer once every ${cooldown} days. Your next move is available on ${next}.` + support(env));
+  }
+  await env.LICENSES.put(`moves:${purchase}`, JSON.stringify({ count: moves.count + 1, last: new Date().toISOString() }));
+  await env.LICENSES.delete(`bind:${purchase}`);
+  return { ok: true, purchase, movesLeft: max - moves.count - 1 };
 }
 
 // ---------------------------------------------------------------- Stripe lookups

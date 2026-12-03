@@ -1,7 +1,7 @@
 // Purchase verification. The app never talks to Stripe and never holds a Stripe key:
 // it asks the CODERA licence server (server/license/worker.js), which does.
 import { app, net, safeStorage } from 'electron';
-import { execFileSync } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -10,47 +10,82 @@ import path from 'path';
 export const LICENSE_SERVER = (process.env.CODERA_LICENSE_SERVER || 'https://codera-license.tylerxdyayyy.workers.dev').replace(/\/$/, '');
 export const BUY_URL = 'https://buy.stripe.com/5kQ5kEcb24c6cuy7lZe3e0i';
 
-export type LicenseCode = 'not_found' | 'refunded' | 'in_use' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network';
+export type LicenseCode = 'not_found' | 'refunded' | 'in_use' | 'move_limit' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network' | 'offline_too_long';
+
+/** How long CODERA keeps working without reaching the licence server. */
+export const OFFLINE_GRACE_DAYS = 30;
 export interface LicenseStatus { licensed: boolean; email?: string; revoked?: { code: LicenseCode; message: string } }
 export interface VerifyResult { ok: boolean; code?: LicenseCode; message?: string; email?: string }
 
-interface Stored { purchase: string; email: string; device: string; verifiedAt: string; checkedAt: string }
+interface Stored { purchase: string; email: string; device: string; verifiedAt: string; checkedAt: string; hw?: boolean }
 
 export class LicenseManager {
   private file: string;
-  private device: string;
+  private device = '';
+  private hw = false;
+  private legacy: string;
+  private ready: Promise<void>;
   private stored: Stored | null;
   private waiters: Array<() => void> = [];
   private licensed = false;
 
   constructor(userData: string, private bypass = false) {
     this.file = path.join(userData, 'license.dat');
-    this.device = deviceId(userData);
+    this.legacy = legacyDeviceId(userData);
     this.stored = this.read();
+    this.ready = hardwareDeviceId(userData).then(d => { this.device = d.id; this.hw = d.hw; });
+  }
+
+  /** Is the saved licence for this computer? (Saved by an older version, it carries the older ID.) */
+  private mine(s: Stored | null): s is Stored {
+    return !!s && (s.device === this.device || s.device === this.legacy);
   }
 
   /** Called once on launch. Re-checks with the server (to catch refunds); offline keeps the saved licence. */
   async status(): Promise<LicenseStatus> {
     if (this.bypass) return this.open({ licensed: true, email: 'developer' });
+    await this.ready;
     const s = this.stored;
-    if (!s || s.device !== this.device) return { licensed: false };
-    const res = await this.post('/v1/check', { purchase: s.purchase, device: this.device }, 6000);
+    if (!this.mine(s)) return { licensed: false };
+    // The hardware ID couldn't be read this time (but was when activated): don't let a hiccup
+    // look like a different computer. Fall through to the offline rules instead.
+    let res = s.hw && !this.hw ? { ok: false, code: 'network' } : await this.post('/v1/check', { purchase: s.purchase, device: this.device, legacy: this.legacy }, 6000);
+    let device = this.device;
+    if (!res.ok && res.code === 'in_use' && s.device === this.legacy) {
+      // A licence server from before 1.4.1 doesn't know about the new ID yet: keep using the old one.
+      const old = await this.post('/v1/check', { purchase: s.purchase, device: this.legacy }, 6000);
+      if (old.ok) { res = old; device = this.legacy; }
+    }
     if (res.ok) {
-      this.save({ ...s, email: res.email || s.email, checkedAt: new Date().toISOString() });
+      this.save({ ...s, device, hw: device === this.device && this.hw, email: res.email || s.email, checkedAt: new Date().toISOString() });
       return this.open({ licensed: true, email: this.stored!.email });
     }
     if (res.code === 'refunded' || res.code === 'in_use' || res.code === 'not_found') {
       this.clear();
       return { licensed: false, revoked: { code: res.code, message: res.message || 'Your licence is no longer valid.' } };
     }
-    return this.open({ licensed: true, email: s.email });   // offline or server trouble: trust the saved licence
+    // Offline or server trouble: trust the saved licence for a while, so the app works without internet,
+    // but not forever (otherwise a computer kept offline could keep a licence that has moved elsewhere).
+    const last = Date.parse(s.checkedAt || s.verifiedAt);
+    const age = Date.now() - last;
+    if (!Number.isFinite(last) || age > OFFLINE_GRACE_DAYS * 86400000 || age < -2 * 86400000) {
+      return { licensed: false, revoked: { code: 'offline_too_long', message: `CODERA hasn’t been able to check your licence for over ${OFFLINE_GRACE_DAYS} days. Connect to the internet and verify again; your progress is safe.` } };
+    }
+    return this.open({ licensed: true, email: s.email });
   }
 
   async verify(query: string): Promise<VerifyResult> {
-    const res = await this.post('/v1/activate', { query: query.trim(), device: this.device }, 25000);
+    await this.ready;
+    let res = await this.post('/v1/activate', { query: query.trim(), device: this.device, legacy: this.legacy }, 25000);
+    let device = this.device;
+    if (!res.ok && res.code === 'in_use') {
+      // Only succeeds against a licence server from before 1.4.1 that bound this purchase to the old ID.
+      const old = await this.post('/v1/activate', { query: query.trim(), device: this.legacy }, 25000);
+      if (old.ok) { res = old; device = this.legacy; }
+    }
     if (res.ok && res.purchase) {
       const now = new Date().toISOString();
-      this.save({ purchase: res.purchase, email: res.email || '', device: this.device, verifiedAt: now, checkedAt: now });
+      this.save({ purchase: res.purchase, email: res.email || '', device, hw: device === this.device && this.hw, verifiedAt: now, checkedAt: now });
       this.open({ licensed: true });
       return { ok: true, email: res.email };
     }
@@ -59,9 +94,10 @@ export class LicenseManager {
 
   /** Frees this computer so the purchase can be activated elsewhere. */
   async deactivate(): Promise<VerifyResult> {
+    await this.ready;
     const s = this.stored;
     if (!s) return { ok: true };
-    const res = await this.post('/v1/release', { purchase: s.purchase, device: this.device }, 10000);
+    const res = await this.post('/v1/release', { purchase: s.purchase, device: s.device === this.legacy ? this.legacy : this.device, legacy: this.legacy }, 10000);
     if (!res.ok) return { ok: false, code: res.code || 'network', message: res.message || 'Couldn’t reach the licence server.' };
     this.clear();
     return { ok: true };
@@ -120,8 +156,43 @@ export class LicenseManager {
   }
 }
 
-/** A stable, anonymous ID for this computer (a hash — the raw machine ID never leaves the PC). */
-function deviceId(userData: string): string {
+const JUNK_ID = /^(|0+|f+|none|default.*|to be filled.*|not (applicable|specified).*|system serial number|03000200-0400-0500-0006-000700080009|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})$/i;
+const run = (cmd: string, args: string[]) => new Promise<string>(res => execFile(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 8000 }, (_e, out) => res(String(out || ''))));
+
+/**
+ * A stable, anonymous ID for this computer's hardware (a hash: the raw IDs never leave the PC).
+ * On Windows it is the motherboard's SMBIOS UUID, read from the firmware. It survives a Windows
+ * reinstall, and unlike the Windows MachineGuid it can't be copied to another PC with a registry
+ * edit. If the manufacturer left it blank or generic, the MachineGuid is used instead.
+ */
+async function hardwareDeviceId(userData: string): Promise<{ id: string; hw: boolean }> {
+  let hw = '';
+  try {
+    if (process.platform === 'win32') {
+      for (let attempt = 0; attempt < 2 && !hw; attempt++) {
+        hw = normUuid(await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_ComputerSystemProduct).UUID']));
+      }
+      // Windows also records the same SMBIOS UUID here; used if PowerShell is unavailable.
+      if (!hw) hw = normUuid(/LastConfig\s+REG_SZ\s+(\S+)/i.exec(await run('reg', ['query', 'HKLM\\SYSTEM\\HardwareConfig', '/v', 'LastConfig']))?.[1] || '');
+    } else if (process.platform === 'darwin') {
+      hw = normUuid(/"IOPlatformUUID" = "([^"]+)"/.exec(await run('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']))?.[1] || '');
+    }
+  } catch { /* fall back below */ }
+  const basis = hw ? 'hw:' + hw : 'os:' + osMachineId(userData);
+  return { id: crypto.createHash('sha256').update('codera-device-v2:' + basis).digest('hex'), hw: !!hw };
+}
+
+function normUuid(v: string): string {
+  const u = v.trim().replace(/[{}]/g, '').toUpperCase();
+  return /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/.test(u) && !JUNK_ID.test(u) && new Set(u.replace(/-/g, '')).size > 2 ? u : '';
+}
+
+/** The ID used by CODERA 1.3–1.4 (from the Windows MachineGuid). Sent alongside so existing activations carry over. */
+function legacyDeviceId(userData: string): string {
+  return crypto.createHash('sha256').update('codera-device-v1:' + osMachineId(userData)).digest('hex');
+}
+
+function osMachineId(userData: string): string {
   let raw = '';
   try {
     if (process.platform === 'win32') {
@@ -139,5 +210,5 @@ function deviceId(userData: string): string {
     try { raw = fs.readFileSync(f, 'utf8').trim(); } catch { /* new */ }
     if (!raw) { raw = crypto.randomUUID(); try { fs.writeFileSync(f, raw); } catch { /* ignore */ } }
   }
-  return crypto.createHash('sha256').update('codera-device-v1:' + raw).digest('hex');
+  return raw;
 }

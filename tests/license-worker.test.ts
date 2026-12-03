@@ -87,3 +87,44 @@ describe('licence worker', () => {
     expect(last).toMatchObject({ ok: false, code: 'rate_limited' });
   });
 });
+
+describe('licence worker: sharing protection', () => {
+  const DEV_C = 'c'.repeat(64), OLD = 'd'.repeat(64);
+  it('limits moves to one per cooldown and a maximum in total', async () => {
+    vi.stubGlobal('fetch', fakeStripe());
+    const e: any = { ...env(), MAX_MOVES: '2', MOVE_COOLDOWN_DAYS: '30', SUPPORT_CONTACT: 'help@codera.test' };
+    expect(await call(e, '/v1/activate', { query: 'cs_paid', device: DEV_A })).toMatchObject({ ok: true });
+    // someone else can't release it
+    await call(e, '/v1/release', { purchase: 'cs_paid', device: DEV_B });
+    expect(await call(e, '/v1/activate', { query: 'cs_paid', device: DEV_B })).toMatchObject({ ok: false, code: 'in_use' });
+    // first move is allowed straight away
+    expect(await call(e, '/v1/release', { purchase: 'cs_paid', device: DEV_A })).toMatchObject({ ok: true, movesLeft: 1 });
+    expect(await call(e, '/v1/activate', { query: 'cs_paid', device: DEV_B })).toMatchObject({ ok: true });
+    // moving straight back is blocked by the cooldown, and the purchase stays on B
+    const r = await call(e, '/v1/release', { purchase: 'cs_paid', device: DEV_B });
+    expect(r).toMatchObject({ ok: false, code: 'move_limit' });
+    expect(r.message).toMatch(/once every 30 days/);
+    expect(r.message).toMatch(/help@codera\.test/);
+    expect(await call(e, '/v1/check', { purchase: 'cs_paid', device: DEV_B })).toMatchObject({ ok: true });
+    expect(await call(e, '/v1/check', { purchase: 'cs_paid', device: DEV_A })).toMatchObject({ ok: false, code: 'in_use' });
+    // after the cooldown: second move ok, third hits the total limit
+    const later = Date.now() + 31 * 86400000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    expect(await call(e, '/v1/release', { purchase: 'cs_paid', device: DEV_B })).toMatchObject({ ok: true, movesLeft: 0 });
+    expect(await call(e, '/v1/activate', { query: 'cs_paid', device: DEV_C })).toMatchObject({ ok: true });
+    vi.spyOn(Date, 'now').mockReturnValue(later + 62 * 86400000);
+    expect(await call(e, '/v1/release', { purchase: 'cs_paid', device: DEV_C })).toMatchObject({ ok: false, code: 'move_limit' });
+    vi.restoreAllMocks();
+  });
+
+  it('upgrades an activation made with the old device ID without counting it as a move', async () => {
+    vi.stubGlobal('fetch', fakeStripe());
+    const e: any = env();
+    expect(await call(e, '/v1/activate', { query: 'cs_paid', device: OLD })).toMatchObject({ ok: true });   // as 1.3 did
+    expect(await call(e, '/v1/check', { purchase: 'cs_paid', device: DEV_A, legacy: OLD })).toMatchObject({ ok: true });
+    expect(await call(e, '/v1/check', { purchase: 'cs_paid', device: DEV_A })).toMatchObject({ ok: true });
+    // a friend who copies the old ID can't take it over now
+    expect(await call(e, '/v1/check', { purchase: 'cs_paid', device: DEV_B, legacy: OLD })).toMatchObject({ ok: false, code: 'in_use' });
+    expect(await e.LICENSES.get('moves:cs_paid')).toBeNull();
+  });
+});
