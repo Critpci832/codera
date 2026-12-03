@@ -1,0 +1,488 @@
+id: cpp-files
+title: Streams, files and project structure
+level: advanced
+summary: String streams for parsing, reading and writing files with fstream, and splitting code into headers and source files.
+lessons:
+  - id: cpp-stringstream
+    kind: lesson
+    title: Parsing with string streams
+    objective: Split and convert text with std::istringstream and build text with std::ostringstream.
+    minutes: 14
+    body: |
+      `<sstream>` gives you streams that read from and write to strings — the same `>>` and `<<` you use with `cin` and `cout`:
+
+      ```cpp
+      std::istringstream in("move 3 4");
+      std::string cmd; int x, y;
+      in >> cmd >> x >> y;          // "move", 3, 4
+
+      std::ostringstream out;
+      out << "(" << x << ", " << y << ")";
+      std::string text = out.str();
+      ```
+
+      `std::getline(stream, field, ',')` reads up to a **delimiter**, which makes splitting CSV-style data easy:
+
+      ```cpp
+      std::istringstream row("Ada,36,London");
+      std::string field;
+      while (std::getline(row, field, ',')) { ... }
+      ```
+
+      After reading, `in.fail()` (or using `if (in >> x)`) tells you whether a conversion worked.
+    example:
+      code: |
+        #include <iomanip>
+        #include <iostream>
+        #include <sstream>
+        #include <string>
+        #include <vector>
+
+        std::vector<std::string> split(const std::string& s, char delim) {
+            std::vector<std::string> parts;
+            std::istringstream in(s);
+            std::string part;
+            while (std::getline(in, part, delim)) parts.push_back(part);
+            return parts;
+        }
+
+        int main() {
+            for (const auto& p : split("red;green;blue", ';')) std::cout << '[' << p << "] ";
+            std::cout << '\n';
+
+            std::istringstream nums("4 8 15 x 16");
+            int n, total = 0;
+            while (nums >> n) total += n;
+            std::cout << "total before the x: " << total << '\n';
+
+            std::ostringstream report;
+            report << std::fixed << std::setprecision(1) << "avg=" << total / 3.0;
+            std::cout << report.str() << '\n';
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `std::vector<std::string> split(const std::string& s, char delim)` — splits on the delimiter, keeping empty fields: `"a,,b"` → `{"a", "", "b"}`; `""` → `{}`
+        - `std::string join(const std::vector<std::string>& parts, const std::string& sep)`
+        - `std::map<std::string, int> parse_config(const std::string& text)` — `text` has lines like `width = 80`. Keys and values may have spaces around them. Lines that are empty, start with `#`, or don't have an `=` followed by a valid integer are skipped.
+      starter: |
+        #include <iostream>
+        #include <map>
+        #include <sstream>
+        #include <string>
+        #include <vector>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: split and join
+          code: |
+            verify(split("a,,b", ',') == std::vector<std::string>({"a", "", "b"}), "split keeps empty fields");
+            verify(split("", ',').empty(), "splitting an empty string gives no fields");
+            verify(join({"x", "y", "z"}, " + ") == "x + y + z", "join with a separator");
+            verify(join({}, ", ") == "", "joining nothing gives an empty string");
+        - type: test
+          name: parse_config
+          code: |
+            auto c = parse_config("# settings\nwidth = 80\n  height=24  \n\ncolour = blue\ndepth = 3\n");
+            verify(c.size() == 3, "three valid integer settings");
+            verify(c["width"] == 80 && c["height"] == 24 && c["depth"] == 3, "width 80, height 24, depth 3");
+            verify(!c.contains("colour"), "non-integer values are skipped");
+      hints:
+        - "split: getline with a delimiter drops a trailing empty field, which is fine here — but `\"a,,b\"` must keep the middle one (getline does)."
+        - "parse_config: read lines with getline, skip empty and `#` lines, find `=`, trim both sides (find_first_not_of / find_last_not_of), then convert the value with an istringstream and check it fully converted."
+      solution: |
+        #include <iostream>
+        #include <map>
+        #include <sstream>
+        #include <string>
+        #include <vector>
+
+        std::vector<std::string> split(const std::string& s, char delim) {
+            std::vector<std::string> parts;
+            std::istringstream in(s);
+            std::string part;
+            while (std::getline(in, part, delim)) parts.push_back(part);
+            return parts;
+        }
+
+        std::string join(const std::vector<std::string>& parts, const std::string& sep) {
+            std::string out;
+            for (std::size_t i = 0; i < parts.size(); ++i) {
+                if (i > 0) out += sep;
+                out += parts[i];
+            }
+            return out;
+        }
+
+        static std::string trim(const std::string& s) {
+            auto a = s.find_first_not_of(" \t\r");
+            if (a == std::string::npos) return "";
+            auto b = s.find_last_not_of(" \t\r");
+            return s.substr(a, b - a + 1);
+        }
+
+        std::map<std::string, int> parse_config(const std::string& text) {
+            std::map<std::string, int> out;
+            std::istringstream in(text);
+            std::string line;
+            while (std::getline(in, line)) {
+                std::string t = trim(line);
+                if (t.empty() || t[0] == '#') continue;
+                auto eq = t.find('=');
+                if (eq == std::string::npos) continue;
+                std::string key = trim(t.substr(0, eq));
+                std::istringstream val(trim(t.substr(eq + 1)));
+                int n;
+                char extra;
+                if (key.empty() || !(val >> n) || (val >> extra)) continue;
+                out[key] = n;
+            }
+            return out;
+        }
+
+        int main() {
+            std::cout << join(split("1-2-3", '-'), "+") << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <map>
+          #include <sstream>
+          #include <string>
+          #include <vector>
+
+          std::vector<std::string> split(const std::string& s, char delim) { std::vector<std::string> p; std::istringstream in(s); std::string w; while (in >> w) p.push_back(w); return p; }
+          std::string join(const std::vector<std::string>& p, const std::string& sep) { std::string o; for (const auto& x : p) o += x + sep; return o; }
+          std::map<std::string, int> parse_config(const std::string&) { return {}; }
+          int main() {}
+
+  - id: cpp-fstream
+    kind: lesson
+    title: Reading and writing files
+    objective: Use std::ofstream and std::ifstream and handle files that can't be opened.
+    minutes: 14
+    body: |
+      File streams from `<fstream>` work exactly like `cout` and `cin`:
+
+      ```cpp
+      {
+          std::ofstream out("notes.txt");          // opens for writing (replaces the file)
+          if (!out) { std::cerr << "can't write\n"; return; }
+          out << "first line\n" << 42 << '\n';
+      }                                            // closed automatically (RAII)
+
+      std::ifstream in("notes.txt");
+      if (!in) { std::cerr << "can't read\n"; return; }
+      std::string line;
+      while (std::getline(in, line)) std::cout << line << '\n';
+      ```
+
+      - `std::ofstream out("log.txt", std::ios::app);` appends instead of replacing.
+      - A stream converts to `false` if it failed to open or a read failed — always check.
+      - No `close()` needed: the destructor closes the file when the stream goes out of scope.
+      - `<filesystem>` (`std::filesystem::exists`, `file_size`, `remove`…) handles paths and directories.
+
+      In CODERA, your program runs in its own temporary folder, so it can create files freely.
+    example:
+      code: |
+        #include <filesystem>
+        #include <fstream>
+        #include <iostream>
+        #include <string>
+
+        int main() {
+            {
+                std::ofstream out("todo.txt");
+                out << "buy milk\nwrite report\ncall Sam\n";
+            }
+            std::ofstream("todo.txt", std::ios::app) << "water plants\n";
+
+            std::ifstream in("todo.txt");
+            std::string line;
+            int n = 0;
+            while (std::getline(in, line)) std::cout << ++n << ". " << line << '\n';
+            std::cout << std::filesystem::file_size("todo.txt") << " bytes\n";
+            std::cout << std::boolalpha << "missing.txt exists: " << std::filesystem::exists("missing.txt") << '\n';
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `bool save_scores(const std::string& path, const std::map<std::string, int>& scores)` — writes one `name,score` line per entry (in map order); returns false if the file can't be opened
+        - `std::map<std::string, int> load_scores(const std::string& path)` — reads that format back; skips malformed lines; returns an empty map if the file doesn't exist
+        - `bool add_score(const std::string& path, const std::string& name, int points)` — loads the file (missing is fine), adds `points` to that name's score (new names start at 0), and saves it again
+      starter: |
+        #include <fstream>
+        #include <iostream>
+        #include <map>
+        #include <sstream>
+        #include <string>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: Save and load
+          code: |
+            std::map<std::string, int> s{{"bo", 12}, {"ada", 30}};
+            verify(save_scores("scores.csv", s), "save_scores should return true");
+            std::ifstream in("scores.csv");
+            std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            verify(all == "ada,30\nbo,12\n", "the file should contain \"ada,30\\nbo,12\\n\"");
+            verify(load_scores("scores.csv") == s, "loading gives back the same map");
+        - type: test
+          name: Missing files and bad lines
+          code: |
+            verify(load_scores("nope.csv").empty(), "a missing file loads as an empty map");
+            std::ofstream("messy.csv") << "ok,5\nbroken\n,7\nnum,abc\nfine,9\n";
+            auto m = load_scores("messy.csv");
+            verify(m.size() == 2 && m["ok"] == 5 && m["fine"] == 9, "only the two valid lines are loaded");
+        - type: test
+          name: add_score
+          code: |
+            std::remove("league.csv");
+            add_score("league.csv", "cy", 3);
+            add_score("league.csv", "cy", 4);
+            add_score("league.csv", "di", 1);
+            auto m = load_scores("league.csv");
+            verify(m.size() == 2 && m["cy"] == 7 && m["di"] == 1, "cy should have 7 and di 1");
+      hints:
+        - "load: for each line, find the comma; the name is before it (must not be empty) and the score after it. Convert with `std::stoi` inside a try/catch, or an istringstream."
+        - "add_score is just: `auto m = load_scores(path); m[name] += points; return save_scores(path, m);`"
+      solution: |
+        #include <fstream>
+        #include <iostream>
+        #include <map>
+        #include <sstream>
+        #include <string>
+
+        bool save_scores(const std::string& path, const std::map<std::string, int>& scores) {
+            std::ofstream out(path);
+            if (!out) return false;
+            for (const auto& [name, score] : scores) out << name << ',' << score << '\n';
+            return static_cast<bool>(out);
+        }
+
+        std::map<std::string, int> load_scores(const std::string& path) {
+            std::map<std::string, int> scores;
+            std::ifstream in(path);
+            if (!in) return scores;
+            std::string line;
+            while (std::getline(in, line)) {
+                auto comma = line.find(',');
+                if (comma == std::string::npos || comma == 0) continue;
+                std::istringstream num(line.substr(comma + 1));
+                int score;
+                char extra;
+                if (!(num >> score) || (num >> extra)) continue;
+                scores[line.substr(0, comma)] = score;
+            }
+            return scores;
+        }
+
+        bool add_score(const std::string& path, const std::string& name, int points) {
+            auto scores = load_scores(path);
+            scores[name] += points;
+            return save_scores(path, scores);
+        }
+
+        int main() {
+            add_score("demo.csv", "ada", 10);
+            std::cout << load_scores("demo.csv")["ada"] << '\n';
+        }
+      wrong:
+        - |
+          #include <fstream>
+          #include <iostream>
+          #include <map>
+          #include <sstream>
+          #include <string>
+
+          bool save_scores(const std::string& path, const std::map<std::string, int>& scores) { std::ofstream out(path, std::ios::app); for (const auto& [n, s] : scores) out << n << ',' << s << '\n'; return true; }
+          std::map<std::string, int> load_scores(const std::string& path) {
+              std::map<std::string, int> m; std::ifstream in(path); std::string line;
+              while (std::getline(in, line)) { auto c = line.find(','); if (c == std::string::npos) continue; try { m[line.substr(0, c)] = std::stoi(line.substr(c + 1)); } catch (...) {} }
+              return m;
+          }
+          bool add_score(const std::string& path, const std::string& name, int points) { auto m = load_scores(path); m[name] += points; return save_scores(path, m); }
+          int main() {}
+
+  - id: cpp-headers
+    kind: lesson
+    title: Headers and source files
+    objective: Split a class into a header and a source file.
+    minutes: 13
+    body: |
+      Larger C++ programs separate **interface** from **implementation**:
+
+      ```cpp
+      // counter.h
+      #pragma once                 // include guard (supported by every major compiler)
+      #include <string>
+
+      class Counter {
+      public:
+          explicit Counter(std::string label);
+          void add(int n = 1);
+          int value() const;
+          const std::string& label() const;
+      private:
+          std::string label_;
+          int value_ = 0;
+      };
+      ```
+
+      ```cpp
+      // counter.cpp
+      #include "counter.h"
+
+      Counter::Counter(std::string label) : label_(std::move(label)) {}
+      void Counter::add(int n) { value_ += n; }      // default args are NOT repeated here
+      int Counter::value() const { return value_; }
+      const std::string& Counter::label() const { return label_; }
+      ```
+
+      - `ClassName::member` defines a member outside the class.
+      - `#pragma once` is the common modern include guard.
+      - Never put `using namespace std;` in a header — it would leak into every file that includes it.
+      - Templates and very short functions often stay in the header.
+
+      CODERA compiles all `.cpp` files in the project and links them together.
+    example:
+      code: |
+        #include <iostream>
+        #include <string>
+
+        // In a real project this class would be split into greeter.h and greeter.cpp.
+        class Greeter {
+        public:
+            explicit Greeter(std::string greeting);
+            std::string greet(const std::string& name) const;
+        private:
+            std::string greeting_;
+        };
+
+        Greeter::Greeter(std::string greeting) : greeting_(std::move(greeting)) {}
+        std::string Greeter::greet(const std::string& name) const { return greeting_ + ", " + name + "!"; }
+
+        int main() {
+            Greeter g{"Hello"};
+            std::cout << g.greet("headers") << '\n';
+        }
+    exercise:
+      prompt: |
+        The project has `main.cpp` (finished), plus `wallet.h` and `wallet.cpp`. Declare the `Wallet` class in `wallet.h` and define its members in `wallet.cpp`:
+
+        - `explicit Wallet(std::string owner)`
+        - `void deposit(long cents)` — throws `std::invalid_argument` for amounts ≤ 0
+        - `bool spend(long cents)` — returns false (and changes nothing) if there isn't enough money
+        - `long balance() const` and `const std::string& owner() const`
+
+        The program should print:
+
+        ```
+        Kim has 1250 cents
+        spent: yes
+        spent: no
+        Kim has 50 cents
+        ```
+      files:
+        main.cpp: |
+          #include <iostream>
+          #include "wallet.h"
+
+          int main() {
+              Wallet w{"Kim"};
+              w.deposit(1000);
+              w.deposit(250);
+              std::cout << w.owner() << " has " << w.balance() << " cents\n";
+              std::cout << "spent: " << (w.spend(1200) ? "yes" : "no") << '\n';
+              std::cout << "spent: " << (w.spend(100) ? "yes" : "no") << '\n';
+              std::cout << w.owner() << " has " << w.balance() << " cents\n";
+          }
+        wallet.h: |
+          #pragma once
+          // Declare the Wallet class here
+        wallet.cpp: |
+          #include "wallet.h"
+          // Define Wallet's member functions here
+      entry: main.cpp
+      checks:
+        - { type: output, name: The program's output, expect: "Kim has 1250 cents\nspent: yes\nspent: no\nKim has 50 cents" }
+        - type: test
+          name: deposit validates
+          code: |
+            Wallet w{"x"};
+            bool threw = false;
+            try { w.deposit(0); } catch (const std::invalid_argument&) { threw = true; }
+            verify(threw && w.balance() == 0, "deposit(0) should throw std::invalid_argument");
+        - { type: source, name: Members are defined in wallet.cpp, file: wallet.cpp, pattern: "Wallet::spend", message: "Define the member functions in wallet.cpp using Wallet::name(...) syntax." }
+      hints:
+        - "wallet.h needs `#include <string>` and `#include <stdexcept>`, then the class with private `std::string owner_;` and `long balance_ = 0;`."
+        - "In wallet.cpp: `bool Wallet::spend(long cents) { if (cents > balance_) return false; balance_ -= cents; return true; }`"
+      solution:
+        wallet.h: |
+          #pragma once
+          #include <stdexcept>
+          #include <string>
+
+          class Wallet {
+          public:
+              explicit Wallet(std::string owner);
+              void deposit(long cents);
+              bool spend(long cents);
+              long balance() const;
+              const std::string& owner() const;
+          private:
+              std::string owner_;
+              long balance_ = 0;
+          };
+        wallet.cpp: |
+          #include "wallet.h"
+
+          Wallet::Wallet(std::string owner) : owner_(std::move(owner)) {}
+
+          void Wallet::deposit(long cents) {
+              if (cents <= 0) throw std::invalid_argument("deposit must be positive");
+              balance_ += cents;
+          }
+
+          bool Wallet::spend(long cents) {
+              if (cents > balance_) return false;
+              balance_ -= cents;
+              return true;
+          }
+
+          long Wallet::balance() const { return balance_; }
+          const std::string& Wallet::owner() const { return owner_; }
+
+  - id: cpp-quiz-files
+    kind: quiz
+    title: "Quiz: streams and files"
+    objective: Check your understanding of streams, files and project structure.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How do you split \"a;b;c\" on semicolons with streams?"
+        choices: ["std::split", "std::getline(stream, field, ';') in a loop", "stream >> field", "std::find(';')"]
+        answer: 1
+        explain: "getline accepts a delimiter character."
+      - q: "When is an std::ofstream closed?"
+        choices: ["Only when you call close()", "When it goes out of scope (its destructor closes it)", "At the end of the program only", "Never"]
+        answer: 1
+        explain: "File streams are RAII types."
+      - q: "How do you open a file for appending?"
+        choices: ["std::ofstream out(path, std::ios::app);", "std::ifstream in(path, std::ios::app);", "std::ofstream out(path); out.append();", "std::fstream::add(path)"]
+        answer: 0
+        explain: "The std::ios::app flag appends."
+      - q: "Why avoid `using namespace std;` in a header?"
+        choices: ["It's slower", "It forces the namespace on every file that includes the header, risking name clashes", "Headers can't use namespaces", "It hides errors"]
+        answer: 1
+        explain: "Headers should be polite: qualify names with std::."
+      - q: "How is a member function defined outside its class?"
+        choices: ["void spend() {...}", "void Wallet.spend() {...}", "void Wallet::spend() {...}", "void spend::Wallet() {...}"]
+        answer: 2
+        explain: "ClassName::member is the scope-resolution syntax."

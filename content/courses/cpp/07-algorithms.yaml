@@ -1,0 +1,636 @@
+id: cpp-algorithms
+title: Algorithms, lambdas and templates
+level: advanced
+summary: Lambdas, the <algorithm> and <numeric> libraries, ranges, function templates, class templates and exceptions.
+lessons:
+  - id: cpp-lambdas
+    kind: lesson
+    title: Lambdas
+    objective: Write small inline functions with lambdas and capture surrounding variables.
+    minutes: 14
+    body: |
+      A **lambda** is an unnamed function written inline:
+
+      ```cpp
+      auto square = [](int x) { return x * x; };
+      square(7);   // 49
+      ```
+
+      The `[ ]` is the **capture list** — which outside variables the lambda can use:
+
+      - `[]` nothing
+      - `[limit]` a copy of `limit`
+      - `[&total]` a reference to `total` (the lambda can change it)
+      - `[=]` / `[&]` copy / reference everything used (convenient, but be explicit in bigger code)
+
+      ```cpp
+      int limit = 10;
+      auto too_big = [limit](int x) { return x > limit; };
+
+      int total = 0;
+      auto add = [&total](int x) { total += x; };
+      ```
+
+      Lambdas shine when passed to algorithms, and can be stored in `std::function<R(Args...)>` (from `<functional>`) when you need to keep them in a variable of a fixed type — for example in a map of commands.
+
+      Careful: capturing by reference a variable that will be destroyed before the lambda runs leaves a dangling reference.
+    example:
+      code: |
+        #include <functional>
+        #include <iostream>
+        #include <map>
+        #include <string>
+
+        int main() {
+            int calls = 0;
+            auto greet = [&calls](const std::string& who) {
+                ++calls;
+                return "Hello, " + who + "!";
+            };
+            std::cout << greet("Ada") << ' ' << greet("Linus") << " (" << calls << " calls)\n";
+
+            std::map<std::string, std::function<int(int, int)>> ops{
+                {"add", [](int a, int b) { return a + b; }},
+                {"mul", [](int a, int b) { return a * b; }},
+                {"max", [](int a, int b) { return a > b ? a : b; }},
+            };
+            for (const auto& [name, op] : ops) std::cout << name << "(6, 7) = " << op(6, 7) << '\n';
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `std::function<int(int)> make_multiplier(int factor)` — returns a lambda that multiplies its argument by `factor`
+        - `std::function<int()> make_counter(int start)` — returns a lambda that returns `start`, then `start + 1`, `start + 2`… on each call (hint: capture by value and mark the lambda `mutable` so it can change its own copy)
+        - `std::vector<int> apply_all(const std::vector<int>& v, const std::function<int(int)>& f)` — returns a new vector with `f` applied to each element
+      starter: |
+        #include <functional>
+        #include <iostream>
+        #include <vector>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: make_multiplier
+          code: |
+            auto triple = make_multiplier(3);
+            auto negate = make_multiplier(-1);
+            verify(triple(7) == 21 && negate(5) == -5, "make_multiplier(3)(7) should be 21 and make_multiplier(-1)(5) should be -5");
+        - type: test
+          name: make_counter keeps its own state
+          code: |
+            auto a = make_counter(10);
+            auto b = make_counter(0);
+            int x = a(), y = a(), z = b(), w = a();
+            verify(x == 10 && y == 11 && w == 12, "counter a should give 10, 11, 12");
+            verify(z == 0, "counter b is independent and starts at 0");
+        - type: test
+          name: apply_all
+          code: |
+            auto r = apply_all({1, 2, 3}, make_multiplier(10));
+            verify(r == std::vector<int>({10, 20, 30}), "apply_all({1,2,3}, times 10) should be {10,20,30}");
+            auto sq = apply_all({-2, 4}, [](int x) { return x * x; });
+            verify(sq == std::vector<int>({4, 16}), "it should work with any lambda");
+      hints:
+        - "`return [factor](int x) { return x * factor; };`"
+        - "`return [n = start]() mutable { return n++; };` — the `n = start` part creates a variable inside the lambda."
+      solution: |
+        #include <functional>
+        #include <iostream>
+        #include <vector>
+
+        std::function<int(int)> make_multiplier(int factor) {
+            return [factor](int x) { return x * factor; };
+        }
+
+        std::function<int()> make_counter(int start) {
+            return [n = start]() mutable { return n++; };
+        }
+
+        std::vector<int> apply_all(const std::vector<int>& v, const std::function<int(int)>& f) {
+            std::vector<int> out;
+            out.reserve(v.size());
+            for (int x : v) out.push_back(f(x));
+            return out;
+        }
+
+        int main() {
+            auto c = make_counter(1);
+            std::cout << c() << c() << c() << '\n';
+        }
+      wrong:
+        - |
+          #include <functional>
+          #include <iostream>
+          #include <vector>
+
+          std::function<int(int)> make_multiplier(int factor) { return [factor](int x) { return x * factor; }; }
+          std::function<int()> make_counter(int start) { return [start]() { return start; }; }
+          std::vector<int> apply_all(const std::vector<int>& v, const std::function<int(int)>& f) { std::vector<int> o; for (int x : v) o.push_back(f(x)); return o; }
+          int main() {}
+
+  - id: cpp-stl-algorithms
+    kind: lesson
+    title: The algorithms library
+    objective: Sort, search, count and transform with <algorithm> and <numeric>.
+    minutes: 16
+    body: |
+      `<algorithm>` and `<numeric>` provide tested, efficient building blocks that work on any iterator range. Prefer them to hand-written loops — they say *what* you're doing, not *how*.
+
+      ```cpp
+      std::sort(v.begin(), v.end());                                   // ascending
+      std::sort(v.begin(), v.end(), std::greater<>());                 // descending
+      std::sort(people.begin(), people.end(),
+                [](const Person& a, const Person& b) { return a.age < b.age; });
+
+      auto it = std::find(v.begin(), v.end(), 42);                     // == v.end() if absent
+      auto big = std::find_if(v.begin(), v.end(), [](int x) { return x > 100; });
+      int n = std::count_if(v.begin(), v.end(), [](int x) { return x % 2 == 0; });
+      bool all = std::all_of(v.begin(), v.end(), [](int x) { return x > 0; });
+      int sum = std::accumulate(v.begin(), v.end(), 0);                // <numeric>
+      std::transform(v.begin(), v.end(), v.begin(), [](int x) { return x * 2; });
+      ```
+
+      C++20 **ranges** (`<ranges>`) let you skip the `begin(), end()` pairs: `std::ranges::sort(v);`, `std::ranges::find(v, 42);`, `std::ranges::count_if(v, pred);`.
+
+      `std::stable_sort` keeps equal elements in their original order — important when sorting by one field after another.
+    example:
+      code: |
+        #include <algorithm>
+        #include <iostream>
+        #include <numeric>
+        #include <string>
+        #include <vector>
+
+        struct Player { std::string name; int score; };
+
+        int main() {
+            std::vector<Player> players{{"Ada", 72}, {"Bo", 95}, {"Cy", 72}, {"Di", 88}};
+            std::ranges::stable_sort(players, [](const Player& a, const Player& b) { return a.score > b.score; });
+            for (const auto& p : players) std::cout << p.name << ' ' << p.score << '\n';
+
+            std::vector<int> scores;
+            for (const auto& p : players) scores.push_back(p.score);
+            int total = std::accumulate(scores.begin(), scores.end(), 0);
+            auto high = std::ranges::count_if(scores, [](int s) { return s >= 80; });
+            std::cout << "total " << total << ", " << high << " scored 80+\n";
+        }
+    exercise:
+      prompt: |
+        Given:
+
+        ```cpp
+        struct Employee {
+            std::string name;
+            std::string team;
+            double salary;
+        };
+        ```
+
+        write these using standard algorithms (a loop is fine where an algorithm doesn't fit):
+
+        - `std::vector<Employee> sorted_by_salary(std::vector<Employee> staff)` — highest salary first; equal salaries sorted by name A–Z
+        - `double team_payroll(const std::vector<Employee>& staff, const std::string& team)` — total salary of one team
+        - `bool anyone_earns_over(const std::vector<Employee>& staff, double amount)`
+        - `std::vector<std::string> names_in(const std::vector<Employee>& staff, const std::string& team)` — names in that team, sorted alphabetically
+      starter: |
+        #include <algorithm>
+        #include <iostream>
+        #include <numeric>
+        #include <string>
+        #include <vector>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: sorted_by_salary
+          code: |
+            std::vector<Employee> s{{"Zoe", "dev", 50}, {"Al", "ops", 70}, {"Bea", "dev", 50}, {"Cal", "dev", 90}};
+            auto r = sorted_by_salary(s);
+            verify(r[0].name == "Cal" && r[1].name == "Al", "highest salaries first: Cal, Al");
+            verify(r[2].name == "Bea" && r[3].name == "Zoe", "equal salaries are sorted by name: Bea before Zoe");
+        - type: test
+          name: payroll, any and names
+          code: |
+            std::vector<Employee> s{{"Zoe", "dev", 50}, {"Al", "ops", 70}, {"Bea", "dev", 55}, {"Cal", "dev", 90}};
+            verify(team_payroll(s, "dev") == 195, "dev payroll is 50 + 55 + 90 = 195");
+            verify(team_payroll(s, "hr") == 0, "an unknown team has payroll 0");
+            verify(anyone_earns_over(s, 80) && !anyone_earns_over(s, 90), "Cal earns over 80; nobody earns over 90");
+            verify(names_in(s, "dev") == std::vector<std::string>({"Bea", "Cal", "Zoe"}), "dev names sorted: Bea, Cal, Zoe");
+      hints:
+        - "Sort with a comparator: `if (a.salary != b.salary) return a.salary > b.salary; return a.name < b.name;`"
+        - "`std::accumulate(staff.begin(), staff.end(), 0.0, [&](double sum, const Employee& e) { return e.team == team ? sum + e.salary : sum; })` — note the `0.0` so the sum is a double."
+      solution: |
+        #include <algorithm>
+        #include <iostream>
+        #include <numeric>
+        #include <string>
+        #include <vector>
+
+        struct Employee {
+            std::string name;
+            std::string team;
+            double salary;
+        };
+
+        std::vector<Employee> sorted_by_salary(std::vector<Employee> staff) {
+            std::sort(staff.begin(), staff.end(), [](const Employee& a, const Employee& b) {
+                if (a.salary != b.salary) return a.salary > b.salary;
+                return a.name < b.name;
+            });
+            return staff;
+        }
+
+        double team_payroll(const std::vector<Employee>& staff, const std::string& team) {
+            return std::accumulate(staff.begin(), staff.end(), 0.0, [&](double sum, const Employee& e) {
+                return e.team == team ? sum + e.salary : sum;
+            });
+        }
+
+        bool anyone_earns_over(const std::vector<Employee>& staff, double amount) {
+            return std::any_of(staff.begin(), staff.end(), [amount](const Employee& e) { return e.salary > amount; });
+        }
+
+        std::vector<std::string> names_in(const std::vector<Employee>& staff, const std::string& team) {
+            std::vector<std::string> names;
+            for (const auto& e : staff) if (e.team == team) names.push_back(e.name);
+            std::sort(names.begin(), names.end());
+            return names;
+        }
+
+        int main() {
+        }
+      wrong:
+        - |
+          #include <algorithm>
+          #include <iostream>
+          #include <numeric>
+          #include <string>
+          #include <vector>
+
+          struct Employee { std::string name; std::string team; double salary; };
+          std::vector<Employee> sorted_by_salary(std::vector<Employee> s) { std::sort(s.begin(), s.end(), [](const Employee& a, const Employee& b) { return a.salary > b.salary; }); return s; }
+          double team_payroll(const std::vector<Employee>& s, const std::string& t) { return std::accumulate(s.begin(), s.end(), 0, [&](int sum, const Employee& e) { return e.team == t ? sum + (int)e.salary : sum; }); }
+          bool anyone_earns_over(const std::vector<Employee>& s, double a) { return std::any_of(s.begin(), s.end(), [a](const Employee& e) { return e.salary >= a; }); }
+          std::vector<std::string> names_in(const std::vector<Employee>& s, const std::string& t) { std::vector<std::string> n; for (const auto& e : s) if (e.team == t) n.push_back(e.name); return n; }
+          int main() {}
+
+  - id: cpp-templates
+    kind: lesson
+    title: Templates
+    objective: Write functions and classes that work for many types.
+    minutes: 16
+    body: |
+      A **template** is a recipe for functions or classes; the compiler generates a version for each type you use it with.
+
+      ```cpp
+      template <typename T>
+      T largest(const std::vector<T>& v) {
+          T best = v[0];
+          for (const T& x : v) if (x > best) best = x;
+          return best;
+      }
+
+      largest(std::vector<int>{3, 9, 2});             // T = int
+      largest(std::vector<std::string>{"b", "a"});    // T = std::string
+      ```
+
+      The type is usually **deduced** from the arguments. The only requirement is that `T` supports what the template uses (here `>` and copying). C++20 **concepts** state those requirements explicitly and give clearer errors:
+
+      ```cpp
+      template <std::totally_ordered T>   // from <concepts>
+      T largest(const std::vector<T>& v);
+      ```
+
+      Class templates work the same way — `std::vector<T>` and `std::map<K, V>` are class templates:
+
+      ```cpp
+      template <typename T>
+      class Box {
+      public:
+          explicit Box(T value) : value_(std::move(value)) {}
+          const T& get() const { return value_; }
+      private:
+          T value_;
+      };
+
+      Box<int> a{5};
+      Box b{std::string{"hi"}};    // C++17 deduces Box<std::string>
+      ```
+
+      Templates are defined in headers, because the compiler needs the full code to generate each version.
+    example:
+      code: |
+        #include <iostream>
+        #include <string>
+        #include <vector>
+
+        template <typename T>
+        void print_all(const std::vector<T>& items, const std::string& sep = ", ") {
+            for (std::size_t i = 0; i < items.size(); ++i) std::cout << (i ? sep : "") << items[i];
+            std::cout << '\n';
+        }
+
+        template <typename A, typename B>
+        struct Pair {
+            A first;
+            B second;
+        };
+
+        int main() {
+            print_all(std::vector<int>{1, 2, 3});
+            print_all(std::vector<std::string>{"x", "y"}, " | ");
+            Pair<std::string, double> p{"pi", 3.14159};
+            std::cout << p.first << " = " << p.second << '\n';
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - a function template `count_matching(const std::vector<T>& v, const T& value)` returning how many elements equal `value`
+        - a function template `std::vector<T> reversed(std::vector<T> v)` returning the elements in reverse order
+        - a class template `Stack<T>` with `void push(T value)`, `T pop()` (throws `std::out_of_range` when empty), `const T& top() const` (also throws when empty), `bool empty() const` and `std::size_t size() const`
+      starter: |
+        #include <iostream>
+        #include <stdexcept>
+        #include <string>
+        #include <vector>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: Function templates
+          code: |
+            verify(count_matching(std::vector<int>{1, 2, 1, 1}, 1) == 3, "three 1s");
+            verify(count_matching(std::vector<std::string>{"a", "b", "a"}, std::string("a")) == 2, "works for strings too");
+            verify(reversed(std::vector<int>{1, 2, 3}) == std::vector<int>({3, 2, 1}), "reversed({1,2,3}) is {3,2,1}");
+            verify(reversed(std::vector<char>{}).empty(), "reversing an empty vector gives an empty vector");
+        - type: test
+          name: Stack<T>
+          code: |
+            Stack<std::string> s;
+            verify(s.empty() && s.size() == 0, "a new stack is empty");
+            s.push("a");
+            s.push("b");
+            verify(s.top() == "b" && s.size() == 2, "top is the last pushed item");
+            verify(s.pop() == "b" && s.pop() == "a" && s.empty(), "pop returns items in reverse order");
+            bool threw = false;
+            try { s.pop(); } catch (const std::out_of_range&) { threw = true; }
+            verify(threw, "popping an empty stack throws std::out_of_range");
+            Stack<int> n;
+            n.push(42);
+            verify(n.top() == 42, "Stack<int> works too");
+      hints:
+        - "Start each template with `template <typename T>`. `reversed` can use `std::reverse(v.begin(), v.end());` from `<algorithm>`."
+        - "Store a `std::vector<T> items_;` inside Stack. In pop: check empty, then `T value = std::move(items_.back()); items_.pop_back(); return value;`"
+      solution: |
+        #include <algorithm>
+        #include <iostream>
+        #include <stdexcept>
+        #include <string>
+        #include <vector>
+
+        template <typename T>
+        std::size_t count_matching(const std::vector<T>& v, const T& value) {
+            return static_cast<std::size_t>(std::count(v.begin(), v.end(), value));
+        }
+
+        template <typename T>
+        std::vector<T> reversed(std::vector<T> v) {
+            std::reverse(v.begin(), v.end());
+            return v;
+        }
+
+        template <typename T>
+        class Stack {
+        public:
+            void push(T value) { items_.push_back(std::move(value)); }
+            T pop() {
+                if (items_.empty()) throw std::out_of_range("pop from empty stack");
+                T value = std::move(items_.back());
+                items_.pop_back();
+                return value;
+            }
+            const T& top() const {
+                if (items_.empty()) throw std::out_of_range("top of empty stack");
+                return items_.back();
+            }
+            bool empty() const { return items_.empty(); }
+            std::size_t size() const { return items_.size(); }
+        private:
+            std::vector<T> items_;
+        };
+
+        int main() {
+            Stack<int> s;
+            s.push(1);
+            std::cout << s.top() << '\n';
+        }
+      wrong:
+        - |
+          #include <algorithm>
+          #include <iostream>
+          #include <stdexcept>
+          #include <string>
+          #include <vector>
+
+          template <typename T> std::size_t count_matching(const std::vector<T>& v, const T& value) { return std::count(v.begin(), v.end(), value); }
+          template <typename T> std::vector<T> reversed(std::vector<T> v) { return v; }
+          template <typename T> class Stack {
+          public:
+              void push(T v) { items_.push_back(v); }
+              T pop() { T v = items_.back(); items_.pop_back(); return v; }
+              const T& top() const { return items_.back(); }
+              bool empty() const { return items_.empty(); }
+              std::size_t size() const { return items_.size(); }
+          private:
+              std::vector<T> items_;
+          };
+          int main() {}
+
+  - id: cpp-exceptions
+    kind: lesson
+    title: Exceptions
+    objective: Throw and catch exceptions, and write exception-safe code.
+    minutes: 14
+    body: |
+      When a function can't do its job, it can **throw** an exception. Control jumps to the nearest matching **catch**, destroying local objects on the way (so RAII cleans up):
+
+      ```cpp
+      double parse_price(const std::string& s) {
+          double v = std::stod(s);                 // throws std::invalid_argument for "abc"
+          if (v < 0) throw std::domain_error("price can't be negative");
+          return v;
+      }
+
+      try {
+          double p = parse_price(input);
+      } catch (const std::invalid_argument&) {
+          std::cout << "not a number\n";
+      } catch (const std::exception& e) {        // any standard exception
+          std::cout << "error: " << e.what() << '\n';
+      }
+      ```
+
+      - Catch by **const reference**.
+      - Order catch blocks from most specific to most general.
+      - The standard exceptions live in `<stdexcept>`: `std::invalid_argument`, `std::out_of_range`, `std::runtime_error`, `std::domain_error`... All derive from `std::exception` and carry a message from `what()`.
+      - You can define your own by deriving from one of them.
+
+      Use exceptions for genuinely exceptional failures (bad input from outside, missing files), not for normal control flow. For "might not have a value" results, `std::optional<T>` (from `<optional>`) is often cleaner.
+    example:
+      code: |
+        #include <iostream>
+        #include <optional>
+        #include <stdexcept>
+        #include <string>
+
+        class InsufficientFunds : public std::runtime_error {
+        public:
+            explicit InsufficientFunds(double needed) : std::runtime_error("insufficient funds"), needed(needed) {}
+            double needed;
+        };
+
+        double withdraw(double balance, double amount) {
+            if (amount > balance) throw InsufficientFunds(amount - balance);
+            return balance - amount;
+        }
+
+        std::optional<int> to_int(const std::string& s) {
+            try { return std::stoi(s); } catch (const std::exception&) { return std::nullopt; }
+        }
+
+        int main() {
+            try {
+                std::cout << withdraw(100, 30) << '\n';
+                std::cout << withdraw(100, 130) << '\n';
+            } catch (const InsufficientFunds& e) {
+                std::cout << e.what() << ": short by " << e.needed << '\n';
+            }
+            for (std::string s : {"42", "abc"}) {
+                auto n = to_int(s);
+                std::cout << s << " -> " << (n ? std::to_string(*n) : "not a number") << '\n';
+            }
+        }
+    exercise:
+      prompt: |
+        Write `int parse_age(const std::string& text)`:
+
+        - returns the age if `text` is a whole number from 0 to 150 (surrounding spaces allowed, nothing else)
+        - throws `std::invalid_argument("not a number")` if it isn't a whole number (`"12x"`, `""`, `"3.5"` are all invalid)
+        - throws `std::out_of_range("age out of range")` if it's a number outside 0–150
+
+        Then write `std::string describe(const std::string& text)` that calls `parse_age` and returns `"age N"`, or `"invalid: MESSAGE"` using the exception's `what()`.
+      starter: |
+        #include <iostream>
+        #include <stdexcept>
+        #include <string>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: Valid ages
+          code: |
+            verify(parse_age("42") == 42, "parse_age(\"42\") is 42");
+            verify(parse_age("  7 ") == 7, "surrounding spaces are allowed");
+            verify(parse_age("0") == 0 && parse_age("150") == 150, "0 and 150 are valid");
+        - type: test
+          name: Errors
+          code: |
+            auto kind = [](const std::string& s) -> std::string {
+                try { parse_age(s); return "ok"; }
+                catch (const std::out_of_range&) { return "range"; }
+                catch (const std::invalid_argument&) { return "invalid"; }
+            };
+            verify(kind("12x") == "invalid" && kind("") == "invalid" && kind("3.5") == "invalid" && kind("abc") == "invalid", "non-numbers throw std::invalid_argument");
+            verify(kind("151") == "range" && kind("-1") == "range", "numbers outside 0-150 throw std::out_of_range");
+        - type: test
+          name: describe
+          code: |
+            verify(describe("30") == "age 30", "describe(\"30\") is \"age 30\"");
+            verify(describe("hello") == "invalid: not a number", "describe uses the exception message");
+            verify(describe("999") == "invalid: age out of range", "and works for range errors");
+      hints:
+        - "`std::size_t used = 0; int n = std::stoi(text, &used);` tells you how many characters were converted. If anything other than spaces follows, it's invalid. stoi itself throws std::invalid_argument when there are no digits."
+        - "stoi can also throw std::out_of_range for enormous numbers — fine, that's the right type. In describe, `catch (const std::exception& e) { return std::string(\"invalid: \") + e.what(); }`"
+      solution: |
+        #include <iostream>
+        #include <stdexcept>
+        #include <string>
+
+        int parse_age(const std::string& text) {
+            std::size_t used = 0;
+            int n;
+            try {
+                n = std::stoi(text, &used);
+            } catch (const std::invalid_argument&) {
+                throw std::invalid_argument("not a number");
+            } catch (const std::out_of_range&) {
+                throw std::out_of_range("age out of range");
+            }
+            for (std::size_t i = used; i < text.size(); ++i) {
+                if (text[i] != ' ') throw std::invalid_argument("not a number");
+            }
+            if (n < 0 || n > 150) throw std::out_of_range("age out of range");
+            return n;
+        }
+
+        std::string describe(const std::string& text) {
+            try {
+                return "age " + std::to_string(parse_age(text));
+            } catch (const std::exception& e) {
+                return std::string("invalid: ") + e.what();
+            }
+        }
+
+        int main() {
+            std::cout << describe("27") << '\n' << describe("x") << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <stdexcept>
+          #include <string>
+
+          int parse_age(const std::string& text) {
+              int n = std::stoi(text);
+              if (n < 0 || n > 150) throw std::out_of_range("age out of range");
+              return n;
+          }
+          std::string describe(const std::string& text) {
+              try { return "age " + std::to_string(parse_age(text)); }
+              catch (const std::exception& e) { return std::string("invalid: ") + e.what(); }
+          }
+          int main() {}
+
+  - id: cpp-quiz-algorithms
+    kind: quiz
+    title: "Quiz: algorithms and templates"
+    objective: Check your understanding of lambdas, algorithms, templates and exceptions.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "In `[&total](int x) { total += x; }`, what does `&total` mean?"
+        choices: ["total is passed as an argument", "The lambda captures total by reference and can change it", "total is copied", "total must be a pointer"]
+        answer: 1
+        explain: "& in the capture list captures by reference."
+      - q: "What does `std::find` return if the value isn't found?"
+        choices: ["nullptr", "-1", "The end iterator", "It throws"]
+        answer: 2
+        explain: "Compare the result with end()."
+      - q: "Why use `0.0` rather than `0` as the initial value of std::accumulate over doubles?"
+        choices: ["Style only", "The initial value's type sets the type of the running sum; 0 would make it an int and truncate", "0 is not allowed", "It's faster"]
+        answer: 1
+        explain: "A classic accumulate bug."
+      - q: "When does the compiler generate code for a function template?"
+        choices: ["Once, for all types", "For each set of template arguments it's used with", "Only at run time", "Never — templates are interpreted"]
+        answer: 1
+        explain: "Each instantiation is a separate function."
+      - q: "How should you catch exceptions?"
+        choices: ["By value", "By const reference", "By pointer", "With catch(...) only"]
+        answer: 1
+        explain: "Catching by const reference avoids copies and slicing."

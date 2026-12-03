@@ -1,0 +1,585 @@
+id: cpp-classes
+title: Classes
+level: intermediate
+summary: Classes with private data and public methods, constructors, const member functions, static members and operator overloading.
+lessons:
+  - id: cpp-class-basics
+    kind: lesson
+    title: Classes and encapsulation
+    objective: Write a class with private data, public methods and a constructor.
+    minutes: 16
+    body: |
+      A **class** combines data with the functions that operate on it, and controls access:
+
+      ```cpp
+      class BankAccount {
+      public:
+          explicit BankAccount(std::string owner, double balance = 0.0)
+              : owner_(std::move(owner)), balance_(balance) {}   // member initialiser list
+
+          void deposit(double amount) {
+              if (amount <= 0) throw std::invalid_argument("amount must be positive");
+              balance_ += amount;
+          }
+          double balance() const { return balance_; }    // const: doesn't change the object
+          const std::string& owner() const { return owner_; }
+
+      private:
+          std::string owner_;
+          double balance_;
+      };
+      ```
+
+      - `private` members can only be used inside the class — outside code must go through the public methods. That lets the class protect its **invariants** (e.g. "the balance never goes negative").
+      - The **constructor** has the class's name and no return type. Initialise members in the **initialiser list** after the `:`.
+      - A method marked `const` promises not to modify the object, and is the only kind you can call on a `const` object or through a `const&`.
+      - `explicit` stops a one-argument constructor being used for silent conversions.
+      - A trailing `_` on member names is a common convention to tell them apart from parameters.
+
+      `class` and `struct` are the same except for the default access: `struct` members are public by default, `class` members private. Use `struct` for plain data, `class` when there are invariants to protect.
+    example:
+      code: |
+        #include <iostream>
+        #include <stdexcept>
+        #include <string>
+
+        class Counter {
+        public:
+            explicit Counter(int limit) : limit_(limit) {}
+            bool increment() {
+                if (count_ >= limit_) return false;
+                ++count_;
+                return true;
+            }
+            int value() const { return count_; }
+        private:
+            int count_ = 0;     // default member initialiser
+            int limit_;
+        };
+
+        int main() {
+            Counter c{3};
+            for (int i = 0; i < 5; ++i) std::cout << (c.increment() ? "+" : "full ");
+            std::cout << "\nvalue: " << c.value() << '\n';
+        }
+    terms:
+      - { term: encapsulation, meaning: "Hiding an object's data behind methods so its rules can't be broken from outside." }
+      - { term: invariant, meaning: "A condition that is always true for every valid object, e.g. balance >= 0." }
+      - { term: const member function, meaning: "A method that promises not to modify the object." }
+    exercise:
+      prompt: |
+        Write a class `Temperature` that stores a temperature in Celsius:
+
+        - constructor `explicit Temperature(double celsius)` — throws `std::invalid_argument` if the value is below absolute zero (`-273.15`)
+        - `double celsius() const`, `double fahrenheit() const` (`c * 9 / 5 + 32`) and `double kelvin() const` (`c + 273.15`)
+        - `void adjust(double delta)` — adds `delta` degrees; throws `std::invalid_argument` and leaves the value unchanged if the result would be below absolute zero
+
+        Keep the stored value `private`.
+      starter: |
+        #include <iostream>
+        #include <stdexcept>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: Conversions
+          code: |
+            Temperature t{100};
+            verify(t.celsius() == 100 && t.fahrenheit() == 212 && std::abs(t.kelvin() - 373.15) < 1e-9, "100 C is 212 F and 373.15 K");
+            const Temperature cold{-40};
+            verify(cold.fahrenheit() == -40, "-40 C is -40 F (the methods must be const so they work on a const object)");
+        - type: test
+          name: Validation
+          code: |
+            bool threw = false;
+            try { Temperature bad{-300}; } catch (const std::invalid_argument&) { threw = true; }
+            verify(threw, "constructing below -273.15 should throw std::invalid_argument");
+            Temperature t{0};
+            t.adjust(-10);
+            verify(t.celsius() == -10, "adjust(-10) from 0 gives -10");
+            threw = false;
+            try { t.adjust(-500); } catch (const std::invalid_argument&) { threw = true; }
+            verify(threw && t.celsius() == -10, "an invalid adjust throws and leaves the value unchanged");
+        - { type: source, name: Data is private, pattern: "private\\s*:", message: "Keep the stored temperature in a private section." }
+      hints:
+        - "Check in the constructor body: `if (celsius < -273.15) throw std::invalid_argument(\"below absolute zero\");`"
+        - "In adjust, compute the new value first, check it, and only then assign it to the member."
+      solution: |
+        #include <iostream>
+        #include <stdexcept>
+
+        class Temperature {
+        public:
+            explicit Temperature(double celsius) : c_(celsius) {
+                if (celsius < -273.15) throw std::invalid_argument("below absolute zero");
+            }
+            double celsius() const { return c_; }
+            double fahrenheit() const { return c_ * 9 / 5 + 32; }
+            double kelvin() const { return c_ + 273.15; }
+            void adjust(double delta) {
+                double next = c_ + delta;
+                if (next < -273.15) throw std::invalid_argument("below absolute zero");
+                c_ = next;
+            }
+        private:
+            double c_;
+        };
+
+        int main() {
+            Temperature t{21.5};
+            std::cout << t.fahrenheit() << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <stdexcept>
+
+          class Temperature {
+          public:
+              explicit Temperature(double celsius) : c_(celsius) {}
+              double celsius() const { return c_; }
+              double fahrenheit() const { return c_ * 9 / 5 + 32; }
+              double kelvin() const { return c_ + 273.15; }
+              void adjust(double delta) { c_ += delta; if (c_ < -273.15) throw std::invalid_argument("too cold"); }
+          private:
+              double c_;
+          };
+          int main() {}
+
+  - id: cpp-operators
+    kind: lesson
+    title: Operator overloading
+    objective: Give your own types natural operators like +, == and <<.
+    minutes: 15
+    body: |
+      You can define what operators mean for your types. The rule of thumb: only do it when the meaning is obvious.
+
+      ```cpp
+      struct Money {
+          long cents = 0;
+
+          Money& operator+=(Money other) { cents += other.cents; return *this; }
+          auto operator<=>(const Money&) const = default;   // C++20: ==, !=, <, >, <=, >= in one line
+      };
+
+      Money operator+(Money a, Money b) { return a += b; }   // build + from +=
+
+      std::ostream& operator<<(std::ostream& out, Money m) {
+          return out << m.cents / 100 << '.' << (m.cents % 100 < 10 ? "0" : "") << m.cents % 100;
+      }
+      ```
+
+      - Compound operators (`+=`) usually modify `*this` and return a reference to it.
+      - Binary operators (`+`) are usually free functions that return a new value.
+      - `operator<<` with `std::ostream&` lets `std::cout << money` work. It returns the stream so calls can chain.
+      - The defaulted `<=>` ("spaceship") operator compares members in order and gives you all six comparisons.
+
+      `this` is a pointer to the object a method was called on; `*this` is the object itself.
+    example:
+      code: |
+        #include <iostream>
+
+        struct Vec {
+            double x = 0, y = 0;
+            Vec& operator+=(const Vec& o) { x += o.x; y += o.y; return *this; }
+            bool operator==(const Vec&) const = default;
+        };
+        Vec operator+(Vec a, const Vec& b) { return a += b; }
+        Vec operator*(Vec v, double k) { return {v.x * k, v.y * k}; }
+        std::ostream& operator<<(std::ostream& out, const Vec& v) { return out << '(' << v.x << ", " << v.y << ')'; }
+
+        int main() {
+            Vec a{1, 2}, b{0.5, -1};
+            Vec c = a + b * 2;
+            std::cout << a << " + " << b << " * 2 = " << c << '\n';
+            std::cout << std::boolalpha << (c == Vec{2, 0}) << '\n';
+        }
+    exercise:
+      prompt: |
+        Write a `Fraction` class that always stores fractions in **lowest terms** with a **positive denominator**:
+
+        - `Fraction(long num, long den = 1)` — throws `std::invalid_argument` if `den` is 0; reduces with `std::gcd` (from `<numeric>`) and moves any minus sign to the numerator
+        - `long num() const`, `long den() const`
+        - `operator+`, `operator-`, `operator*` returning new fractions
+        - `operator==` (defaulting it is fine once fractions are always reduced)
+        - `operator<<` printing `3/4`, or just `2` when the denominator is 1
+      starter: |
+        #include <iostream>
+        #include <numeric>
+        #include <stdexcept>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: Normalised on construction
+          code: |
+            Fraction f{6, -8};
+            verify(f.num() == -3 && f.den() == 4, "6/-8 should be stored as -3/4");
+            verify(Fraction(5).den() == 1, "Fraction(5) is 5/1");
+            bool threw = false;
+            try { Fraction bad{1, 0}; } catch (const std::invalid_argument&) { threw = true; }
+            verify(threw, "a zero denominator throws std::invalid_argument");
+        - type: test
+          name: Arithmetic and equality
+          code: |
+            verify(Fraction(1, 2) + Fraction(1, 3) == Fraction(5, 6), "1/2 + 1/3 = 5/6");
+            verify(Fraction(3, 4) - Fraction(1, 4) == Fraction(1, 2), "3/4 - 1/4 = 1/2");
+            verify(Fraction(2, 3) * Fraction(9, 4) == Fraction(3, 2), "2/3 * 9/4 = 3/2");
+            verify(Fraction(2, 4) == Fraction(1, 2), "2/4 equals 1/2");
+        - type: test
+          name: Printing
+          code: |
+            std::ostringstream out;
+            out << Fraction(3, 4) << ' ' << Fraction(10, 5) << ' ' << Fraction(-1, 3);
+            verify(out.str() == "3/4 2 -1/3", "should print \"3/4 2 -1/3\"");
+      hints:
+        - "In the constructor: `if (den < 0) { num = -num; den = -den; } long g = std::gcd(num, den); num_ = num / g; den_ = den / g;` (std::gcd(0, d) is d, so 0 becomes 0/1)."
+        - "a/b + c/d = (a*d + c*b) / (b*d) — the constructor reduces the result for you."
+      solution: |
+        #include <iostream>
+        #include <numeric>
+        #include <stdexcept>
+
+        class Fraction {
+        public:
+            Fraction(long num, long den = 1) {
+                if (den == 0) throw std::invalid_argument("zero denominator");
+                if (den < 0) { num = -num; den = -den; }
+                long g = std::gcd(num, den);
+                num_ = num / g;
+                den_ = den / g;
+            }
+            long num() const { return num_; }
+            long den() const { return den_; }
+            bool operator==(const Fraction&) const = default;
+        private:
+            long num_;
+            long den_;
+        };
+
+        Fraction operator+(const Fraction& a, const Fraction& b) { return {a.num() * b.den() + b.num() * a.den(), a.den() * b.den()}; }
+        Fraction operator-(const Fraction& a, const Fraction& b) { return {a.num() * b.den() - b.num() * a.den(), a.den() * b.den()}; }
+        Fraction operator*(const Fraction& a, const Fraction& b) { return {a.num() * b.num(), a.den() * b.den()}; }
+
+        std::ostream& operator<<(std::ostream& out, const Fraction& f) {
+            out << f.num();
+            if (f.den() != 1) out << '/' << f.den();
+            return out;
+        }
+
+        int main() {
+            std::cout << Fraction(1, 2) + Fraction(1, 6) << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <numeric>
+          #include <stdexcept>
+
+          class Fraction {
+          public:
+              Fraction(long num, long den = 1) : num_(num), den_(den) { if (den == 0) throw std::invalid_argument("zero"); }
+              long num() const { return num_; }
+              long den() const { return den_; }
+              bool operator==(const Fraction&) const = default;
+          private:
+              long num_, den_;
+          };
+          Fraction operator+(const Fraction& a, const Fraction& b) { return {a.num() * b.den() + b.num() * a.den(), a.den() * b.den()}; }
+          Fraction operator-(const Fraction& a, const Fraction& b) { return {a.num() * b.den() - b.num() * a.den(), a.den() * b.den()}; }
+          Fraction operator*(const Fraction& a, const Fraction& b) { return {a.num() * b.num(), a.den() * b.den()}; }
+          std::ostream& operator<<(std::ostream& out, const Fraction& f) { return out << f.num() << '/' << f.den(); }
+          int main() {}
+
+  - id: cpp-static-members
+    kind: lesson
+    title: Static members and enums
+    objective: Share data across all objects with static members and model fixed choices with enum class.
+    minutes: 12
+    body: |
+      A **static** member belongs to the class itself, not to each object:
+
+      ```cpp
+      class Ticket {
+      public:
+          Ticket() : id_(next_id_++) {}
+          int id() const { return id_; }
+          static int issued() { return next_id_ - 1; }   // call as Ticket::issued()
+      private:
+          int id_;
+          inline static int next_id_ = 1;                // one shared counter
+      };
+      ```
+
+      `inline static` (C++17) lets you initialise it inside the class.
+
+      An **`enum class`** names a fixed set of choices. Unlike old C enums, its values don't leak into the surrounding scope and don't silently convert to `int`:
+
+      ```cpp
+      enum class Suit { Hearts, Diamonds, Clubs, Spades };
+      Suit s = Suit::Clubs;
+      switch (s) {
+          case Suit::Hearts: ...
+      }
+      ```
+
+      Use `static_cast<int>(s)` if you really need the underlying number.
+    example:
+      code: |
+        #include <iostream>
+        #include <string>
+
+        enum class Light { Red, Amber, Green };
+
+        std::string name(Light l) {
+            switch (l) {
+                case Light::Red: return "red";
+                case Light::Amber: return "amber";
+                case Light::Green: return "green";
+            }
+            return "?";
+        }
+
+        class Car {
+        public:
+            Car() { ++count_; }
+            static int count() { return count_; }
+        private:
+            inline static int count_ = 0;
+        };
+
+        int main() {
+            Light l = Light::Amber;
+            std::cout << "light is " << name(l) << '\n';
+            Car a, b, c;
+            std::cout << Car::count() << " cars built\n";
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `enum class Direction { North, East, South, West };`
+        - `Direction turn_right(Direction d)` and `Direction turn_left(Direction d)` (North → East → South → West → North for right)
+        - a class `Robot` with a constructor `Robot(int x, int y, Direction facing)`, methods `void right()`, `void left()`, `void forward(int steps)` (North is y + 1, East is x + 1), and getters `int x() const`, `int y() const`, `Direction facing() const`
+        - a **static** method `static int created()` that returns how many `Robot` objects have been constructed so far
+      starter: |
+        #include <iostream>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: Turning
+          code: |
+            verify(turn_right(Direction::West) == Direction::North, "turning right from West faces North");
+            verify(turn_left(Direction::North) == Direction::West, "turning left from North faces West");
+            verify(turn_left(turn_right(Direction::South)) == Direction::South, "left after right is the same direction");
+        - type: test
+          name: Moving
+          code: |
+            Robot r{0, 0, Direction::North};
+            r.forward(3);
+            r.right();
+            r.forward(2);
+            r.right();
+            r.forward(5);
+            verify(r.x() == 2 && r.y() == -2, "after N3, E2, S5 the robot should be at (2, -2)");
+            verify(r.facing() == Direction::South, "and facing South");
+        - type: test
+          name: Static counter
+          code: |
+            int before = Robot::created();
+            Robot a{0, 0, Direction::East}, b{1, 1, Direction::West};
+            verify(Robot::created() == before + 2, "creating two robots should add 2 to Robot::created()");
+      hints:
+        - "turn_right: convert to int, add 1, wrap with % 4, convert back: `static_cast<Direction>((static_cast<int>(d) + 1) % 4)`. For left add 3 instead of subtracting 1."
+        - "Keep the counter as `inline static int count_ = 0;` and increment it in the constructor."
+      solution: |
+        #include <iostream>
+
+        enum class Direction { North, East, South, West };
+
+        Direction turn_right(Direction d) { return static_cast<Direction>((static_cast<int>(d) + 1) % 4); }
+        Direction turn_left(Direction d) { return static_cast<Direction>((static_cast<int>(d) + 3) % 4); }
+
+        class Robot {
+        public:
+            Robot(int x, int y, Direction facing) : x_(x), y_(y), facing_(facing) { ++created_; }
+            void right() { facing_ = turn_right(facing_); }
+            void left() { facing_ = turn_left(facing_); }
+            void forward(int steps) {
+                switch (facing_) {
+                    case Direction::North: y_ += steps; break;
+                    case Direction::East: x_ += steps; break;
+                    case Direction::South: y_ -= steps; break;
+                    case Direction::West: x_ -= steps; break;
+                }
+            }
+            int x() const { return x_; }
+            int y() const { return y_; }
+            Direction facing() const { return facing_; }
+            static int created() { return created_; }
+        private:
+            int x_, y_;
+            Direction facing_;
+            inline static int created_ = 0;
+        };
+
+        int main() {
+            Robot r{0, 0, Direction::North};
+            r.forward(2);
+            std::cout << r.x() << ',' << r.y() << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+
+          enum class Direction { North, East, South, West };
+          Direction turn_right(Direction d) { return static_cast<Direction>((static_cast<int>(d) + 1) % 4); }
+          Direction turn_left(Direction d) { return static_cast<Direction>((static_cast<int>(d) - 1) % 4); }
+          class Robot {
+          public:
+              Robot(int x, int y, Direction f) : x_(x), y_(y), f_(f) {}
+              void right() { f_ = turn_right(f_); }
+              void left() { f_ = turn_left(f_); }
+              void forward(int s) { if (f_ == Direction::North) y_ += s; else if (f_ == Direction::East) x_ += s; else if (f_ == Direction::South) y_ -= s; else x_ -= s; }
+              int x() const { return x_; }
+              int y() const { return y_; }
+              Direction facing() const { return f_; }
+              static int created() { return 0; }
+          private:
+              int x_, y_;
+              Direction f_;
+          };
+          int main() {}
+
+  - id: cpp-debug-class
+    kind: debug
+    title: "Debug: the leaky abstraction"
+    objective: Fix a class that breaks its own rules.
+    minutes: 10
+    body: |
+      `Stack` is a simple stack of ints with a maximum size. The code compiles only after fixing one error, and then has two logic bugs that break its invariant (`0 <= size() <= capacity`).
+    exercise:
+      prompt: |
+        Fix the class so the program prints:
+
+        ```
+        pushed 3 of 4
+        top: 30
+        size after 2 pops: 1
+        pop on empty: false
+        ```
+      starter: |
+        #include <iostream>
+        #include <vector>
+
+        class Stack {
+        public:
+            explicit Stack(int capacity) : capacity_(capacity) {}
+            bool push(int v) {
+                items_.push_back(v);
+                return true;
+            }
+            bool pop() {
+                items_.pop_back();
+                return true;
+            }
+            int top() const { return items_.back(); }
+            int size() { return static_cast<int>(items_.size()); }
+        private:
+            std::vector<int> items_;
+            int capacity_;
+        };
+
+        void report(const Stack& s) {
+            std::cout << "size after 2 pops: " << s.size() << '\n';
+        }
+
+        int main() {
+            Stack s{3};
+            int pushed = 0;
+            for (int v : {10, 20, 30, 40}) if (s.push(v)) ++pushed;
+            std::cout << "pushed " << pushed << " of 4\n";
+            std::cout << "top: " << s.top() << '\n';
+            s.pop();
+            s.pop();
+            report(s);
+            Stack empty{1};
+            std::cout << std::boolalpha << "pop on empty: " << empty.pop() << '\n';
+        }
+      checks:
+        - { type: output, name: Correct output, expect: "pushed 3 of 4\ntop: 30\nsize after 2 pops: 1\npop on empty: false" }
+      hints:
+        - "`report` takes a `const Stack&`, so `size()` must be a `const` member function."
+        - "push must refuse (return false) when the stack is full; pop must return false when it's empty instead of calling pop_back."
+      solution: |
+        #include <iostream>
+        #include <vector>
+
+        class Stack {
+        public:
+            explicit Stack(int capacity) : capacity_(capacity) {}
+            bool push(int v) {
+                if (size() >= capacity_) return false;
+                items_.push_back(v);
+                return true;
+            }
+            bool pop() {
+                if (items_.empty()) return false;
+                items_.pop_back();
+                return true;
+            }
+            int top() const { return items_.back(); }
+            int size() const { return static_cast<int>(items_.size()); }
+        private:
+            std::vector<int> items_;
+            int capacity_;
+        };
+
+        void report(const Stack& s) {
+            std::cout << "size after 2 pops: " << s.size() << '\n';
+        }
+
+        int main() {
+            Stack s{3};
+            int pushed = 0;
+            for (int v : {10, 20, 30, 40}) if (s.push(v)) ++pushed;
+            std::cout << "pushed " << pushed << " of 4\n";
+            std::cout << "top: " << s.top() << '\n';
+            s.pop();
+            s.pop();
+            report(s);
+            Stack empty{1};
+            std::cout << std::boolalpha << "pop on empty: " << empty.pop() << '\n';
+        }
+
+  - id: cpp-quiz-classes
+    kind: quiz
+    title: "Quiz: classes"
+    objective: Check your understanding of classes.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What is the default access level of members in a `class`?"
+        choices: ["public", "private", "protected", "It depends on the compiler"]
+        answer: 1
+        explain: "class defaults to private, struct to public."
+      - q: "Why mark a method `const`?"
+        choices: ["It runs faster", "It promises not to change the object, so it can be called on const objects", "It makes the result constant", "It prevents overriding"]
+        answer: 1
+        explain: "Only const methods can be called through a const reference."
+      - q: "What does the member initialiser list `: x_(x)` do?"
+        choices: ["Calls a method x_", "Initialises member x_ with the parameter x before the constructor body runs", "Declares x_", "Compares x_ and x"]
+        answer: 1
+        explain: "Initialising in the list is preferred to assigning in the body."
+      - q: "What does a static data member belong to?"
+        choices: ["Each object separately", "The class as a whole, shared by all objects", "The main function", "The file"]
+        answer: 1
+        explain: "There's one copy shared by every object."
+      - q: "Why does operator<< for std::ostream return the stream?"
+        choices: ["To free memory", "So outputs can be chained: cout << a << b", "It's required for const", "To print a newline"]
+        answer: 1
+        explain: "Each << returns the stream for the next one."

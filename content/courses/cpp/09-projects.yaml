@@ -1,0 +1,815 @@
+id: cpp-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete multi-file programs — a bank ledger and a particle simulation — and a final assessment.
+lessons:
+  - id: cpp-project-bank
+    kind: project
+    title: "Project: bank ledger"
+    objective: Design classes with invariants, use containers and exceptions, and build a command interface.
+    minutes: 80
+    project:
+      entry: main.cpp
+      brief: |
+        You'll build a small bank that manages accounts and transfers, keeping a full transaction history.
+
+        - `bank.h` — the `Transaction` struct and the `Account` and `Bank` classes (declarations provided)
+        - `bank.cpp` — your implementation
+        - `main.cpp` — a command interface (milestone 3)
+
+        Money is stored in **cents** as `long` to avoid floating-point rounding errors.
+      files:
+        bank.h: |
+          #pragma once
+          #include <map>
+          #include <stdexcept>
+          #include <string>
+          #include <vector>
+
+          struct Transaction {
+              std::string kind;     // "deposit", "withdraw", "transfer-in" or "transfer-out"
+              long amount;          // in cents, always positive
+              long balance_after;
+          };
+
+          class Account {
+          public:
+              Account(int id, std::string owner);
+              int id() const;
+              const std::string& owner() const;
+              long balance() const;
+              const std::vector<Transaction>& history() const;
+              void deposit(long cents, const std::string& kind = "deposit");
+              void withdraw(long cents, const std::string& kind = "withdraw");
+          private:
+              int id_;
+              std::string owner_;
+              long balance_ = 0;
+              std::vector<Transaction> history_;
+          };
+
+          class Bank {
+          public:
+              int open(const std::string& owner);
+              Account& get(int id);
+              const Account& get(int id) const;
+              void transfer(int from, int to, long cents);
+              long total_deposits() const;
+              std::vector<int> richest(std::size_t n) const;
+          private:
+              std::map<int, Account> accounts_;
+              int next_id_ = 1;
+          };
+        bank.cpp: |
+          #include "bank.h"
+
+          // Milestones 1 and 2
+        main.cpp: |
+          #include <iostream>
+          #include "bank.h"
+
+          int main() {
+              // Milestone 3
+          }
+      steps:
+        - title: Accounts
+          instructions: |
+            Implement `Account` in `bank.cpp`:
+
+            - the constructor stores the id and owner; the balance starts at 0
+            - `deposit(cents, kind)` — throws `std::invalid_argument("amount must be positive")` if `cents <= 0`; otherwise adds to the balance and records a `Transaction{kind, cents, new_balance}`
+            - `withdraw(cents, kind)` — same positive check; throws `std::runtime_error("insufficient funds")` if the balance is too low (changing nothing); otherwise subtracts and records the transaction
+            - the four getters
+          checks:
+            - type: test
+              name: Deposits and withdrawals
+              code: |
+                Account a{7, "Ada"};
+                verify(a.id() == 7 && a.owner() == "Ada" && a.balance() == 0, "a new account has the id, owner and a zero balance");
+                a.deposit(5000);
+                a.withdraw(1200);
+                verify(a.balance() == 3800, "5000 - 1200 = 3800");
+                verify(a.history().size() == 2, "two transactions recorded");
+                verify(a.history()[1].kind == "withdraw" && a.history()[1].amount == 1200 && a.history()[1].balance_after == 3800, "the second transaction is a withdrawal of 1200 leaving 3800");
+            - type: test
+              name: Rules are enforced
+              code: |
+                Account a{1, "Bo"};
+                a.deposit(100);
+                std::string what;
+                try { a.withdraw(500); } catch (const std::runtime_error& e) { what = e.what(); }
+                verify(what == "insufficient funds" && a.balance() == 100 && a.history().size() == 1, "overdrawing throws \"insufficient funds\" and changes nothing");
+                bool threw = false;
+                try { a.deposit(0); } catch (const std::invalid_argument&) { threw = true; }
+                verify(threw, "a zero deposit throws std::invalid_argument");
+                threw = false;
+                try { a.withdraw(-5); } catch (const std::invalid_argument&) { threw = true; }
+                verify(threw, "a negative withdrawal throws std::invalid_argument");
+          hints:
+            - "Check the argument first: `if (cents <= 0) throw std::invalid_argument(\"amount must be positive\");`"
+            - "Record with `history_.push_back({kind, cents, balance_});` after updating the balance."
+          solution:
+            bank.cpp: |
+              #include "bank.h"
+
+              Account::Account(int id, std::string owner) : id_(id), owner_(std::move(owner)) {}
+              int Account::id() const { return id_; }
+              const std::string& Account::owner() const { return owner_; }
+              long Account::balance() const { return balance_; }
+              const std::vector<Transaction>& Account::history() const { return history_; }
+
+              void Account::deposit(long cents, const std::string& kind) {
+                  if (cents <= 0) throw std::invalid_argument("amount must be positive");
+                  balance_ += cents;
+                  history_.push_back({kind, cents, balance_});
+              }
+
+              void Account::withdraw(long cents, const std::string& kind) {
+                  if (cents <= 0) throw std::invalid_argument("amount must be positive");
+                  if (cents > balance_) throw std::runtime_error("insufficient funds");
+                  balance_ -= cents;
+                  history_.push_back({kind, cents, balance_});
+              }
+        - title: The bank
+          instructions: |
+            Implement `Bank`:
+
+            - `open(owner)` — creates an account with ids 1, 2, 3… and returns the id (`accounts_.emplace(id, Account{id, owner})`)
+            - `get(id)` (both versions) — throws `std::out_of_range("no such account")` for unknown ids
+            - `transfer(from, to, cents)` — throws `std::invalid_argument("same account")` if `from == to`; otherwise withdraws from `from` with kind `"transfer-out"` and deposits into `to` with kind `"transfer-in"`. If anything throws (unknown account, insufficient funds), **neither** account may change — look up both accounts *before* moving any money.
+            - `total_deposits()` — the sum of all balances
+            - `richest(n)` — the ids of the `n` accounts with the highest balances, highest first; equal balances by lower id first; fewer if there aren't `n` accounts
+          checks:
+            - type: test
+              name: Opening and looking up
+              code: |
+                Bank b;
+                int a = b.open("Ada"), c = b.open("Cy");
+                verify(a == 1 && c == 2, "ids start at 1");
+                verify(b.get(2).owner() == "Cy", "get returns the account");
+                bool threw = false;
+                try { b.get(99); } catch (const std::out_of_range&) { threw = true; }
+                verify(threw, "unknown ids throw std::out_of_range");
+            - type: test
+              name: Transfers are all-or-nothing
+              code: |
+                Bank b;
+                int a = b.open("A"), c = b.open("C");
+                b.get(a).deposit(1000);
+                b.transfer(a, c, 300);
+                verify(b.get(a).balance() == 700 && b.get(c).balance() == 300, "transfer moves 300 from A to C");
+                verify(b.get(c).history().back().kind == "transfer-in", "the receiver records a transfer-in");
+                try { b.transfer(a, 42, 100); } catch (const std::exception&) {}
+                verify(b.get(a).balance() == 700, "a transfer to an unknown account changes nothing");
+                try { b.transfer(c, a, 5000); } catch (const std::exception&) {}
+                verify(b.get(a).balance() == 700 && b.get(c).balance() == 300, "a failed transfer changes neither account");
+                bool threw = false;
+                try { b.transfer(a, a, 1); } catch (const std::invalid_argument&) { threw = true; }
+                verify(threw, "transferring to the same account throws std::invalid_argument");
+            - type: test
+              name: Totals and rankings
+              code: |
+                Bank b;
+                for (const char* n : {"a", "b", "c", "d"}) b.open(n);
+                b.get(1).deposit(500);
+                b.get(2).deposit(900);
+                b.get(3).deposit(500);
+                verify(b.total_deposits() == 1900, "total of all balances is 1900");
+                verify(b.richest(3) == std::vector<int>({2, 1, 3}), "richest(3) is 2, then 1 and 3 (equal balances by id)");
+                verify(b.richest(10).size() == 4, "asking for more than exist returns all of them");
+          hints:
+            - "get: `auto it = accounts_.find(id); if (it == accounts_.end()) throw std::out_of_range(\"no such account\"); return it->second;`"
+            - "transfer: `Account& src = get(from); Account& dst = get(to);` first — that throws before anything changes. Then withdraw, then deposit (withdraw throws on insufficient funds before changing anything)."
+          solution:
+            bank.cpp: |
+              #include "bank.h"
+              #include <algorithm>
+
+              Account::Account(int id, std::string owner) : id_(id), owner_(std::move(owner)) {}
+              int Account::id() const { return id_; }
+              const std::string& Account::owner() const { return owner_; }
+              long Account::balance() const { return balance_; }
+              const std::vector<Transaction>& Account::history() const { return history_; }
+
+              void Account::deposit(long cents, const std::string& kind) {
+                  if (cents <= 0) throw std::invalid_argument("amount must be positive");
+                  balance_ += cents;
+                  history_.push_back({kind, cents, balance_});
+              }
+
+              void Account::withdraw(long cents, const std::string& kind) {
+                  if (cents <= 0) throw std::invalid_argument("amount must be positive");
+                  if (cents > balance_) throw std::runtime_error("insufficient funds");
+                  balance_ -= cents;
+                  history_.push_back({kind, cents, balance_});
+              }
+
+              int Bank::open(const std::string& owner) {
+                  int id = next_id_++;
+                  accounts_.emplace(id, Account{id, owner});
+                  return id;
+              }
+
+              Account& Bank::get(int id) {
+                  auto it = accounts_.find(id);
+                  if (it == accounts_.end()) throw std::out_of_range("no such account");
+                  return it->second;
+              }
+
+              const Account& Bank::get(int id) const {
+                  auto it = accounts_.find(id);
+                  if (it == accounts_.end()) throw std::out_of_range("no such account");
+                  return it->second;
+              }
+
+              void Bank::transfer(int from, int to, long cents) {
+                  if (from == to) throw std::invalid_argument("same account");
+                  Account& src = get(from);
+                  Account& dst = get(to);
+                  src.withdraw(cents, "transfer-out");
+                  dst.deposit(cents, "transfer-in");
+              }
+
+              long Bank::total_deposits() const {
+                  long total = 0;
+                  for (const auto& [id, acc] : accounts_) total += acc.balance();
+                  return total;
+              }
+
+              std::vector<int> Bank::richest(std::size_t n) const {
+                  std::vector<const Account*> all;
+                  for (const auto& [id, acc] : accounts_) all.push_back(&acc);
+                  std::stable_sort(all.begin(), all.end(), [](const Account* a, const Account* b) { return a->balance() > b->balance(); });
+                  std::vector<int> ids;
+                  for (std::size_t i = 0; i < all.size() && i < n; ++i) ids.push_back(all[i]->id());
+                  return ids;
+              }
+        - title: Command interface
+          instructions: |
+            Write `main.cpp`. Read commands until the input ends and print the result of each:
+
+            | Command | Output |
+            |---|---|
+            | `open NAME` | `opened #ID for NAME` |
+            | `deposit ID CENTS` | `#ID balance CENTS` |
+            | `withdraw ID CENTS` | `#ID balance CENTS` |
+            | `transfer FROM TO CENTS` | `ok` |
+            | `history ID` | one line per transaction: `KIND AMOUNT -> BALANCE` |
+            | `top N` | the ids from `richest(N)` separated by spaces |
+
+            If a command throws, print `error: ` followed by the exception's `what()` and carry on.
+          checks:
+            - type: output
+              name: A session with errors
+              stdin: "open Ada\nopen Bo\ndeposit 1 5000\nwithdraw 1 99999\ntransfer 1 2 1500\nwithdraw 2 500\nhistory 2\ntransfer 2 7 1\ndeposit 2 -3\ntop 2\n"
+              expect: "opened #1 for Ada\nopened #2 for Bo\n#1 balance 5000\nerror: insufficient funds\nok\n#2 balance 1000\ntransfer-in 1500 -> 1500\nwithdraw 500 -> 1000\nerror: no such account\nerror: amount must be positive\n1 2"
+          hints:
+            - "Read the command word with `while (std::cin >> cmd)`, then the arguments for that command, all inside one `try { ... } catch (const std::exception& e) { std::cout << \"error: \" << e.what() << '\\n'; }`."
+            - "For `top`, print the ids with a space between them (not after the last one)."
+          solution:
+            main.cpp: |
+              #include <iostream>
+              #include "bank.h"
+
+              int main() {
+                  Bank bank;
+                  std::string cmd;
+                  while (std::cin >> cmd) {
+                      try {
+                          if (cmd == "open") {
+                              std::string name;
+                              std::cin >> name;
+                              int id = bank.open(name);
+                              std::cout << "opened #" << id << " for " << name << '\n';
+                          } else if (cmd == "deposit" || cmd == "withdraw") {
+                              int id;
+                              long cents;
+                              std::cin >> id >> cents;
+                              Account& acc = bank.get(id);
+                              if (cmd == "deposit") acc.deposit(cents);
+                              else acc.withdraw(cents);
+                              std::cout << '#' << id << " balance " << acc.balance() << '\n';
+                          } else if (cmd == "transfer") {
+                              int from, to;
+                              long cents;
+                              std::cin >> from >> to >> cents;
+                              bank.transfer(from, to, cents);
+                              std::cout << "ok\n";
+                          } else if (cmd == "history") {
+                              int id;
+                              std::cin >> id;
+                              for (const auto& t : bank.get(id).history()) std::cout << t.kind << ' ' << t.amount << " -> " << t.balance_after << '\n';
+                          } else if (cmd == "top") {
+                              std::size_t n;
+                              std::cin >> n;
+                              auto ids = bank.richest(n);
+                              for (std::size_t i = 0; i < ids.size(); ++i) std::cout << (i ? " " : "") << ids[i];
+                              std::cout << '\n';
+                          }
+                      } catch (const std::exception& e) {
+                          std::cout << "error: " << e.what() << '\n';
+                      }
+                  }
+              }
+
+  - id: cpp-project-particles
+    kind: project
+    title: "Project: particle simulation"
+    objective: Combine operator overloading, classes, containers and algorithms in a physics simulation.
+    minutes: 75
+    project:
+      entry: main.cpp
+      brief: |
+        You'll simulate particles moving under gravity and bouncing inside a box — the core of every game physics engine.
+
+        - `vec2.h` — a 2D vector type with operators (milestone 1)
+        - `world.h` / `world.cpp` — particles and the world that updates them (milestones 2–3)
+        - `main.cpp` — runs the simulation and prints a summary (milestone 3)
+
+        Each step of the simulation advances time by `dt` seconds:
+
+        1. velocity += gravity × dt
+        2. position += velocity × dt
+        3. if a particle leaves the box, put it back on the edge and reverse (and dampen) that component of its velocity
+      files:
+        vec2.h: |
+          #pragma once
+          #include <cmath>
+
+          // Milestone 1: struct Vec2
+        world.h: |
+          #pragma once
+          #include <vector>
+          #include "vec2.h"
+
+          // Milestone 2: struct Particle and class World
+        world.cpp: |
+          #include "world.h"
+        main.cpp: |
+          #include <iostream>
+          #include "world.h"
+
+          int main() {
+          }
+      steps:
+        - title: Vector maths
+          instructions: |
+            In `vec2.h` write `struct Vec2 { double x = 0, y = 0; };` with:
+
+            - `+`, `-` (two vectors), `*` (vector × double **and** double × vector), `+=`
+            - `==` (defaulted is fine)
+            - `double length() const`
+            - `Vec2 normalised() const` — the same direction with length 1, or `{0, 0}` for the zero vector
+
+            Since this is a header, mark free functions `inline`.
+          checks:
+            - type: test
+              name: Arithmetic
+              code: |
+                Vec2 a{1, 2}, b{3, -1};
+                verify(a + b == Vec2{4, 1} && a - b == Vec2{-2, 3}, "addition and subtraction");
+                verify(a * 2.0 == Vec2{2, 4} && 2.0 * a == Vec2{2, 4}, "scaling works on both sides");
+                a += b;
+                verify(a == Vec2{4, 1}, "+= adds in place");
+            - type: test
+              name: Length and normalising
+              code: |
+                Vec2 v{3, 4};
+                verify(v.length() == 5.0, "the length of (3, 4) is 5");
+                Vec2 n = v.normalised();
+                verify(std::abs(n.x - 0.6) < 1e-12 && std::abs(n.y - 0.8) < 1e-12, "normalised (3, 4) is (0.6, 0.8)");
+                verify(Vec2{}.normalised() == Vec2{0, 0}, "the zero vector normalises to itself");
+          hints:
+            - "Inside the struct: `Vec2& operator+=(const Vec2& o) { x += o.x; y += o.y; return *this; }` and `bool operator==(const Vec2&) const = default;`"
+            - "Free functions: `inline Vec2 operator*(Vec2 v, double k) { return {v.x * k, v.y * k}; }` and `inline Vec2 operator*(double k, Vec2 v) { return v * k; }`"
+          solution:
+            vec2.h: |
+              #pragma once
+              #include <cmath>
+
+              struct Vec2 {
+                  double x = 0, y = 0;
+
+                  Vec2& operator+=(const Vec2& o) { x += o.x; y += o.y; return *this; }
+                  bool operator==(const Vec2&) const = default;
+                  double length() const { return std::sqrt(x * x + y * y); }
+                  Vec2 normalised() const {
+                      double len = length();
+                      if (len == 0) return {0, 0};
+                      return {x / len, y / len};
+                  }
+              };
+
+              inline Vec2 operator+(Vec2 a, const Vec2& b) { return a += b; }
+              inline Vec2 operator-(const Vec2& a, const Vec2& b) { return {a.x - b.x, a.y - b.y}; }
+              inline Vec2 operator*(const Vec2& v, double k) { return {v.x * k, v.y * k}; }
+              inline Vec2 operator*(double k, const Vec2& v) { return v * k; }
+        - title: Particles and the world
+          instructions: |
+            In `world.h` declare:
+
+            ```cpp
+            struct Particle {
+                Vec2 pos;
+                Vec2 vel;
+            };
+
+            class World {
+            public:
+                World(double width, double height, Vec2 gravity, double bounce);
+                void add(const Particle& p);
+                void step(double dt);
+                const std::vector<Particle>& particles() const;
+            private:
+                double width_, height_;
+                Vec2 gravity_;
+                double bounce_;          // fraction of speed kept after hitting a wall, e.g. 0.8
+                std::vector<Particle> particles_;
+            };
+            ```
+
+            and implement it in `world.cpp`. In `step`, for each particle: update velocity, then position, then handle each wall (`x < 0`, `x > width`, `y < 0`, `y > height`): clamp the position onto that wall and set that velocity component to `-component * bounce`.
+          checks:
+            - type: test
+              name: Free fall
+              code: |
+                World w{100, 100, Vec2{0, -10}, 0.5};
+                w.add(Particle{Vec2{50, 50}, Vec2{2, 0}});
+                w.step(1.0);
+                const Particle& p = w.particles()[0];
+                verify(p.vel == Vec2{2, -10}, "after 1 s the velocity should be (2, -10)");
+                verify(p.pos == Vec2{52, 40}, "the position uses the updated velocity: (52, 40)");
+            - type: test
+              name: Bouncing off the floor and walls
+              code: |
+                World w{10, 10, Vec2{0, 0}, 0.5};
+                w.add(Particle{Vec2{1, 1}, Vec2{0, -4}});
+                w.add(Particle{Vec2{9, 5}, Vec2{4, 0}});
+                w.step(1.0);
+                const auto& ps = w.particles();
+                verify(ps[0].pos.y == 0 && ps[0].vel.y == 2, "hitting the floor clamps y to 0 and reverses and halves vy");
+                verify(ps[1].pos.x == 10 && ps[1].vel.x == -2, "hitting the right wall clamps x to 10 and reverses and halves vx");
+          hints:
+            - "For the floor: `if (p.pos.y < 0) { p.pos.y = 0; p.vel.y = -p.vel.y * bounce_; }` — and similarly for the other three walls."
+            - "Loop over particles by reference: `for (Particle& p : particles_)`."
+          solution:
+            world.h: |
+              #pragma once
+              #include <vector>
+              #include "vec2.h"
+
+              struct Particle {
+                  Vec2 pos;
+                  Vec2 vel;
+              };
+
+              class World {
+              public:
+                  World(double width, double height, Vec2 gravity, double bounce);
+                  void add(const Particle& p);
+                  void step(double dt);
+                  const std::vector<Particle>& particles() const;
+              private:
+                  double width_, height_;
+                  Vec2 gravity_;
+                  double bounce_;
+                  std::vector<Particle> particles_;
+              };
+            world.cpp: |
+              #include "world.h"
+
+              World::World(double width, double height, Vec2 gravity, double bounce)
+                  : width_(width), height_(height), gravity_(gravity), bounce_(bounce) {}
+
+              void World::add(const Particle& p) { particles_.push_back(p); }
+
+              const std::vector<Particle>& World::particles() const { return particles_; }
+
+              void World::step(double dt) {
+                  for (Particle& p : particles_) {
+                      p.vel += gravity_ * dt;
+                      p.pos += p.vel * dt;
+                      if (p.pos.x < 0) { p.pos.x = 0; p.vel.x = -p.vel.x * bounce_; }
+                      if (p.pos.x > width_) { p.pos.x = width_; p.vel.x = -p.vel.x * bounce_; }
+                      if (p.pos.y < 0) { p.pos.y = 0; p.vel.y = -p.vel.y * bounce_; }
+                      if (p.pos.y > height_) { p.pos.y = height_; p.vel.y = -p.vel.y * bounce_; }
+                  }
+              }
+        - title: Statistics and the simulation run
+          instructions: |
+            Add two methods to `World`:
+
+            - `Vec2 centre_of_mass() const` — the average position (`{0, 0}` with no particles)
+            - `double max_speed() const` — the largest velocity length (0 with no particles)
+
+            Then write `main.cpp`: create a `World{20, 20, Vec2{0, -9.8}, 0.8}`, add particles at positions `(i, 10 + i)` with velocity `(1, 0)` for `i = 0..4`, run **50 steps of 0.1 s**, and print (2 decimal places, using `std::fixed` and `std::setprecision(2)`):
+
+            ```
+            particles: 5
+            centre: (X, Y)
+            max speed: S
+            ```
+          checks:
+            - type: test
+              name: Statistics
+              code: |
+                World w{10, 10, Vec2{0, 0}, 1.0};
+                verify(w.centre_of_mass() == Vec2{0, 0} && w.max_speed() == 0, "an empty world has centre (0, 0) and max speed 0");
+                w.add(Particle{Vec2{2, 2}, Vec2{3, 4}});
+                w.add(Particle{Vec2{4, 6}, Vec2{0, 1}});
+                verify(w.centre_of_mass() == Vec2{3, 4}, "the centre of (2, 2) and (4, 6) is (3, 4)");
+                verify(w.max_speed() == 5, "the fastest particle moves at 5");
+            - type: output
+              name: The simulation summary
+              expect: "particles: 5\ncentre: (7.00, 3.62)\nmax speed: 5.35"
+          hints:
+            - "centre_of_mass: add up all positions with `+=`, then multiply by `1.0 / particles_.size()`."
+            - "In main: `for (int i = 0; i < 5; ++i) world.add(Particle{Vec2{double(i), 10.0 + i}, Vec2{1, 0}});` then `for (int s = 0; s < 50; ++s) world.step(0.1);`"
+          solution:
+            world.h: |
+              #pragma once
+              #include <vector>
+              #include "vec2.h"
+
+              struct Particle {
+                  Vec2 pos;
+                  Vec2 vel;
+              };
+
+              class World {
+              public:
+                  World(double width, double height, Vec2 gravity, double bounce);
+                  void add(const Particle& p);
+                  void step(double dt);
+                  const std::vector<Particle>& particles() const;
+                  Vec2 centre_of_mass() const;
+                  double max_speed() const;
+              private:
+                  double width_, height_;
+                  Vec2 gravity_;
+                  double bounce_;
+                  std::vector<Particle> particles_;
+              };
+            world.cpp: |
+              #include "world.h"
+              #include <algorithm>
+
+              World::World(double width, double height, Vec2 gravity, double bounce)
+                  : width_(width), height_(height), gravity_(gravity), bounce_(bounce) {}
+
+              void World::add(const Particle& p) { particles_.push_back(p); }
+
+              const std::vector<Particle>& World::particles() const { return particles_; }
+
+              void World::step(double dt) {
+                  for (Particle& p : particles_) {
+                      p.vel += gravity_ * dt;
+                      p.pos += p.vel * dt;
+                      if (p.pos.x < 0) { p.pos.x = 0; p.vel.x = -p.vel.x * bounce_; }
+                      if (p.pos.x > width_) { p.pos.x = width_; p.vel.x = -p.vel.x * bounce_; }
+                      if (p.pos.y < 0) { p.pos.y = 0; p.vel.y = -p.vel.y * bounce_; }
+                      if (p.pos.y > height_) { p.pos.y = height_; p.vel.y = -p.vel.y * bounce_; }
+                  }
+              }
+
+              Vec2 World::centre_of_mass() const {
+                  if (particles_.empty()) return {0, 0};
+                  Vec2 sum;
+                  for (const Particle& p : particles_) sum += p.pos;
+                  return sum * (1.0 / particles_.size());
+              }
+
+              double World::max_speed() const {
+                  double best = 0;
+                  for (const Particle& p : particles_) best = std::max(best, p.vel.length());
+                  return best;
+              }
+            main.cpp: |
+              #include <iomanip>
+              #include <iostream>
+              #include "world.h"
+
+              int main() {
+                  World world{20, 20, Vec2{0, -9.8}, 0.8};
+                  for (int i = 0; i < 5; ++i) world.add(Particle{Vec2{double(i), 10.0 + i}, Vec2{1, 0}});
+                  for (int s = 0; s < 50; ++s) world.step(0.1);
+                  Vec2 c = world.centre_of_mass();
+                  std::cout << std::fixed << std::setprecision(2);
+                  std::cout << "particles: " << world.particles().size() << '\n';
+                  std::cout << "centre: (" << c.x << ", " << c.y << ")\n";
+                  std::cout << "max speed: " << world.max_speed() << '\n';
+              }
+
+  - id: cpp-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 45
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "Which is the best parameter type for a function that reads a large std::vector<std::string> without changing it?"
+        choices: ["std::vector<std::string>", "std::vector<std::string>&", "const std::vector<std::string>&", "std::vector<std::string>*"]
+        answer: 2
+        explain: "No copy, and no accidental modification."
+      - q: "What happens to a std::unique_ptr's object when the unique_ptr is destroyed?"
+        choices: ["Nothing", "It is deleted", "It moves to a shared_ptr", "It leaks"]
+        answer: 1
+        explain: "unique_ptr owns its object and deletes it in its destructor."
+      - q: "Which container keeps unique keys in sorted order with values?"
+        choices: ["std::vector", "std::map", "std::unordered_map", "std::set"]
+        answer: 1
+        explain: "std::map is an ordered key-value container."
+      - q: "What is RAII?"
+        choices: ["A compiler optimisation", "Tying a resource's lifetime to an object so its destructor releases it", "A type of exception", "Random access iteration"]
+        answer: 1
+        explain: "It's the foundation of exception-safe C++."
+      - q: "What does `virtual` on a member function enable?"
+        choices: ["Faster calls", "Calling the derived class's version through a base reference or pointer", "Making the function private", "Templates"]
+        answer: 1
+        explain: "That's dynamic dispatch (polymorphism)."
+      - q: "In `std::sort(v.begin(), v.end(), cmp)`, what should cmp(a, b) return?"
+        choices: ["The larger value", "true if a should come before b", "-1, 0 or 1", "true if a equals b"]
+        answer: 1
+        explain: "The comparator is a strict 'less than' in the order you want."
+      - q: "What does `[x]` capture in a lambda?"
+        choices: ["x by reference", "A copy of x", "Nothing", "Every variable"]
+        answer: 1
+        explain: "Captures without & are copies."
+      - q: "Which is true about templates?"
+        choices: ["They run slower than normal functions", "The compiler generates code for each type they're used with", "They can only be used with numbers", "They must be in .cpp files"]
+        answer: 1
+        explain: "Each instantiation is compiled for its types, so there's no run-time cost."
+    tasks:
+      - title: Word frequency
+        prompt: |
+          Write `std::vector<std::pair<std::string, int>> top_words(const std::string& text, std::size_t n)` that splits `text` on whitespace, lowercases each word, strips any non-letter characters from both ends, ignores words that become empty, counts them, and returns the `n` most frequent as `{word, count}` pairs — highest count first, ties alphabetically.
+        starter: |
+          #include <algorithm>
+          #include <cctype>
+          #include <iostream>
+          #include <map>
+          #include <sstream>
+          #include <string>
+          #include <vector>
+
+          int main() {
+          }
+        checks:
+          - type: test
+            name: Counts and orders words
+            code: |
+              auto r = top_words("The cat and THE dog. The cat!", 3);
+              std::vector<std::pair<std::string, int>> want{{"the", 3}, {"cat", 2}, {"and", 1}};
+              verify(r == want, "expected {the,3}, {cat,2}, {and,1}");
+              verify(top_words("", 5).empty(), "empty text gives no words");
+              verify(top_words("b a", 5).size() == 2 && top_words("b a", 5)[0].first == "a", "ties are alphabetical");
+        hints:
+          - "Count into a std::map<std::string, int>, then copy into a vector of pairs and sort with a comparator on (count desc, word asc)."
+          - "Strip ends with a loop: while the word isn't empty and its first char isn't a letter, erase it; same for the back."
+        solution: |
+          #include <algorithm>
+          #include <cctype>
+          #include <iostream>
+          #include <map>
+          #include <sstream>
+          #include <string>
+          #include <vector>
+
+          std::vector<std::pair<std::string, int>> top_words(const std::string& text, std::size_t n) {
+              std::map<std::string, int> counts;
+              std::istringstream in(text);
+              std::string w;
+              while (in >> w) {
+                  for (char& c : w) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                  while (!w.empty() && !std::isalpha(static_cast<unsigned char>(w.front()))) w.erase(w.begin());
+                  while (!w.empty() && !std::isalpha(static_cast<unsigned char>(w.back()))) w.pop_back();
+                  if (!w.empty()) ++counts[w];
+              }
+              std::vector<std::pair<std::string, int>> all(counts.begin(), counts.end());
+              std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) {
+                  if (a.second != b.second) return a.second > b.second;
+                  return a.first < b.first;
+              });
+              if (all.size() > n) all.resize(n);
+              return all;
+          }
+
+          int main() {
+          }
+      - title: Matrix class
+        prompt: |
+          Write a class `Matrix` storing `double`s in a `std::vector<double>` (row by row):
+
+          - `Matrix(std::size_t rows, std::size_t cols)` — all zeros
+          - `double& at(std::size_t r, std::size_t c)` and a `const` version — throw `std::out_of_range` for bad indexes
+          - `std::size_t rows() const`, `std::size_t cols() const`
+          - `Matrix operator*(const Matrix& a, const Matrix& b)` (a free function) — matrix multiplication; throws `std::invalid_argument` if `a.cols() != b.rows()`
+        starter: |
+          #include <iostream>
+          #include <stdexcept>
+          #include <vector>
+
+          int main() {
+          }
+        checks:
+          - type: test
+            name: Storage and bounds
+            code: |
+              Matrix m{2, 3};
+              verify(m.rows() == 2 && m.cols() == 3 && m.at(1, 2) == 0, "a new 2x3 matrix is all zeros");
+              m.at(1, 2) = 7.5;
+              const Matrix& cm = m;
+              verify(cm.at(1, 2) == 7.5, "at() returns a reference that can be written and read through const");
+              bool threw = false;
+              try { m.at(2, 0); } catch (const std::out_of_range&) { threw = true; }
+              verify(threw, "a bad row index throws std::out_of_range");
+          - type: test
+            name: Multiplication
+            code: |
+              Matrix a{2, 2}, b{2, 2};
+              a.at(0, 0) = 1; a.at(0, 1) = 2; a.at(1, 0) = 3; a.at(1, 1) = 4;
+              b.at(0, 0) = 5; b.at(0, 1) = 6; b.at(1, 0) = 7; b.at(1, 1) = 8;
+              Matrix c = a * b;
+              verify(c.at(0, 0) == 19 && c.at(0, 1) == 22 && c.at(1, 0) == 43 && c.at(1, 1) == 50, "[[1,2],[3,4]] * [[5,6],[7,8]] = [[19,22],[43,50]]");
+              bool threw = false;
+              try { Matrix bad = Matrix{2, 3} * Matrix{2, 3}; } catch (const std::invalid_argument&) { threw = true; }
+              verify(threw, "incompatible sizes throw std::invalid_argument");
+        hints:
+          - "Element (r, c) lives at index `r * cols_ + c`."
+          - "Multiplication: `result.at(i, j) = sum over k of a.at(i, k) * b.at(k, j)`."
+        solution: |
+          #include <iostream>
+          #include <stdexcept>
+          #include <vector>
+
+          class Matrix {
+          public:
+              Matrix(std::size_t rows, std::size_t cols) : rows_(rows), cols_(cols), data_(rows * cols, 0.0) {}
+              double& at(std::size_t r, std::size_t c) {
+                  if (r >= rows_ || c >= cols_) throw std::out_of_range("bad index");
+                  return data_[r * cols_ + c];
+              }
+              double at(std::size_t r, std::size_t c) const {
+                  if (r >= rows_ || c >= cols_) throw std::out_of_range("bad index");
+                  return data_[r * cols_ + c];
+              }
+              std::size_t rows() const { return rows_; }
+              std::size_t cols() const { return cols_; }
+          private:
+              std::size_t rows_, cols_;
+              std::vector<double> data_;
+          };
+
+          Matrix operator*(const Matrix& a, const Matrix& b) {
+              if (a.cols() != b.rows()) throw std::invalid_argument("incompatible sizes");
+              Matrix out{a.rows(), b.cols()};
+              for (std::size_t i = 0; i < a.rows(); ++i)
+                  for (std::size_t j = 0; j < b.cols(); ++j) {
+                      double sum = 0;
+                      for (std::size_t k = 0; k < a.cols(); ++k) sum += a.at(i, k) * b.at(k, j);
+                      out.at(i, j) = sum;
+                  }
+              return out;
+          }
+
+          int main() {
+          }
+      - title: Generic filtering
+        prompt: |
+          Write a function template `filter(const std::vector<T>& v, Pred pred)` that returns a new `std::vector<T>` containing the elements for which `pred(element)` is true, in order. It must work with any element type and any callable (lambdas, functions).
+        starter: |
+          #include <iostream>
+          #include <string>
+          #include <vector>
+
+          int main() {
+          }
+        checks:
+          - type: test
+            name: Works with different types and predicates
+            code: |
+              auto evens = filter(std::vector<int>{1, 2, 3, 4, 6}, [](int x) { return x % 2 == 0; });
+              verify(evens == std::vector<int>({2, 4, 6}), "filtering evens from {1,2,3,4,6}");
+              auto longw = filter(std::vector<std::string>{"a", "abcd", "xyz"}, [](const std::string& s) { return s.size() > 2; });
+              verify(longw == std::vector<std::string>({"abcd", "xyz"}), "filtering strings longer than 2");
+              int limit = 10;
+              auto big = filter(std::vector<double>{3.5, 12.0, 10.0}, [limit](double d) { return d > limit; });
+              verify(big == std::vector<double>({12.0}), "a capturing lambda works too");
+        hints:
+          - "`template <typename T, typename Pred> std::vector<T> filter(const std::vector<T>& v, Pred pred)`"
+          - "Loop over v and `push_back` the elements where `pred(x)` is true."
+        solution: |
+          #include <iostream>
+          #include <string>
+          #include <vector>
+
+          template <typename T, typename Pred>
+          std::vector<T> filter(const std::vector<T>& v, Pred pred) {
+              std::vector<T> out;
+              for (const T& x : v) if (pred(x)) out.push_back(x);
+              return out;
+          }
+
+          int main() {
+          }

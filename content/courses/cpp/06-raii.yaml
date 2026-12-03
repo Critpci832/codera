@@ -1,0 +1,566 @@
+id: cpp-raii
+title: Lifetimes, inheritance and smart pointers
+level: advanced
+summary: Destructors and RAII, inheritance and virtual functions, and owning heap objects with unique_ptr and shared_ptr.
+lessons:
+  - id: cpp-raii-basics
+    kind: lesson
+    title: Destructors and RAII
+    objective: Tie resource lifetimes to object lifetimes with constructors and destructors.
+    minutes: 15
+    body: |
+      A **destructor** `~ClassName()` runs automatically when an object's lifetime ends — when it goes out of scope, or when its owner is destroyed. Objects are destroyed in the **reverse** order they were created.
+
+      **RAII** ("Resource Acquisition Is Initialisation") is the most important idea in C++: acquire a resource in a constructor and release it in the destructor. Then the resource can never leak, even if an exception is thrown.
+
+      ```cpp
+      class Timer {
+      public:
+          explicit Timer(std::string label) : label_(std::move(label)) { std::cout << "start " << label_ << '\n'; }
+          ~Timer() { std::cout << "stop " << label_ << '\n'; }
+      private:
+          std::string label_;
+      };
+
+      void work() {
+          Timer t{"work"};     // "start work"
+          // ... even if this throws ...
+      }                        // "stop work" — guaranteed
+      ```
+
+      The standard library is built on RAII: `std::string`, `std::vector`, `std::fstream` and smart pointers all clean up after themselves. That's why modern C++ code almost never calls `new`/`delete` or `malloc`/`free` directly.
+
+      **Rule of zero:** if your class only holds RAII members (strings, vectors, smart pointers), you don't need to write a destructor, copy constructor or assignment operator at all — the defaults do the right thing.
+    example:
+      code: |
+        #include <iostream>
+        #include <string>
+
+        class Noisy {
+        public:
+            explicit Noisy(std::string n) : name_(std::move(n)) { std::cout << "  + " << name_ << '\n'; }
+            ~Noisy() { std::cout << "  - " << name_ << '\n'; }
+        private:
+            std::string name_;
+        };
+
+        int main() {
+            std::cout << "enter main\n";
+            Noisy a{"a"};
+            {
+                Noisy b{"b"};
+                Noisy c{"c"};
+                std::cout << "leaving inner block\n";
+            }
+            std::cout << "leaving main\n";
+        }
+    terms:
+      - { term: destructor, meaning: "A member function ~T() that runs automatically when an object is destroyed." }
+      - { term: RAII, meaning: "Owning a resource through an object whose destructor releases it." }
+    exercise:
+      prompt: |
+        Write a class `ScopedLog` that records events in a shared `std::vector<std::string>&` it receives in its constructor:
+
+        - the constructor `ScopedLog(std::vector<std::string>& log, std::string name)` appends `"enter NAME"`
+        - the destructor appends `"exit NAME"`
+        - `void note(const std::string& msg)` appends `"NAME: MSG"`
+
+        Store the log as a reference member (`std::vector<std::string>& log_;`).
+      starter: |
+        #include <iostream>
+        #include <string>
+        #include <vector>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: Enter and exit in the right order
+          code: |
+            std::vector<std::string> log;
+            {
+                ScopedLog outer{log, "outer"};
+                {
+                    ScopedLog inner{log, "inner"};
+                    inner.note("working");
+                }
+                outer.note("done");
+            }
+            std::vector<std::string> want{"enter outer", "enter inner", "inner: working", "exit inner", "outer: done", "exit outer"};
+            verify(log == want, "the log should be: enter outer, enter inner, inner: working, exit inner, outer: done, exit outer");
+        - type: test
+          name: Exit is logged even when an exception is thrown
+          code: |
+            std::vector<std::string> log;
+            try {
+                ScopedLog s{log, "risky"};
+                throw std::runtime_error("boom");
+            } catch (const std::exception&) {}
+            verify(log.size() == 2 && log[1] == "exit risky", "the destructor should still log \"exit risky\" during stack unwinding");
+      hints:
+        - "Initialise both members in the initialiser list: `: log_(log), name_(std::move(name))` and push the enter message in the constructor body."
+        - "The destructor is `~ScopedLog() { log_.push_back(\"exit \" + name_); }`"
+      solution: |
+        #include <iostream>
+        #include <string>
+        #include <vector>
+
+        class ScopedLog {
+        public:
+            ScopedLog(std::vector<std::string>& log, std::string name) : log_(log), name_(std::move(name)) {
+                log_.push_back("enter " + name_);
+            }
+            ~ScopedLog() { log_.push_back("exit " + name_); }
+            void note(const std::string& msg) { log_.push_back(name_ + ": " + msg); }
+        private:
+            std::vector<std::string>& log_;
+            std::string name_;
+        };
+
+        int main() {
+            std::vector<std::string> log;
+            { ScopedLog s{log, "demo"}; s.note("hi"); }
+            for (const auto& line : log) std::cout << line << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <string>
+          #include <vector>
+
+          class ScopedLog {
+          public:
+              ScopedLog(std::vector<std::string>& log, std::string name) : log_(log), name_(std::move(name)) { log_.push_back("enter " + name_); }
+              void note(const std::string& msg) { log_.push_back(name_ + ": " + msg); }
+              void close() { log_.push_back("exit " + name_); }
+          private:
+              std::vector<std::string>& log_;
+              std::string name_;
+          };
+          int main() {}
+
+  - id: cpp-inheritance
+    kind: lesson
+    title: Inheritance and virtual functions
+    objective: Model "is-a" relationships and call derived behaviour through base references.
+    minutes: 16
+    body: |
+      A **derived** class extends a **base** class:
+
+      ```cpp
+      class Shape {
+      public:
+          virtual ~Shape() = default;           // ALWAYS virtual in a base class
+          virtual double area() const = 0;      // pure virtual: derived classes must implement it
+          virtual std::string name() const { return "shape"; }
+      };
+
+      class Circle : public Shape {
+      public:
+          explicit Circle(double r) : r_(r) {}
+          double area() const override { return 3.14159265 * r_ * r_; }
+          std::string name() const override { return "circle"; }
+      private:
+          double r_;
+      };
+      ```
+
+      - `virtual` means "look up the real type at run time". Calling `shape.area()` through a `Shape&` or `Shape*` runs `Circle::area` if the object is a circle. This is **polymorphism**.
+      - `= 0` makes a function **pure virtual**, and the class **abstract**: you can't create a plain `Shape`.
+      - `override` asks the compiler to check you really are overriding a base function — it catches typos.
+      - A base class used polymorphically needs a **virtual destructor**, or deleting a derived object through a base pointer won't run the derived destructor.
+
+      Polymorphism needs a reference or pointer. Copying a `Circle` into a plain `Shape` variable would "slice" off the circle part — which is why abstract bases make that a compile error.
+
+      Prefer composition (a class *has* another as a member) unless there's a genuine "is-a" relationship.
+    example:
+      code: |
+        #include <iostream>
+        #include <string>
+        #include <vector>
+
+        class Animal {
+        public:
+            virtual ~Animal() = default;
+            virtual std::string sound() const = 0;
+            void speak() const { std::cout << sound() << '\n'; }   // calls the derived version
+        };
+        class Dog : public Animal { public: std::string sound() const override { return "Woof"; } };
+        class Cat : public Animal { public: std::string sound() const override { return "Meow"; } };
+
+        int main() {
+            Dog d;
+            Cat c;
+            std::vector<const Animal*> zoo{&d, &c, &d};
+            for (const Animal* a : zoo) a->speak();
+        }
+    exercise:
+      prompt: |
+        Create an abstract base class `Shape` with:
+
+        - a virtual destructor
+        - `virtual double area() const = 0;`
+        - `virtual double perimeter() const = 0;`
+        - `virtual std::string name() const = 0;`
+
+        and two derived classes:
+
+        - `Rectangle(double w, double h)` — name `"rectangle"`
+        - `Circle(double r)` — name `"circle"` (use `3.14159265358979` for π)
+
+        Then write `double total_area(const std::vector<const Shape*>& shapes)` and `std::string largest(const std::vector<const Shape*>& shapes)` returning the name of the shape with the largest area (`""` if empty).
+      starter: |
+        #include <iostream>
+        #include <string>
+        #include <vector>
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: Shapes work through base pointers
+          code: |
+            Rectangle r{3, 4};
+            Circle c{1};
+            const Shape& s1 = r;
+            const Shape& s2 = c;
+            verify(s1.area() == 12 && s1.perimeter() == 14 && s1.name() == "rectangle", "a 3 x 4 rectangle has area 12 and perimeter 14");
+            verify(std::abs(s2.area() - 3.14159) < 1e-4 && std::abs(s2.perimeter() - 6.28318) < 1e-4 && s2.name() == "circle", "a unit circle has area pi and perimeter 2 pi");
+        - type: test
+          name: total_area and largest
+          code: |
+            Rectangle a{2, 2};
+            Circle b{2};
+            Rectangle c{10, 1};
+            std::vector<const Shape*> all{&a, &b, &c};
+            verify(std::abs(total_area(all) - (4 + 12.566370614359172 + 10)) < 1e-6, "total area should be 4 + 4 pi + 10");
+            verify(largest(all) == "circle", "the circle of radius 2 is the largest");
+            verify(largest({}) == "", "no shapes gives an empty name");
+      hints:
+        - "Derived classes start `class Rectangle : public Shape {` and mark each function `override`."
+        - "largest: keep a pointer to the best shape found so far and compare `->area()`."
+      solution: |
+        #include <iostream>
+        #include <string>
+        #include <vector>
+
+        class Shape {
+        public:
+            virtual ~Shape() = default;
+            virtual double area() const = 0;
+            virtual double perimeter() const = 0;
+            virtual std::string name() const = 0;
+        };
+
+        class Rectangle : public Shape {
+        public:
+            Rectangle(double w, double h) : w_(w), h_(h) {}
+            double area() const override { return w_ * h_; }
+            double perimeter() const override { return 2 * (w_ + h_); }
+            std::string name() const override { return "rectangle"; }
+        private:
+            double w_, h_;
+        };
+
+        class Circle : public Shape {
+        public:
+            explicit Circle(double r) : r_(r) {}
+            double area() const override { return 3.14159265358979 * r_ * r_; }
+            double perimeter() const override { return 2 * 3.14159265358979 * r_; }
+            std::string name() const override { return "circle"; }
+        private:
+            double r_;
+        };
+
+        double total_area(const std::vector<const Shape*>& shapes) {
+            double sum = 0;
+            for (const Shape* s : shapes) sum += s->area();
+            return sum;
+        }
+
+        std::string largest(const std::vector<const Shape*>& shapes) {
+            const Shape* best = nullptr;
+            for (const Shape* s : shapes) if (!best || s->area() > best->area()) best = s;
+            return best ? best->name() : "";
+        }
+
+        int main() {
+            Circle c{1};
+            std::cout << c.name() << ' ' << c.area() << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <string>
+          #include <vector>
+
+          class Shape {
+          public:
+              virtual ~Shape() = default;
+              double area() const { return 0; }
+              virtual double perimeter() const = 0;
+              virtual std::string name() const = 0;
+          };
+          class Rectangle : public Shape {
+          public:
+              Rectangle(double w, double h) : w_(w), h_(h) {}
+              double area() const { return w_ * h_; }
+              double perimeter() const override { return 2 * (w_ + h_); }
+              std::string name() const override { return "rectangle"; }
+          private:
+              double w_, h_;
+          };
+          class Circle : public Shape {
+          public:
+              explicit Circle(double r) : r_(r) {}
+              double area() const { return 3.14159265358979 * r_ * r_; }
+              double perimeter() const override { return 2 * 3.14159265358979 * r_; }
+              std::string name() const override { return "circle"; }
+          private:
+              double r_;
+          };
+          double total_area(const std::vector<const Shape*>& s) { double t = 0; for (auto* x : s) t += x->area(); return t; }
+          std::string largest(const std::vector<const Shape*>& s) { const Shape* b = nullptr; for (auto* x : s) if (!b || x->area() > b->area()) b = x; return b ? b->name() : ""; }
+          int main() {}
+
+  - id: cpp-smart-pointers
+    kind: lesson
+    title: Smart pointers
+    objective: Own heap objects with std::unique_ptr and share them with std::shared_ptr.
+    minutes: 16
+    body: |
+      When you need an object on the heap — its size or type is only known at run time, or it must outlive the current scope — use a **smart pointer** from `<memory>`. It deletes the object automatically (RAII again):
+
+      ```cpp
+      auto shape = std::make_unique<Circle>(2.0);     // std::unique_ptr<Circle>
+      shape->area();
+      ```
+
+      - **`std::unique_ptr<T>`** — exactly one owner. It can't be copied, only **moved** with `std::move`, which transfers ownership. This is the default choice.
+      - **`std::shared_ptr<T>`** — shared ownership with a reference count; the object is deleted when the last `shared_ptr` goes away. Create with `std::make_shared<T>(...)`. Use it only when ownership is genuinely shared.
+      - A raw pointer (`T*`) or reference means "I'm using it, but I don't own it".
+
+      A container of smart pointers to a base class is the standard way to store a mix of derived objects:
+
+      ```cpp
+      std::vector<std::unique_ptr<Shape>> shapes;
+      shapes.push_back(std::make_unique<Circle>(1.0));
+      shapes.push_back(std::make_unique<Rectangle>(2.0, 3.0));
+      for (const auto& s : shapes) std::cout << s->area() << '\n';
+      ```
+
+      You should almost never write `new` or `delete` yourself.
+    example:
+      code: |
+        #include <iostream>
+        #include <memory>
+        #include <string>
+        #include <vector>
+
+        struct Node {
+            explicit Node(std::string n) : name(std::move(n)) { std::cout << "create " << name << '\n'; }
+            ~Node() { std::cout << "destroy " << name << '\n'; }
+            std::string name;
+        };
+
+        int main() {
+            auto a = std::make_unique<Node>("a");
+            auto b = std::move(a);                        // ownership moves to b
+            std::cout << "a is " << (a ? "set" : "empty") << '\n';
+
+            auto shared = std::make_shared<Node>("shared");
+            {
+                auto another = shared;
+                std::cout << "owners: " << shared.use_count() << '\n';
+            }
+            std::cout << "owners: " << shared.use_count() << '\n';
+            std::cout << "end of main\n";
+        }
+    terms:
+      - { term: unique_ptr, meaning: "A smart pointer with one owner that deletes its object when it is destroyed." }
+      - { term: shared_ptr, meaning: "A reference-counted smart pointer; the object is deleted when the last owner goes away." }
+      - { term: move, meaning: "Transferring ownership or contents from one object to another (std::move)." }
+    exercise:
+      prompt: |
+        Using the `Task` struct below, write a class `TaskBoard` that owns tasks through `std::unique_ptr`:
+
+        ```cpp
+        struct Task {
+            std::string title;
+            bool done = false;
+        };
+        ```
+
+        - `Task& add(std::string title)` — creates a task on the heap with `std::make_unique`, stores it, and returns a reference to it
+        - `std::size_t count() const` and `std::size_t done_count() const`
+        - `std::unique_ptr<Task> take(const std::string& title)` — removes the first task with that title from the board and **transfers ownership** to the caller; returns an empty pointer (`nullptr`) if there's no such task
+
+        Store tasks in a `std::vector<std::unique_ptr<Task>>`.
+      starter: |
+        #include <iostream>
+        #include <memory>
+        #include <string>
+        #include <vector>
+
+        struct Task {
+            std::string title;
+            bool done = false;
+        };
+
+        int main() {
+        }
+      checks:
+        - type: test
+          name: add returns a usable reference
+          code: |
+            TaskBoard b;
+            Task& t = b.add("write tests");
+            t.done = true;
+            b.add("refactor");
+            verify(b.count() == 2 && b.done_count() == 1, "two tasks, one done");
+        - type: test
+          name: take transfers ownership
+          code: |
+            TaskBoard b;
+            b.add("a");
+            b.add("b").done = true;
+            std::unique_ptr<Task> mine = b.take("b");
+            verify(mine && mine->title == "b" && mine->done, "take(\"b\") should return the task");
+            verify(b.count() == 1 && b.done_count() == 0, "the board no longer has it");
+            verify(b.take("zzz") == nullptr, "taking a missing task returns an empty pointer");
+        - { type: source, name: Uses unique_ptr storage, pattern: "std::vector<\\s*std::unique_ptr<\\s*Task\\s*>\\s*>", message: "Store the tasks in a std::vector<std::unique_ptr<Task>>." }
+      hints:
+        - "add: `tasks_.push_back(std::make_unique<Task>(Task{std::move(title)})); return *tasks_.back();`"
+        - "take: find the index, then `auto out = std::move(tasks_[i]); tasks_.erase(tasks_.begin() + i); return out;`"
+      solution: |
+        #include <iostream>
+        #include <memory>
+        #include <string>
+        #include <vector>
+
+        struct Task {
+            std::string title;
+            bool done = false;
+        };
+
+        class TaskBoard {
+        public:
+            Task& add(std::string title) {
+                tasks_.push_back(std::make_unique<Task>(Task{std::move(title)}));
+                return *tasks_.back();
+            }
+            std::size_t count() const { return tasks_.size(); }
+            std::size_t done_count() const {
+                std::size_t n = 0;
+                for (const auto& t : tasks_) if (t->done) ++n;
+                return n;
+            }
+            std::unique_ptr<Task> take(const std::string& title) {
+                for (std::size_t i = 0; i < tasks_.size(); ++i) {
+                    if (tasks_[i]->title == title) {
+                        auto out = std::move(tasks_[i]);
+                        tasks_.erase(tasks_.begin() + static_cast<long>(i));
+                        return out;
+                    }
+                }
+                return nullptr;
+            }
+        private:
+            std::vector<std::unique_ptr<Task>> tasks_;
+        };
+
+        int main() {
+            TaskBoard b;
+            b.add("learn smart pointers");
+            std::cout << b.count() << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <memory>
+          #include <string>
+          #include <vector>
+
+          struct Task { std::string title; bool done = false; };
+          class TaskBoard {
+          public:
+              Task& add(std::string title) { tasks_.push_back(std::make_unique<Task>(Task{std::move(title)})); return *tasks_.back(); }
+              std::size_t count() const { return tasks_.size(); }
+              std::size_t done_count() const { std::size_t n = 0; for (const auto& t : tasks_) if (t->done) ++n; return n; }
+              std::unique_ptr<Task> take(const std::string& title) {
+                  for (auto& t : tasks_) if (t->title == title) return std::make_unique<Task>(*t);
+                  return nullptr;
+              }
+          private:
+              std::vector<std::unique_ptr<Task>> tasks_;
+          };
+          int main() {}
+
+  - id: cpp-predict-lifetimes
+    kind: predict
+    title: "Predict: construction and destruction order"
+    objective: Trace when constructors and destructors run.
+    minutes: 7
+    body: Predict every line. Remember that destruction happens in reverse order of construction.
+    predict:
+      code: |
+        #include <iostream>
+        #include <memory>
+
+        struct T {
+            int id;
+            explicit T(int i) : id(i) { std::cout << "+" << id << ' '; }
+            ~T() { std::cout << "-" << id << ' '; }
+        };
+
+        T make(int i) { return T{i}; }
+
+        int main() {
+            T a{1};
+            {
+                T b{2};
+                auto c = std::make_unique<T>(3);
+            }
+            std::cout << "| ";
+            auto d = std::make_unique<T>(4);
+            d.reset();
+            std::cout << "| ";
+            T e = make(5);
+            std::cout << "| end\n";
+        }
+      explain: |
+        - `a` is created: **+1**.
+        - In the inner block `b` and the object owned by `c` are created (**+2 +3**) and destroyed in reverse order when the block ends (**-3 -2**).
+        - `d` creates **+4**; `reset()` deletes it immediately: **-4**.
+        - `make(5)` constructs the object directly in `e` (guaranteed copy elision), so only **+5** prints.
+        - After `| end` and the newline are printed, `main` ends: `e` and then `a` are destroyed (**-5 -1**).
+
+        Full output: `+1 +2 +3 -3 -2 | +4 -4 | +5 | end` then `-5 -1`.
+
+  - id: cpp-quiz-raii
+    kind: quiz
+    title: "Quiz: lifetimes and ownership"
+    objective: Check your understanding of RAII, inheritance and smart pointers.
+    minutes: 6
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "When does a local object's destructor run?"
+        choices: ["When the program ends", "When the object goes out of scope", "When you call delete", "Never automatically"]
+        answer: 1
+        explain: "Automatic objects are destroyed at the end of their scope, in reverse order of creation."
+      - q: "Why should a polymorphic base class have a virtual destructor?"
+        choices: ["For speed", "So deleting a derived object through a base pointer runs the derived destructor", "Destructors must always be virtual", "To make it abstract"]
+        answer: 1
+        explain: "Without it, deleting through a base pointer is undefined behaviour."
+      - q: "What does `override` do?"
+        choices: ["Makes a function virtual", "Asks the compiler to check the function really overrides a base virtual function", "Hides the base function", "Makes the function final"]
+        answer: 1
+        explain: "It turns signature mismatches into compile errors."
+      - q: "How do you give a std::unique_ptr to another owner?"
+        choices: ["Copy it", "std::move it", "Call .get()", "Use a reference count"]
+        answer: 1
+        explain: "unique_ptr can't be copied; moving transfers ownership."
+      - q: "Which smart pointer should be your default choice?"
+        choices: ["std::shared_ptr", "std::unique_ptr", "A raw pointer with new", "std::weak_ptr"]
+        answer: 1
+        explain: "Use unique ownership unless sharing is genuinely needed."

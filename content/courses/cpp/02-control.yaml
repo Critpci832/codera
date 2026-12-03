@@ -1,0 +1,454 @@
+id: cpp-control
+title: Control flow
+level: beginner
+summary: if/else and switch, while and for loops, range-based for and common loop patterns.
+lessons:
+  - id: cpp-if
+    kind: lesson
+    title: Decisions
+    objective: Use if/else, logical operators, switch and the conditional operator.
+    minutes: 13
+    body: |
+      C++ decisions look like C's, with a real `bool` type:
+
+      ```cpp
+      if (score >= 90) {
+          grade = 'A';
+      } else if (score >= 80) {
+          grade = 'B';
+      } else {
+          grade = 'C';
+      }
+      ```
+
+      - Comparisons: `==  !=  <  >  <=  >=`. Logic: `&&` (and), `||` (or), `!` (not). Both `&&` and `||` short-circuit.
+      - `switch` works on integers, chars and enums — remember `break`.
+      - `condition ? a : b` chooses between two values.
+
+      C++17 lets you declare a variable *inside* the if, limiting its scope to the if/else:
+
+      ```cpp
+      if (auto pos = text.find('@'); pos != std::string::npos) {
+          std::cout << "at index " << pos << '\n';
+      }
+      ```
+    example:
+      code: |
+        #include <iostream>
+        #include <string>
+
+        int main() {
+            int hour = 14;
+            std::string greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+            std::cout << greeting << '\n';
+
+            std::string email = "ada@example.com";
+            if (auto at = email.find('@'); at != std::string::npos) {
+                std::cout << "user: " << email.substr(0, at) << ", domain: " << email.substr(at + 1) << '\n';
+            }
+
+            char cmd = 'q';
+            switch (cmd) {
+                case 's': std::cout << "save\n"; break;
+                case 'q': std::cout << "quit\n"; break;
+                default: std::cout << "?\n";
+            }
+        }
+    exercise:
+      prompt: |
+        Read a year and print whether it's a leap year:
+
+        - divisible by 4 → leap year, **except** years divisible by 100, which aren't, **except** years divisible by 400, which are.
+
+        Output: `2024 is a leap year` or `1900 is not a leap year`.
+      starter: |
+        #include <iostream>
+
+        int main() {
+            int year;
+            std::cin >> year;
+
+        }
+      checks:
+        - { type: output, name: "2024", stdin: "2024\n", expect: "2024 is a leap year" }
+        - { type: output, name: "1900", stdin: "1900\n", expect: "1900 is not a leap year" }
+        - { type: output, name: "2000", stdin: "2000\n", expect: "2000 is a leap year" }
+        - { type: output, name: "2023", stdin: "2023\n", expect: "2023 is not a leap year" }
+      hints:
+        - "`bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;`"
+        - "`std::cout << year << (leap ? \" is a leap year\" : \" is not a leap year\") << '\\n';`"
+      solution: |
+        #include <iostream>
+
+        int main() {
+            int year;
+            std::cin >> year;
+            bool leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+            std::cout << year << (leap ? " is a leap year" : " is not a leap year") << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+
+          int main() {
+              int year;
+              std::cin >> year;
+              bool leap = year % 4 == 0;
+              std::cout << year << (leap ? " is a leap year" : " is not a leap year") << '\n';
+          }
+
+  - id: cpp-loops
+    kind: lesson
+    title: Loops
+    objective: Repeat work with while, for, do-while, break and continue.
+    minutes: 13
+    body: |
+      ```cpp
+      for (int i = 0; i < 5; ++i) { ... }   // counting loop
+      while (balance < target) { ... }       // repeat while true
+      do { ... } while (choice != 'q');      // body runs at least once
+      ```
+
+      `break` leaves the loop; `continue` jumps to the next repetition.
+
+      C++ programmers usually write `++i` rather than `i++` in loops. For an `int` there's no difference; for more complex iterator types `++i` can be cheaper, so it's a good habit.
+
+      Watch for **off-by-one** errors: a loop over `n` items runs while `i < n`, not `i <= n`.
+    example:
+      code: |
+        #include <iostream>
+
+        int main() {
+            double balance = 1000.0;
+            int years = 0;
+            while (balance < 2000.0) {
+                balance *= 1.07;
+                ++years;
+            }
+            std::cout << "Doubles after " << years << " years\n";
+
+            for (int i = 1; i <= 15; ++i) {
+                if (i % 15 == 0) std::cout << "FizzBuzz ";
+                else if (i % 3 == 0) std::cout << "Fizz ";
+                else if (i % 5 == 0) std::cout << "Buzz ";
+                else std::cout << i << ' ';
+            }
+            std::cout << '\n';
+        }
+    exercise:
+      prompt: |
+        Read a positive integer `n` and print the **digits reversed** and the **sum of the digits**:
+
+        ```
+        reversed: 4321
+        digit sum: 10
+        ```
+
+        for `1234`. Use a loop with `% 10` and `/ 10` — don't convert to a string. For `1200`, the reversed number is `21`.
+      starter: |
+        #include <iostream>
+
+        int main() {
+            int n;
+            std::cin >> n;
+
+        }
+      checks:
+        - { type: output, name: "1234", stdin: "1234\n", expect: "reversed: 4321\ndigit sum: 10" }
+        - { type: output, name: "1200", stdin: "1200\n", expect: "reversed: 21\ndigit sum: 3" }
+        - { type: output, name: "7", stdin: "7\n", expect: "reversed: 7\ndigit sum: 7" }
+        - { type: source, name: No string conversion, pattern: "to_string|std::string", absent: true, message: "Solve it with % 10 and / 10, without strings." }
+      hints:
+        - "`n % 10` is the last digit, `n / 10` drops it."
+        - "Build the reversed number with `rev = rev * 10 + digit;` inside `while (n > 0)`."
+      solution: |
+        #include <iostream>
+
+        int main() {
+            int n;
+            std::cin >> n;
+            int rev = 0, sum = 0;
+            while (n > 0) {
+                int digit = n % 10;
+                rev = rev * 10 + digit;
+                sum += digit;
+                n /= 10;
+            }
+            std::cout << "reversed: " << rev << "\ndigit sum: " << sum << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+
+          int main() {
+              int n;
+              std::cin >> n;
+              int rev = 0, sum = 0;
+              while (n > 9) {
+                  int digit = n % 10;
+                  rev = rev * 10 + digit;
+                  sum += digit;
+                  n /= 10;
+              }
+              std::cout << "reversed: " << rev << "\ndigit sum: " << sum << '\n';
+          }
+
+  - id: cpp-range-for
+    kind: lesson
+    title: Range-based for and std::vector
+    objective: Store a list of values in std::vector and loop over it with range-based for.
+    minutes: 14
+    body: |
+      `std::vector` (from `<vector>`) is C++'s go-to resizable array:
+
+      ```cpp
+      std::vector<int> scores{90, 72, 85};
+      scores.push_back(64);          // add to the end
+      scores.size();                 // 4
+      scores[0];                     // 90
+      scores.back();                 // 64
+      ```
+
+      The **range-based for** visits every element:
+
+      ```cpp
+      for (int s : scores) total += s;          // s is a copy
+      for (int& s : scores) s += 5;             // & = reference: changes the vector
+      for (const auto& name : names) ...        // no copy, read-only — best for strings/objects
+      ```
+
+      Use `const auto&` when you only read big elements like strings, `auto&` when you need to change them, and plain values for small types like `int`.
+
+      `.at(i)` is like `[i]` but checks the index and throws an exception if it's out of range — slower but safer while learning.
+    example:
+      code: |
+        #include <iostream>
+        #include <string>
+        #include <vector>
+
+        int main() {
+            std::vector<std::string> crew{"Ada", "Linus", "Grace"};
+            crew.push_back("Ken");
+            for (const auto& name : crew) std::cout << name << ' ';
+            std::cout << "(" << crew.size() << " people)\n";
+
+            std::vector<int> temps{14, 17, 9, 21};
+            for (int& t : temps) t = t * 9 / 5 + 32;     // convert in place
+            for (int t : temps) std::cout << t << "F ";
+            std::cout << '\n';
+        }
+    exercise:
+      prompt: |
+        Read integers until the input ends, storing them in a `std::vector<int>`. Then print:
+
+        ```
+        count: 5
+        min: -2 max: 9
+        evens: 4 8 -2
+        ```
+
+        `evens` lists the even values in the order they were read (print `evens: none` if there aren't any). If no numbers were read at all, print only `no data`.
+      starter: |
+        #include <iostream>
+        #include <vector>
+
+        int main() {
+            std::vector<int> values;
+
+        }
+      checks:
+        - { type: output, name: Five numbers, stdin: "4 7 9 8 -2\n", expect: "count: 5\nmin: -2 max: 9\nevens: 4 8 -2" }
+        - { type: output, name: No evens, stdin: "3\n5\n", expect: "count: 2\nmin: 3 max: 5\nevens: none" }
+        - { type: output, name: No data, stdin: "", expect: "no data" }
+        - { type: source, name: Uses range-based for, pattern: "for\\s*\\(\\s*(const\\s+)?(auto|int)\\s*&?\\s*\\w+\\s*:", message: "Loop over the vector with a range-based for." }
+      hints:
+        - "Read with `int n; while (std::cin >> n) values.push_back(n);`"
+        - "Start min and max at `values[0]`, then compare with each element in a range-based for."
+      solution: |
+        #include <iostream>
+        #include <vector>
+
+        int main() {
+            std::vector<int> values;
+            int n;
+            while (std::cin >> n) values.push_back(n);
+            if (values.empty()) {
+                std::cout << "no data\n";
+                return 0;
+            }
+            int lo = values[0], hi = values[0];
+            std::vector<int> evens;
+            for (int v : values) {
+                if (v < lo) lo = v;
+                if (v > hi) hi = v;
+                if (v % 2 == 0) evens.push_back(v);
+            }
+            std::cout << "count: " << values.size() << '\n';
+            std::cout << "min: " << lo << " max: " << hi << '\n';
+            std::cout << "evens:";
+            if (evens.empty()) std::cout << " none";
+            for (int e : evens) std::cout << ' ' << e;
+            std::cout << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <vector>
+
+          int main() {
+              std::vector<int> values;
+              int n;
+              while (std::cin >> n) values.push_back(n);
+              if (values.empty()) { std::cout << "no data\n"; return 0; }
+              int lo = 0, hi = 0;
+              std::cout << "count: " << values.size() << '\n';
+              for (int v : values) { if (v < lo) lo = v; if (v > hi) hi = v; }
+              std::cout << "min: " << lo << " max: " << hi << '\n';
+              std::cout << "evens:";
+              bool any = false;
+              for (int v : values) if (v % 2 == 0) { std::cout << ' ' << v; any = true; }
+              if (!any) std::cout << " none";
+              std::cout << '\n';
+          }
+
+  - id: cpp-debug-loops
+    kind: debug
+    title: "Debug: off by one"
+    objective: Fix off-by-one errors and a loop that modifies copies.
+    minutes: 8
+    body: The program should give every price a 10% discount and print the discounted prices and their total. It crashes or prints the wrong numbers. There are three bugs.
+    exercise:
+      prompt: |
+        Fix the program so it prints:
+
+        ```
+        9 18 27 36
+        total: 90
+        ```
+      starter: |
+        #include <iostream>
+        #include <vector>
+
+        int main() {
+            std::vector<int> prices{10, 20, 30, 40};
+            for (int p : prices) {
+                p = p - p / 10;
+            }
+            int total = 0;
+            for (std::size_t i = 1; i <= prices.size(); ++i) {
+                total += prices.at(i);
+            }
+            for (int p : prices) std::cout << p << ' ';
+            std::cout << "\ntotal: " << total << '\n';
+        }
+      checks:
+        - { type: output, name: Discounted prices and total, expect: "9 18 27 36\ntotal: 90" }
+      hints:
+        - "`for (int p : prices)` works on copies. To change the vector, loop with a reference: `int& p`."
+        - "Indexes run from 0 to size() - 1: `for (std::size_t i = 0; i < prices.size(); ++i)`."
+      solution: |
+        #include <iostream>
+        #include <vector>
+
+        int main() {
+            std::vector<int> prices{10, 20, 30, 40};
+            for (int& p : prices) {
+                p = p - p / 10;
+            }
+            int total = 0;
+            for (std::size_t i = 0; i < prices.size(); ++i) {
+                total += prices.at(i);
+            }
+            for (int p : prices) std::cout << p << ' ';
+            std::cout << "\ntotal: " << total << '\n';
+        }
+
+  - id: cpp-guess
+    kind: challenge
+    title: "Challenge: number guessing referee"
+    objective: Combine loops, conditions and input in a small game.
+    minutes: 14
+    body: Games are a great way to practise loops with several exit conditions.
+    exercise:
+      prompt: |
+        The first input line is the secret number (1–100). After that come guesses, one per line. For each guess print `too low`, `too high` or `correct in N guesses` (and stop reading). If the player uses up **7 guesses** without finding it, print `out of guesses, it was SECRET` after the seventh. If the input ends early, print `game abandoned`.
+      starter: |
+        #include <iostream>
+
+        int main() {
+            int secret;
+            std::cin >> secret;
+
+        }
+      checks:
+        - { type: output, name: Found on the third guess, stdin: "42\n50\n25\n42\n", expect: "too high\ntoo low\ncorrect in 3 guesses" }
+        - { type: output, name: First try, stdin: "7\n7\n", expect: "correct in 1 guesses" }
+        - { type: output, name: Out of guesses, stdin: "99\n1\n2\n3\n4\n5\n6\n7\n8\n", expect: "too low\ntoo low\ntoo low\ntoo low\ntoo low\ntoo low\ntoo low\nout of guesses, it was 99" }
+        - { type: output, name: Abandoned, stdin: "10\n5\n", expect: "too low\ngame abandoned" }
+      hints:
+        - "Loop `for (int tries = 1; tries <= 7; ++tries)`, reading a guess each time; if the read fails, print `game abandoned` and return."
+        - "On a correct guess print the message and `return 0;`. After the loop ends, they've run out of guesses."
+      solution: |
+        #include <iostream>
+
+        int main() {
+            int secret;
+            std::cin >> secret;
+            for (int tries = 1; tries <= 7; ++tries) {
+                int guess;
+                if (!(std::cin >> guess)) {
+                    std::cout << "game abandoned\n";
+                    return 0;
+                }
+                if (guess < secret) std::cout << "too low\n";
+                else if (guess > secret) std::cout << "too high\n";
+                else {
+                    std::cout << "correct in " << tries << " guesses\n";
+                    return 0;
+                }
+            }
+            std::cout << "out of guesses, it was " << secret << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+
+          int main() {
+              int secret, guess, tries = 0;
+              std::cin >> secret;
+              while (std::cin >> guess) {
+                  ++tries;
+                  if (guess < secret) std::cout << "too low\n";
+                  else if (guess > secret) std::cout << "too high\n";
+                  else { std::cout << "correct in " << tries << " guesses\n"; return 0; }
+              }
+              std::cout << "game abandoned\n";
+          }
+
+  - id: cpp-quiz-control
+    kind: quiz
+    title: "Quiz: control flow"
+    objective: Check your understanding of decisions and loops.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `for (int x : v) x = 0;` do to the vector v?"
+        choices: ["Sets every element to 0", "Nothing — x is a copy", "Compile error", "Clears the vector"]
+        answer: 1
+        explain: "Without &, each x is a copy. Use int& x to modify the elements."
+      - q: "Which loop form should you prefer for reading strings from a vector you won't modify?"
+        choices: ["for (std::string s : v)", "for (const auto& s : v)", "for (auto* s : v)", "for (auto s = v)"]
+        answer: 1
+        explain: "const auto& avoids copying and prevents accidental changes."
+      - q: "What does `v.at(10)` do when v has 3 elements?"
+        choices: ["Returns 0", "Undefined behaviour", "Throws std::out_of_range", "Adds elements"]
+        answer: 2
+        explain: "at() checks the index; operator[] doesn't."
+      - q: "In `if (auto p = s.find('x'); p != std::string::npos)`, where can p be used?"
+        choices: ["Anywhere in the function", "Only inside the if and its else", "Only in the condition", "Nowhere"]
+        answer: 1
+        explain: "A variable declared in the if-initialiser is scoped to the if/else."
+      - q: "What is printed by `int i = 0; do { ++i; } while (i < 0); std::cout << i;`?"
+        choices: ["0", "1", "Nothing", "Infinite loop"]
+        answer: 1
+        explain: "The body runs once before the condition is checked."

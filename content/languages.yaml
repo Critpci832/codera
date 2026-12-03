@@ -120,22 +120,16 @@
 
 - id: cpp
   name: C++
-  status: development
-  runtime: null
-  editor: text
   color: "#F34B7D"
   abbr: C++
   tagline: High-performance software, games and engines
-  description: Modern C++ (C++20) with an emphasis on RAII, the standard library and value semantics rather than raw pointers.
   goodFor: [games, apps]
-  plannedRuntime: Shared MinGW-w64 GCC/G++ toolchain with the C course, compiling with -std=c++20.
-  plannedOutline:
-    - { level: beginner, title: Modern C++ fundamentals, topics: [iostream, auto, std::string, references, range-for] }
-    - { level: beginner, title: Functions and the STL, topics: [std::vector, std::array, overloading, const correctness] }
-    - { level: intermediate, title: Classes and RAII, topics: [constructors/destructors, rule of zero, operator overloading] }
-    - { level: intermediate, title: Containers and algorithms, topics: [std::map, std::unordered_map, iterators, <algorithm>, lambdas] }
-    - { level: advanced, title: Templates and ownership, topics: [function templates, class templates, unique_ptr, shared_ptr, move semantics] }
-    - { level: advanced, title: "Project: particle simulation", topics: [performance, testing, header/source split] }
+  runtime: cpp
+  editor: cpp
+  courseId: cpp
+  status: full
+  runtimeNote: Real C++20 compiler (Clang via Zig 0.13), shared with C — downloaded once (~76 MB)
+  description: Modern C++ (C++20): the standard library's containers and algorithms, classes, RAII and smart pointers, templates and lambdas — compiled by a real C++ compiler.
 
 - id: csharp
   name: C#

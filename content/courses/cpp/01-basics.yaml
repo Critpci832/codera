@@ -1,0 +1,533 @@
+id: cpp-basics
+title: Modern C++ fundamentals
+level: beginner
+summary: iostream output and input, variables, auto, std::string and basic arithmetic.
+lessons:
+  - id: cpp-hello
+    kind: lesson
+    title: Hello, C++
+    objective: Write, compile and run a C++ program that prints text with std::cout.
+    minutes: 10
+    body: |
+      C++ grew out of C and is used where performance matters: games and game engines, browsers, trading systems, robotics and embedded devices. Like C, it is **compiled**: CODERA's compiler turns your code into a program before it runs.
+
+      ```cpp
+      #include <iostream>
+
+      int main() {
+          std::cout << "Hello, world!\n";
+          return 0;
+      }
+      ```
+
+      - `#include <iostream>` gives you input/output streams.
+      - `std::cout` is the standard output stream. `<<` sends values into it — you can chain as many as you like.
+      - `std::` means "from the standard library". Everything in the standard library lives in the `std` *namespace*.
+      - `"\n"` ends the line. You'll also see `std::endl`, which ends the line *and* flushes the output — slower, and usually unnecessary.
+      - In `main`, `return 0;` is optional in C++ — reaching the end of `main` means success.
+
+      You can mix text and numbers freely:
+
+      ```cpp
+      std::cout << "2 + 3 = " << 2 + 3 << '\n';
+      ```
+    example:
+      code: |
+        #include <iostream>
+
+        int main() {
+            std::cout << "Hello, world!\n";
+            std::cout << "C++ first appeared in " << 1985 << ".\n";
+            std::cout << "Chained " << "output " << "pieces" << '\n';
+        }
+    terms:
+      - { term: std::cout, meaning: "The standard output stream; write to it with <<." }
+      - { term: namespace, meaning: "A named group of identifiers; the standard library uses std." }
+    mistakes:
+      - { mistake: "Writing cout without std::", fix: "Either write std::cout or add using std::cout; (avoid using namespace std; in headers)." }
+      - { mistake: "Using >> instead of << with cout", fix: "<< points the data into cout. >> is for reading from cin." }
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from C++!
+        6 * 7 = 42
+        ```
+
+        Calculate `42` with C++ (`6 * 7`) rather than typing it.
+      starter: |
+        #include <iostream>
+
+        int main() {
+
+        }
+      checks:
+        - { type: output, name: Prints both lines, expect: "Hello from C++!\n6 * 7 = 42" }
+        - { type: source, name: Calculates 6 * 7, pattern: "<<\\s*\\(?\\s*6\\s*\\*\\s*7", message: "Let C++ calculate it: std::cout << \"6 * 7 = \" << 6 * 7 << '\\n';" }
+      hints:
+        - "Use `std::cout << \"Hello from C++!\\n\";`"
+        - "`std::cout << \"6 * 7 = \" << 6 * 7 << '\\n';`"
+      solution: |
+        #include <iostream>
+
+        int main() {
+            std::cout << "Hello from C++!\n";
+            std::cout << "6 * 7 = " << 6 * 7 << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+
+          int main() {
+              std::cout << "Hello from C++!\n";
+              std::cout << "6 * 7 = 42\n";
+          }
+
+  - id: cpp-variables
+    kind: lesson
+    title: Variables, types and auto
+    objective: Declare variables with explicit types and with auto, and use brace initialisation.
+    minutes: 13
+    body: |
+      C++ is **statically typed**: every variable has a type fixed at compile time.
+
+      ```cpp
+      int lives = 3;
+      double speed = 2.5;
+      char grade = 'A';
+      bool ready = true;            // true or false
+      std::string name = "Ada";     // text, from <string>
+      ```
+
+      **Brace initialisation** `int lives{3};` is the modern style. Its advantage: it refuses *narrowing* conversions that lose data, such as `int x{2.7};` — a compile error instead of a silent truncation.
+
+      `auto` lets the compiler work the type out from the value:
+
+      ```cpp
+      auto count = 10;       // int
+      auto ratio = 0.75;     // double
+      auto label = std::string{"total"};
+      ```
+
+      `auto` doesn't make a variable dynamic — the type is still fixed. Use it when the type is obvious from the right-hand side or long to write.
+
+      `const` makes a value read-only: `const double pi = 3.14159;`. Use it for anything that shouldn't change.
+
+      `std::cout << std::boolalpha` makes bools print as `true`/`false` instead of `1`/`0`.
+    example:
+      code: |
+        #include <iostream>
+        #include <string>
+
+        int main() {
+            const std::string player{"Nova"};
+            int level{4};
+            auto health = 87.5;          // double
+            bool shielded = level > 3;
+
+            std::cout << player << " is level " << level << '\n';
+            std::cout << "health: " << health << '\n';
+            std::cout << std::boolalpha << "shielded: " << shielded << '\n';
+            level += 1;
+            std::cout << "next level: " << level << '\n';
+        }
+    mistakes:
+      - { mistake: "int x{3.9}; to round a number", fix: "Brace init rejects narrowing. Convert explicitly: int x = static_cast<int>(3.9); (gives 3)." }
+      - { mistake: "Changing a const variable", fix: "const values can't be assigned after initialisation — that's the point. Use a normal variable if it must change." }
+    exercise:
+      prompt: |
+        Create:
+
+        - a `const std::string` called `city` with the value `"Lisbon"`
+        - an `int` called `population` with brace initialisation, value `545000`
+        - an `auto` variable `area` equal to `100.05`
+        - a `bool` called `coastal` set to `true`
+
+        Print exactly:
+
+        ```
+        Lisbon: 545000 people on 100.05 km2
+        Coastal: true
+        Density: 5447
+        ```
+
+        Density is population divided by area, converted to a whole number with `static_cast<int>`.
+      starter: |
+        #include <iostream>
+        #include <string>
+
+        int main() {
+
+        }
+      checks:
+        - { type: output, name: Prints the three lines, expect: "Lisbon: 545000 people on 100.05 km2\nCoastal: true\nDensity: 5447" }
+        - { type: source, name: const string city, pattern: "const\\s+std::string\\s+city", message: "Declare const std::string city." }
+        - { type: source, name: Brace-initialised population, pattern: "int\\s+population\\s*\\{\\s*545000\\s*\\}", message: "Use brace initialisation: int population{545000};" }
+        - { type: source, name: auto area, pattern: "auto\\s+area", message: "Declare area with auto." }
+        - { type: source, name: Uses static_cast, pattern: "static_cast<int>", message: "Convert the density with static_cast<int>(...)." }
+      hints:
+        - "Use `std::boolalpha` before printing the bool so it shows `true`."
+        - "`static_cast<int>(population / area)` — population is an int and area a double, so the division is done in doubles."
+      solution: |
+        #include <iostream>
+        #include <string>
+
+        int main() {
+            const std::string city{"Lisbon"};
+            int population{545000};
+            auto area = 100.05;
+            bool coastal = true;
+
+            std::cout << city << ": " << population << " people on " << area << " km2\n";
+            std::cout << std::boolalpha << "Coastal: " << coastal << '\n';
+            std::cout << "Density: " << static_cast<int>(population / area) << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <string>
+
+          int main() {
+              const std::string city{"Lisbon"};
+              int population{545000};
+              auto area = 100.05;
+              bool coastal = true;
+              std::cout << city << ": " << population << " people on " << area << " km2\n";
+              std::cout << "Coastal: " << coastal << '\n';
+              std::cout << "Density: " << static_cast<int>(population / area) << '\n';
+          }
+
+  - id: cpp-strings
+    kind: lesson
+    title: std::string
+    objective: Build, inspect and change text with std::string.
+    minutes: 14
+    body: |
+      Unlike C's character arrays, `std::string` manages its own memory, grows as needed and supports operators:
+
+      ```cpp
+      #include <string>
+
+      std::string first = "Grace";
+      std::string full = first + " Hopper";   // + joins strings
+      full += "!";                            // append
+
+      full.size();          // number of characters
+      full[0];              // 'G' (a char)
+      full.substr(6, 6);    // "Hopper" — start, length
+      full.find("Hop");     // index 6, or std::string::npos if absent
+      full == "Grace"       // compares contents (unlike C!)
+      ```
+
+      Convert between numbers and text with `std::to_string(42)` and `std::stoi("42")` / `std::stod("3.5")`.
+
+      A range-based `for` visits each character:
+
+      ```cpp
+      for (char c : full) { ... }
+      ```
+
+      and `std::toupper`/`std::tolower` from `<cctype>` work on single characters.
+    example:
+      code: |
+        #include <iostream>
+        #include <string>
+        #include <cctype>
+
+        int main() {
+            std::string word = "programming";
+            std::cout << word << " has " << word.size() << " letters\n";
+            std::cout << "first: " << word[0] << ", last: " << word[word.size() - 1] << '\n';
+            std::cout << "substr(3, 4): " << word.substr(3, 4) << '\n';
+
+            auto pos = word.find("gram");
+            if (pos != std::string::npos) std::cout << "\"gram\" starts at " << pos << '\n';
+
+            std::string shout;
+            for (char c : word) shout += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            std::cout << shout << "!\n";
+            std::cout << std::to_string(7) + " days\n";
+        }
+    exercise:
+      prompt: |
+        Write `std::string initials(const std::string& full_name)` that returns the initials of a name with words separated by single spaces, in upper case, each followed by a dot: `"ada lovelace"` → `"A.L."`, `"Grace Brewster Murray Hopper"` → `"G.B.M.H."`.
+
+        (Ignore the `const std::string&` for now — it's a *reference*, covered soon. Use it like a normal string.)
+      starter: |
+        #include <iostream>
+        #include <string>
+        #include <cctype>
+
+        std::string initials(const std::string& full_name) {
+
+        }
+
+        int main() {
+            std::cout << initials("ada lovelace") << '\n';
+        }
+      checks:
+        - type: test
+          name: initials
+          code: |
+            verify(initials("ada lovelace") == "A.L.", "initials(\"ada lovelace\") should be \"A.L.\"");
+            verify(initials("Grace Brewster Murray Hopper") == "G.B.M.H.", "four words give four initials");
+            verify(initials("plato") == "P.", "a single name gives one initial");
+            verify(initials("") == "", "an empty name gives an empty string");
+      hints:
+        - "A character starts a word if it's at index 0 or the character before it is a space."
+        - "`result += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));` then `result += '.';`"
+      solution: |
+        #include <iostream>
+        #include <string>
+        #include <cctype>
+
+        std::string initials(const std::string& full_name) {
+            std::string result;
+            for (std::size_t i = 0; i < full_name.size(); ++i) {
+                if (full_name[i] != ' ' && (i == 0 || full_name[i - 1] == ' ')) {
+                    result += static_cast<char>(std::toupper(static_cast<unsigned char>(full_name[i])));
+                    result += '.';
+                }
+            }
+            return result;
+        }
+
+        int main() {
+            std::cout << initials("ada lovelace") << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <string>
+          #include <cctype>
+
+          std::string initials(const std::string& full_name) {
+              std::string result;
+              for (std::size_t i = 0; i < full_name.size(); ++i) {
+                  if (i == 0 || full_name[i - 1] == ' ') { result += full_name[i]; result += '.'; }
+              }
+              return result;
+          }
+          int main() {}
+
+  - id: cpp-input
+    kind: lesson
+    title: Reading input
+    objective: Read numbers, words and whole lines with std::cin and std::getline.
+    minutes: 13
+    body: |
+      `std::cin >> variable` reads the next value of the variable's type, skipping spaces and newlines:
+
+      ```cpp
+      int age;
+      std::cin >> age;
+
+      std::string word;
+      std::cin >> word;      // reads ONE word — stops at a space
+      ```
+
+      To read a **whole line** including spaces, use `std::getline`:
+
+      ```cpp
+      std::string line;
+      std::getline(std::cin, line);
+      ```
+
+      Mixing the two has a classic trap: after `std::cin >> age;` the newline the user typed is still waiting, so the next `getline` reads an empty line. Skip it first with `std::cin >> std::ws` (which eats leading whitespace):
+
+      ```cpp
+      std::cin >> age;
+      std::getline(std::cin >> std::ws, name);
+      ```
+
+      If the input isn't a valid number, `cin` goes into a **fail state** and `std::cin >> x` evaluates to false — so `if (std::cin >> x)` and `while (std::cin >> x)` are the standard ways to read safely.
+    example:
+      code: |
+        #include <iostream>
+        #include <string>
+
+        int main() {
+            int qty;
+            std::string item;
+            std::cout << "How many? ";
+            std::cin >> qty;
+            std::cout << "Of what? ";
+            std::getline(std::cin >> std::ws, item);
+            std::cout << "Ordering " << qty << " x " << item << '\n';
+
+            int n, total = 0;
+            std::cout << "Numbers (end with a letter): ";
+            while (std::cin >> n) total += n;
+            std::cout << "Total: " << total << '\n';
+        }
+      stdin: "3\nred apples\n4 5 6 x\n"
+    exercise:
+      prompt: |
+        Read a full name on the first line (it may contain spaces) and an age on the second line. Print:
+
+        ```
+        Ada Lovelace will be 40 in 4 years.
+        ```
+
+        for the input `Ada Lovelace` / `36`. No prompts.
+      starter: |
+        #include <iostream>
+        #include <string>
+
+        int main() {
+
+        }
+      checks:
+        - { type: output, name: Two-word name, stdin: "Ada Lovelace\n36\n", expect: "Ada Lovelace will be 40 in 4 years." }
+        - { type: output, name: Three-word name, stdin: "Mary Jane Smith\n7\n", expect: "Mary Jane Smith will be 11 in 4 years." }
+        - { type: source, name: Uses getline, pattern: "getline\\s*\\(", message: "Read the full name with std::getline so spaces are kept." }
+      hints:
+        - "`std::getline(std::cin, name);` then `std::cin >> age;`"
+        - "Here getline comes *first*, so there's no leftover newline problem."
+      solution: |
+        #include <iostream>
+        #include <string>
+
+        int main() {
+            std::string name;
+            int age;
+            std::getline(std::cin, name);
+            std::cin >> age;
+            std::cout << name << " will be " << age + 4 << " in 4 years.\n";
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <string>
+
+          int main() {
+              std::string name;
+              int age;
+              std::cin >> name >> age;
+              std::cout << name << " will be " << age + 4 << " in 4 years.\n";
+          }
+
+  - id: cpp-predict-types
+    kind: predict
+    title: "Predict: types and conversions"
+    objective: Trace integer division, conversions and string concatenation.
+    minutes: 6
+    body: Predict every line, then run it to check.
+    predict:
+      code: |
+        #include <iostream>
+        #include <string>
+
+        int main() {
+            int a = 7, b = 2;
+            std::cout << a / b << ' ' << a % b << '\n';
+            std::cout << static_cast<double>(a) / b << '\n';
+            std::string s = "3";
+            s += "4";
+            std::cout << s << ' ' << std::stoi(s) + 1 << '\n';
+            std::cout << std::to_string(a) + std::to_string(b) << '\n';
+            std::cout << (a > b) << ' ' << std::boolalpha << (a > b) << '\n';
+        }
+      explain: |
+        - Integer division: `7 / 2` is **3**, remainder **1**.
+        - Converting `a` to double first gives **3.5**.
+        - `"3" + "4"` as strings joins them: **34**; `std::stoi("34") + 1` is **35**.
+        - `to_string` builds `"7"` and `"2"`, joined: **72**.
+        - A bool prints as **1** by default, and as **true** after `std::boolalpha`.
+
+  - id: cpp-shopping
+    kind: challenge
+    title: "Challenge: receipt"
+    objective: Combine input loops, strings and formatted numbers.
+    minutes: 14
+    body: |
+      To print money with exactly 2 decimals, use `<iomanip>`: `std::cout << std::fixed << std::setprecision(2) << price;`. `std::setw(n)` pads the next value to width `n`.
+    exercise:
+      prompt: |
+        Read lines of the form `QUANTITY PRICE NAME` until the input ends (the name is the rest of the line and may contain spaces). Print one line per item, then the total:
+
+        ```
+        2 x bread @ 1.25 = 2.50
+        1 x olive oil @ 6.80 = 6.80
+        Total: 9.30
+        ```
+
+        All money values have 2 decimal places.
+      starter: |
+        #include <iostream>
+        #include <iomanip>
+        #include <string>
+
+        int main() {
+
+        }
+      checks:
+        - { type: output, name: Two items, stdin: "2 1.25 bread\n1 6.80 olive oil\n", expect: "2 x bread @ 1.25 = 2.50\n1 x olive oil @ 6.80 = 6.80\nTotal: 9.30" }
+        - { type: output, name: Three items, stdin: "3 0.5 lemon\n10 0.99 sticky notes\n1 12 board game\n", expect: "3 x lemon @ 0.50 = 1.50\n10 x sticky notes @ 0.99 = 9.90\n1 x board game @ 12.00 = 12.00\nTotal: 23.40" }
+        - { type: output, name: Nothing bought, stdin: "", expect: "Total: 0.00" }
+      hints:
+        - "`while (std::cin >> qty >> price)` reads the numbers; then `std::getline(std::cin >> std::ws, name);` reads the rest of the line."
+        - "Set `std::cout << std::fixed << std::setprecision(2);` once at the start; it stays in effect."
+      solution: |
+        #include <iostream>
+        #include <iomanip>
+        #include <string>
+
+        int main() {
+            int qty;
+            double price, total = 0;
+            std::string name;
+            std::cout << std::fixed << std::setprecision(2);
+            while (std::cin >> qty >> price) {
+                std::getline(std::cin >> std::ws, name);
+                double line = qty * price;
+                total += line;
+                std::cout << qty << " x " << name << " @ " << price << " = " << line << '\n';
+            }
+            std::cout << "Total: " << total << '\n';
+        }
+      wrong:
+        - |
+          #include <iostream>
+          #include <iomanip>
+          #include <string>
+
+          int main() {
+              int qty;
+              double price, total = 0;
+              std::string name;
+              while (std::cin >> qty >> price >> name) {
+                  total += qty * price;
+                  std::cout << qty << " x " << name << " @ " << price << " = " << qty * price << '\n';
+              }
+              std::cout << "Total: " << total << '\n';
+          }
+
+  - id: cpp-quiz-basics
+    kind: quiz
+    title: "Quiz: fundamentals"
+    objective: Check your understanding of C++ basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `int x{4.7};` do?"
+        choices: ["Stores 4", "Stores 5", "Compile error: narrowing conversion", "Stores 4.7"]
+        answer: 2
+        explain: "Brace initialisation forbids narrowing conversions that lose data."
+      - q: "What type does `auto v = 3.0;` give v?"
+        choices: ["int", "float", "double", "auto"]
+        answer: 2
+        explain: "3.0 is a double literal."
+      - q: "After `std::cin >> n;`, why might `std::getline(std::cin, s)` read an empty string?"
+        choices: ["getline is broken", "The newline after the number is still in the input", "n was too big", "getline only reads numbers"]
+        answer: 1
+        explain: "Skip it with std::cin >> std::ws before getline."
+      - q: "How do you compare two std::string values a and b for equality?"
+        choices: ["strcmp(a, b)", "a == b", "a.equals(b)", "a.compare == b"]
+        answer: 1
+        explain: "std::string overloads == to compare contents."
+      - q: "What does `word.find(\"z\")` return if there's no z?"
+        choices: ["-1", "0", "std::string::npos", "It throws"]
+        answer: 2
+        explain: "npos is a special 'not found' value."

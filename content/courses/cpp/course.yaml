@@ -1,0 +1,21 @@
+id: cpp
+language: cpp
+title: Modern C++
+description: Learn modern C++ (C++20) — strings, references, the standard library's containers and algorithms, classes, RAII and smart pointers, templates and lambdas — with every exercise compiled by a real C++ compiler (Clang via Zig).
+outcomes:
+  - Write and debug modern C++ programs that use the standard library well
+  - Choose between values, references and pointers and use const correctly
+  - Use std::vector, std::map, std::string and the <algorithm> library with lambdas
+  - Design classes with constructors, encapsulation, operators and inheritance
+  - Manage resources safely with RAII and smart pointers
+  - Build multi-file projects such as a bank ledger and a particle simulation
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-functions.yaml
+  - 04-containers.yaml
+  - 05-classes.yaml
+  - 06-raii.yaml
+  - 07-algorithms.yaml
+  - 08-files-streams.yaml
+  - 09-projects.yaml
