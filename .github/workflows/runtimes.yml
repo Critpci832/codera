@@ -43,6 +43,8 @@ jobs:
         run: npx tsx scripts/install-runtimes.ts "${{ runner.temp }}\codera-runtimes"
       - name: Validate all course content on Windows
         shell: pwsh
+        env:
+          CODERA_REQUIRE_TOOLCHAINS: '1'
         run: |
           Get-Content "${{ runner.temp }}\codera-runtimes\tooldirs.env" | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item -Path "env:$k" -Value $v }
           npx tsx scripts/validate-content.ts

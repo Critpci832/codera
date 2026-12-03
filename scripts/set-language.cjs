@@ -16,7 +16,7 @@ for (const p of pairs) {
   // drop the key and any indented continuation lines that belong to it
   const i = block.findIndex(l => l.startsWith(`  ${k}:`));
   if (i >= 0) { let j = i + 1; while (j < block.length && /^ {4,}|^  - /.test(block[j])) j++; block.splice(i, j - i); }
-  if (v !== '-') { let at = block.length; while (at > 0 && block[at - 1].trim() === '') at--; block.splice(at, 0, `  ${k}: ${v}`); }
+  if (v !== '-') { const val = /^[\[{"']/.test(v) || !/: |#|^[>|&*!%@`]/.test(v) ? v : JSON.stringify(v); let at = block.length; while (at > 0 && block[at - 1].trim() === '') at--; block.splice(at, 0, `  ${k}: ${val}`); }
 }
 lines.splice(start, end - start, ...block);
 fs.writeFileSync(file, lines.join('\n'));

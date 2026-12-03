@@ -129,7 +129,7 @@
   courseId: cpp
   status: full
   runtimeNote: Real C++20 compiler (Clang via Zig 0.13), shared with C — downloaded once (~76 MB)
-  description: Modern C++ (C++20): the standard library's containers and algorithms, classes, RAII and smart pointers, templates and lambdas — compiled by a real C++ compiler.
+  description: "Modern C++ (C++20): the standard library's containers and algorithms, classes, RAII and smart pointers, templates and lambdas — compiled by a real C++ compiler."
 
 - id: csharp
   name: C#

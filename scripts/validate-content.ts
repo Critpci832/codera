@@ -14,7 +14,7 @@ import { runChecks, type EngineConfig } from '../electron/runner/engine';
 import { runSqlChecks, type SqlDb } from '../src/shared/sqlcheck';
 import { buildPreview } from '../src/shared/htmlcheck';
 import type { Check, Exercise, FileMap, Language, Lesson } from '../src/shared/types';
-import { DEFAULT_ENTRY } from '../src/shared/types';
+import { DEFAULT_ENTRY, LANGUAGE_RUNTIME } from '../src/shared/types';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const contentDir = path.join(root, 'content');
@@ -168,6 +168,16 @@ async function main() {
     }
     if (!lang.courseId) { fail(lang.id, 'runnable language without courseId'); continue; }
     if (only && lang.courseId !== only) continue;
+    // Compiled/scripting languages need their toolchain (CODERA_TOOLDIR_<RUNTIME>). Plain CI runs skip
+    // them; the Runtimes workflow installs every toolchain on Windows and sets CODERA_REQUIRE_TOOLCHAINS=1.
+    const rt = lang.runtime && lang.runtime !== 'python' ? LANGUAGE_RUNTIME[lang.runtime] : undefined;
+    const deps = rt === 'kotlin' ? ['kotlin', 'jdk'] : rt ? [rt] : [];
+    const missing = deps.filter(d => !cfg.toolDir!(d));
+    if (missing.length) {
+      if (process.env.CODERA_REQUIRE_TOOLCHAINS) fail(lang.id, `toolchain not available: ${missing.join(', ')}`);
+      else console.log(`\n${lang.name}: skipped — toolchain not installed here (${missing.join(', ')}). Set CODERA_TOOLDIR_${missing[0].toUpperCase()} to validate it.`);
+      continue;
+    }
     const course = loadCourse(contentDir, lang.courseId);
     const lessons = course.modules.flatMap(m => m.lessons);
     console.log(`\n${course.title}: ${course.modules.length} modules, ${lessons.length} lessons`);
