@@ -1,0 +1,302 @@
+id: php-arrays
+title: Arrays
+level: intermediate
+summary: Indexed and associative arrays, nested arrays, destructuring, the most useful array functions, and sorting.
+lessons:
+  - id: php-array-basics
+    kind: lesson
+    title: Indexed and associative arrays
+    objective: Store lists and key-value data in PHP arrays.
+    minutes: 15
+    body: |
+      PHP has one array type that works as both a list and a dictionary:
+
+      ```php
+      $fruits = ["apple", "banana"];         // indexed: keys 0, 1
+      $fruits[] = "cherry";                  // append
+      $stock = ["apples" => 12, "pears" => 5];   // associative
+      $stock["kiwis"] = 3;
+      unset($stock["pears"]);
+      count($stock);
+      isset($stock["kiwis"]);                // true (false if missing or null)
+      array_key_exists("kiwis", $stock);
+      in_array("apple", $fruits, true);      // true — pass true for strict comparison
+      array_keys($stock); array_values($stock);
+      ```
+
+      Reading a missing key gives a warning and `null` — use `$stock["x"] ?? 0`.
+
+      Nested arrays build records:
+
+      ```php
+      $user = ["name" => "Ada", "langs" => ["php", "c"], "address" => ["city" => "London"]];
+      echo $user["address"]["city"];
+      ```
+
+      **Destructuring**:
+
+      ```php
+      [$first, $second] = [1, 2];
+      ["name" => $name, "age" => $age] = $person;
+      [$a, $b] = [$b, $a];                   // swap
+      ```
+
+      Arrays are **copied** on assignment (unlike objects): `$b = $a; $b[] = 1;` doesn't change `$a`.
+    example:
+      code: |
+        <?php
+        $temps = [14, 17, 9, 21, 18];
+        echo count($temps), " readings, max ", max($temps), ", min ", min($temps), ", avg ", array_sum($temps) / count($temps), "\n";
+
+        $text = "the cat and the hat and the bat";
+        $counts = [];
+        foreach (explode(" ", $text) as $word) {
+            $counts[$word] = ($counts[$word] ?? 0) + 1;
+        }
+        print_r($counts);
+
+        $party = [["name" => "Ada", "hp" => 18], ["name" => "Bo", "hp" => 40]];
+        foreach ($party as ["name" => $name, "hp" => $hp]) {
+            echo "$name has $hp hp\n";
+        }
+        $copy = $temps;
+        $copy[] = 99;
+        echo count($temps), " vs ", count($copy), "\n";
+    exercise:
+      prompt: |
+        Write:
+
+        - `wordCounts(string $text): array` — lower-cased words (runs of letters, `preg_match_all('/[a-z]+/', strtolower($text), $m)`) → counts, sorted by word with `ksort`
+        - `invertGroups(array $map): array` — `["ada" => 36, "bo" => 25, "cy" => 36]` → `[36 => ["ada", "cy"], 25 => ["bo"]]`
+        - `mergeInventories(array $a, array $b): array` — adds quantities for keys in both
+      starter: |
+        <?php
+        // Your functions here
+      checks:
+        - type: test
+          name: Array functions
+          code: |
+            verify(wordCounts("The cat. The DOG, the cat!") === ["cat" => 2, "dog" => 1, "the" => 3], "word counts: " . json_encode(wordCounts("The cat. The DOG, the cat!")));
+            verify(invertGroups(["ada" => 36, "bo" => 25, "cy" => 36]) === [36 => ["ada", "cy"], 25 => ["bo"]], "invertGroups");
+            verify(mergeInventories(["bolt" => 3, "nut" => 1], ["nut" => 4, "gear" => 2]) === ["bolt" => 3, "nut" => 5, "gear" => 2], "mergeInventories");
+      hints:
+        - "wordCounts: `preg_match_all('/[a-z]+/', strtolower($text), $m);` then count `$m[0]` (or `array_count_values($m[0])`), then `ksort`."
+        - "mergeInventories: start from `$a` and add each of `$b`'s quantities with `($out[$k] ?? 0) + $v`."
+      solution: |
+        <?php
+        function wordCounts(string $text): array
+        {
+            preg_match_all('/[a-z]+/', strtolower($text), $m);
+            $counts = array_count_values($m[0]);
+            ksort($counts);
+            return $counts;
+        }
+
+        function invertGroups(array $map): array
+        {
+            $groups = [];
+            foreach ($map as $key => $value) {
+                $groups[$value][] = $key;
+            }
+            return $groups;
+        }
+
+        function mergeInventories(array $a, array $b): array
+        {
+            $out = $a;
+            foreach ($b as $item => $qty) {
+                $out[$item] = ($out[$item] ?? 0) + $qty;
+            }
+            return $out;
+        }
+
+        print_r(wordCounts("b a b"));
+      wrong:
+        - |
+          <?php
+          function wordCounts(string $text): array { return array_count_values(explode(" ", $text)); }
+          function invertGroups(array $map): array { return array_flip($map); }
+          function mergeInventories(array $a, array $b): array { return array_merge($a, $b); }
+
+  - id: php-array-functions
+    kind: lesson
+    title: Array functions and sorting
+    objective: Transform, filter, summarise and sort arrays with built-in functions.
+    minutes: 17
+    body: |
+      ```php
+      array_map(fn($x) => $x * 2, $nums);
+      array_filter($nums, fn($x) => $x > 3);          // keeps keys; array_values() to renumber
+      array_reduce($nums, fn($acc, $x) => $acc + $x, 0);
+      array_sum($nums); array_product($nums);
+      array_slice($nums, 0, 3); array_splice($nums, 1, 2);
+      array_merge($a, $b); array_unique($a); array_reverse($a);
+      array_search("x", $a, true);                    // key or false
+      array_column($people, "name");                  // one field from each record
+      array_column($people, "name", "id");            // id => name
+      array_combine($keys, $values); array_flip($a);
+      array_chunk($a, 2); array_fill(0, 3, "x"); range(1, 5);
+      ```
+
+      **Sorting** works in place and returns `true`:
+
+      | Function | Sorts by | Keeps keys? |
+      |---|---|---|
+      | `sort` / `rsort` | value | no |
+      | `asort` / `arsort` | value | yes |
+      | `ksort` / `krsort` | key | yes |
+      | `usort` | your comparison | no |
+      | `uasort` / `uksort` | your comparison | yes |
+
+      The **spaceship operator** `<=>` returns -1, 0 or 1 — perfect for comparisons, and arrays compare element by element:
+
+      ```php
+      usort($people, fn($a, $b) => [$b["age"], $a["name"]] <=> [$a["age"], $b["name"]]);   // age desc, then name
+      ```
+    example:
+      code: |
+        <?php
+        $sales = [
+            ["region" => "north", "product" => "tea", "amount" => 120],
+            ["region" => "south", "product" => "coffee", "amount" => 340],
+            ["region" => "north", "product" => "coffee", "amount" => 210],
+            ["region" => "east", "product" => "tea", "amount" => 80],
+        ];
+        echo "Total: " . array_sum(array_column($sales, "amount")) . "\n";
+
+        $byRegion = [];
+        foreach ($sales as $s) {
+            $byRegion[$s["region"]] = ($byRegion[$s["region"]] ?? 0) + $s["amount"];
+        }
+        arsort($byRegion);
+        print_r($byRegion);
+
+        usort($sales, fn($a, $b) => $b["amount"] <=> $a["amount"]);
+        echo implode(", ", array_map(fn($s) => "{$s['product']}@{$s['region']}", array_slice($sales, 0, 2))), "\n";
+        $big = array_filter($sales, fn($s) => $s["amount"] >= 100);
+        echo count($big), " big sales\n";
+        echo implode(",", array_unique(array_column($sales, "product"))), "\n";
+    exercise:
+      prompt: |
+        Each employee is `["name" => "Ada", "dept" => "eng", "salary" => 95, "years" => 6]`. Write **without** `for`/`foreach`/`while` loops — use array functions:
+
+        - `payroll(array $staff): int`
+        - `headcount(array $staff): array` — dept → count, sorted by dept (`array_count_values` + `ksort`)
+        - `topEarners(array $staff, int $n): array` — names, highest salary first, ties by name
+        - `averageSalary(array $staff, string $dept): ?float` — rounded to 1 decimal; null if nobody is in that dept
+      starter: |
+        <?php
+        // Your functions here
+      checks:
+        - type: test
+          name: Array queries
+          code: |
+            $staff = [
+                ["name" => "Ada", "dept" => "eng", "salary" => 95, "years" => 6], ["name" => "Bo", "dept" => "ops", "salary" => 60, "years" => 2],
+                ["name" => "Cy", "dept" => "eng", "salary" => 80, "years" => 7], ["name" => "Di", "dept" => "eng", "salary" => 95, "years" => 1],
+                ["name" => "Ed", "dept" => "ops", "salary" => 70, "years" => 9],
+            ];
+            verify(payroll($staff) === 400, "payroll");
+            verify(headcount($staff) === ["eng" => 3, "ops" => 2], "headcount");
+            verify(topEarners($staff, 3) === ["Ada", "Di", "Cy"], "topEarners: " . implode(",", topEarners($staff, 3)));
+            verify(averageSalary($staff, "eng") === 90.0 && averageSalary($staff, "hr") === null, "averageSalary");
+        - { type: source, name: No loops, pattern: "\\b(for|foreach|while)\\s*\\(", absent: true, message: "Use array functions instead of loops." }
+      hints:
+        - "topEarners: copy, `usort($copy, fn($a, $b) => [$b[\"salary\"], $a[\"name\"]] <=> [$a[\"salary\"], $b[\"name\"]])`, then `array_column(array_slice($copy, 0, $n), \"name\")`."
+        - "averageSalary: `$s = array_column(array_filter($staff, fn($e) => $e[\"dept\"] === $dept), \"salary\");`"
+      solution: |
+        <?php
+        function payroll(array $staff): int
+        {
+            return array_sum(array_column($staff, "salary"));
+        }
+
+        function headcount(array $staff): array
+        {
+            $counts = array_count_values(array_column($staff, "dept"));
+            ksort($counts);
+            return $counts;
+        }
+
+        function topEarners(array $staff, int $n): array
+        {
+            usort($staff, fn($a, $b) => [$b["salary"], $a["name"]] <=> [$a["salary"], $b["name"]]);
+            return array_column(array_slice($staff, 0, $n), "name");
+        }
+
+        function averageSalary(array $staff, string $dept): ?float
+        {
+            $salaries = array_column(array_filter($staff, fn($e) => $e["dept"] === $dept), "salary");
+            return count($salaries) === 0 ? null : round(array_sum($salaries) / count($salaries), 1);
+        }
+
+        echo payroll([["salary" => 5]]), "\n";
+      wrong:
+        - |
+          <?php
+          function payroll(array $staff): int { return array_sum(array_column($staff, "salary")); }
+          function headcount(array $staff): array { return array_count_values(array_column($staff, "dept")); }
+          function topEarners(array $staff, int $n): array { usort($staff, fn($a, $b) => $b["salary"] <=> $a["salary"]); return array_column(array_slice($staff, 0, $n), "name"); }
+          function averageSalary(array $staff, string $dept): ?float { return 0.0; }
+
+  - id: php-predict-arrays
+    kind: predict
+    title: "Predict: arrays"
+    objective: Trace keys, copies and array functions.
+    minutes: 7
+    body: Predict each line of output.
+    predict:
+      code: |
+        <?php
+        $a = [10, 20, 30];
+        $a[] = 40;
+        unset($a[1]);
+        echo count($a), " ", implode(",", array_keys($a)), "\n";
+        $a[] = 50;
+        echo implode(",", array_keys($a)), "\n";
+        $b = $a;
+        $b[0] = 99;
+        echo $a[0], "\n";
+        $f = array_filter([1, 2, 3, 4], fn($x) => $x > 2);
+        echo implode(",", array_keys($f)), " ", implode(",", array_values($f)), "\n";
+        echo implode(",", array_map(fn($x) => $x ** 2, [1, 2, 3])), "\n";
+        $m = ["b" => 2, "a" => 1];
+        ksort($m);
+        echo implode(",", array_keys($m)), " ", json_encode($m), "\n";
+        echo [1, 2] <=> [1, 3], " ", "b" <=> "a", "\n";
+      explain: |
+        - After unset, 3 items remain with keys 0, 2, 3: **3 0,2,3**.
+        - Appending uses the highest key + 1: **0,2,3,4**.
+        - Arrays are copied on assignment: **10**.
+        - array_filter keeps the original keys: **2,3 3,4**.
+        - **1,4,9**.
+        - ksort sorts by key: **a,b {"a":1,"b":2}**.
+        - Arrays compare element by element: **-1**; "b" is greater than "a": **1**.
+
+  - id: php-quiz-arrays
+    kind: quiz
+    title: "Quiz: arrays"
+    objective: Check your understanding of PHP arrays.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `$arr[] = 5;` do?"
+        choices: ["Replaces the array", "Appends 5", "Sets key 0", "Error"]
+        answer: 1
+        explain: "It uses the next integer key."
+      - q: "Which sort keeps keys and sorts by value?"
+        choices: ["sort", "asort", "ksort", "usort"]
+        answer: 1
+        explain: "ksort sorts by key."
+      - q: "After `$b = $a;` and `$b[] = 1;`, is $a changed?"
+        choices: ["Yes", "No — arrays are copied on assignment", "Only if $a is empty", "It's an error"]
+        answer: 1
+        explain: "Objects, by contrast, are shared."
+      - q: "What does `array_column($people, \"name\")` return?"
+        choices: ["The first person", "A list of every person's name", "A count", "The keys"]
+        answer: 1
+        explain: "A third argument chooses the keys."
+      - q: "What does `$a <=> $b` return when $a < $b?"
+        choices: ["true", "-1", "0", "1"]
+        answer: 1
+        explain: "-1, 0 or 1 — ideal for usort."

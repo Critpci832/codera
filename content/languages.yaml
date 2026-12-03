@@ -167,8 +167,6 @@
 - id: php
   name: PHP
   status: development
-  runtime: null
-  editor: text
   color: "#4F5D95"
   abbr: PHP
   tagline: Server-side scripting that powers much of the web
@@ -181,6 +179,9 @@
     - { level: intermediate, title: Classes, topics: [constructor promotion, interfaces, enums, readonly properties] }
     - { level: advanced, title: Web basics, topics: [forms, $_GET/$_POST, escaping output, PDO with SQLite] }
     - { level: advanced, title: "Project: guestbook", topics: [validation, prepared statements, templates] }
+  runtime: php
+  editor: php
+  courseId: php
 
 - id: kotlin
   name: Kotlin

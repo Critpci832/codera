@@ -1,0 +1,16 @@
+id: php
+language: php
+title: PHP Programming
+description: Learn modern PHP 8 from the ground up — variables and strings, control flow with match, typed functions and closures, arrays and their functions, classes with constructor promotion, interfaces, enums and readonly properties, exceptions, regular expressions, files, JSON and dates — ending with complete projects.
+outcomes:
+  - Write modern, typed PHP 8 with strict comparisons
+  - Use PHP's array functions to transform and summarise data
+  - Design classes with interfaces, abstract classes, traits, enums and readonly properties
+  - Handle errors with exceptions and validate input with regular expressions
+  - Read and write files, CSV and JSON, and work with dates
+  - Build complete programs such as a template engine with routing and a sales report generator
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-functions.yaml
+  - 04-arrays.yaml

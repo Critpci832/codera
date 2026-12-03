@@ -1,0 +1,270 @@
+id: php-functions
+title: Functions
+level: beginner
+summary: Typed functions, default and named arguments, variadics, strict types, closures, arrow functions and callables.
+lessons:
+  - id: php-function-basics
+    kind: lesson
+    title: Typed functions
+    objective: Write functions with parameter and return types, defaults, named arguments and variadics.
+    minutes: 14
+    body: |
+      ```php
+      function area(float $width, float $height): float
+      {
+          return $width * $height;
+      }
+
+      function greet(string $name, string $greeting = "Hello"): string
+      {
+          return "$greeting, $name!";
+      }
+
+      greet("Ada");
+      greet(greeting: "Hi", name: "Bo");      // named arguments (PHP 8)
+
+      function total(float ...$prices): float  // variadic: any number of arguments
+      {
+          return array_sum($prices);
+      }
+      ```
+
+      - Types: `int`, `float`, `string`, `bool`, `array`, `callable`, class names, `mixed`; `?string` means "string or null"; `int|float` is a union; `void` returns nothing.
+      - Adding `declare(strict_types=1);` at the top of a file stops PHP silently converting arguments (so passing `"5"` to an `int` parameter becomes an error).
+      - Function names are case-insensitive, but be consistent.
+    example:
+      code: |
+        <?php
+        declare(strict_types=1);
+
+        function formatPrice(float $amount, string $currency = "EUR", int $decimals = 2): string
+        {
+            return number_format($amount, $decimals) . " " . $currency;
+        }
+
+        function average(float ...$values): float
+        {
+            return count($values) === 0 ? 0.0 : array_sum($values) / count($values);
+        }
+
+        echo formatPrice(9.5), "\n";
+        echo formatPrice(1234.5678, decimals: 1), "\n";
+        echo formatPrice(currency: "GBP", amount: 3), "\n";
+        echo average(2, 4, 9), " ", average(), "\n";
+        try {
+            echo formatPrice("12"), "\n";
+        } catch (TypeError $e) {
+            echo "TypeError: strict types reject a string\n";
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `clampValue(int $value, int $min = 0, int $max = 100): int`
+        - `joinWords(string ...$words): string` — joined with spaces
+        - `compound(float $principal, float $ratePercent, int $years = 1): float` — compound interest rounded to 2 decimals
+      starter: |
+        <?php
+        declare(strict_types=1);
+
+        // Your functions here
+      checks:
+        - type: test
+          name: Typed functions
+          code: |
+            verify(clampValue(150) === 100 && clampValue(-5) === 0 && clampValue(5, max: 3) === 3 && clampValue(50, 60, 70) === 60, "clampValue with defaults and named arguments");
+            verify(joinWords("a", "b", "c") === "a b c" && joinWords() === "", "joinWords");
+            verify(compound(1000, 5) === 1050.0 && compound(1000, 5, 3) === 1157.63, "compound: " . compound(1000, 5, 3));
+      hints:
+        - "`return max($min, min($max, $value));`"
+        - "compound: `round($principal * (1 + $ratePercent / 100) ** $years, 2)`"
+      solution: |
+        <?php
+        declare(strict_types=1);
+
+        function clampValue(int $value, int $min = 0, int $max = 100): int
+        {
+            return max($min, min($max, $value));
+        }
+
+        function joinWords(string ...$words): string
+        {
+            return implode(" ", $words);
+        }
+
+        function compound(float $principal, float $ratePercent, int $years = 1): float
+        {
+            return round($principal * (1 + $ratePercent / 100) ** $years, 2);
+        }
+
+        echo compound(500, 3, 2), "\n";
+      wrong:
+        - |
+          <?php
+          function clampValue(int $value, int $min = 0, int $max = 100): int { return min($max, $value); }
+          function joinWords(string ...$words): string { return implode(",", $words); }
+          function compound(float $principal, float $ratePercent, int $years = 1): float { return $principal * (1 + $ratePercent / 100 * $years); }
+
+  - id: php-closures
+    kind: lesson
+    title: Closures and arrow functions
+    objective: Pass functions as values with closures, arrow functions and callables.
+    minutes: 14
+    body: |
+      An **anonymous function** (closure) can be stored and passed around:
+
+      ```php
+      $double = function (int $x): int {
+          return $x * 2;
+      };
+      $double(21);                                  // 42
+      ```
+
+      Closures don't see outside variables automatically — import them with `use`:
+
+      ```php
+      $rate = 1.2;
+      $withTax = function (float $p) use ($rate) { return $p * $rate; };
+      ```
+
+      **Arrow functions** (`fn`) are short one-expression closures that capture outside variables automatically:
+
+      ```php
+      $withTax = fn(float $p) => $p * $rate;
+      ```
+
+      Many array functions take callables:
+
+      ```php
+      array_map(fn($x) => $x * 2, [1, 2, 3]);              // [2, 4, 6]
+      array_filter([1, 2, 3, 4], fn($x) => $x % 2 === 0);  // [1 => 2, 3 => 4] — keys kept!
+      array_reduce([1, 2, 3], fn($acc, $x) => $acc + $x, 0);
+      usort($people, fn($a, $b) => $a["age"] <=> $b["age"]);
+      ```
+
+      Named functions can be passed as strings or with first-class callable syntax: `array_map('strtoupper', $words)` or `array_map(strtoupper(...), $words)`.
+
+      To capture by reference (so the closure can change the outer variable), use `use (&$count)`.
+    example:
+      code: |
+        <?php
+        function makeCounter(): Closure
+        {
+            $count = 0;
+            return function () use (&$count): int {
+                return ++$count;
+            };
+        }
+
+        $next = makeCounter();
+        $next();
+        $next();
+        echo "counter: " . $next() . "\n";
+
+        $factor = 3;
+        $triple = fn(int $x) => $x * $factor;
+        echo implode(", ", array_map($triple, [1, 2, 3])), "\n";
+
+        $words = ["kiwi", "fig", "banana"];
+        usort($words, fn($a, $b) => strlen($a) <=> strlen($b));
+        echo implode(" ", $words), "\n";
+        echo implode(" ", array_map(strtoupper(...), $words)), "\n";
+        $evens = array_filter([1, 2, 3, 4, 5, 6], fn($n) => $n % 2 === 0);
+        echo implode(",", array_values($evens)), "\n";
+    exercise:
+      prompt: |
+        Write:
+
+        - `compose(callable $f, callable $g): Closure` — returns a function that applies `$f`, then `$g`
+        - `makeMultiplier(int $k): Closure`
+        - `memoize(callable $f): Closure` — caches results by argument so `$f` runs only once per distinct argument
+        - `applyAll(array $values, callable ...$steps): array` — applies each step (with `array_map`) in turn
+      starter: |
+        <?php
+        // Your functions here
+      checks:
+        - type: test
+          name: compose and makeMultiplier
+          code: |
+            $f = compose(fn($x) => $x + 1, fn($x) => $x * 10);
+            verify($f(4) === 50, "compose applies f then g");
+            $triple = makeMultiplier(3);
+            verify($triple(7) === 21 && $triple instanceof Closure, "makeMultiplier");
+            verify(applyAll([1, 2, 3], fn($x) => $x * 2, fn($x) => $x + 1) === [3, 5, 7], "applyAll");
+        - type: test
+          name: memoize
+          code: |
+            $calls = 0;
+            $slow = function ($n) use (&$calls) { $calls++; return $n * 2; };
+            $fast = memoize($slow);
+            verify($fast(5) === 10 && $fast(5) === 10 && $fast(6) === 12 && $calls === 2, "runs once per argument (calls = $calls)");
+      hints:
+        - "compose: `return fn(...$args) => $g($f(...$args));`"
+        - "memoize: `$cache = []; return function ($x) use ($f, &$cache) { if (!array_key_exists($x, $cache)) { $cache[$x] = $f($x); } return $cache[$x]; };`"
+      solution: |
+        <?php
+        function compose(callable $f, callable $g): Closure
+        {
+            return fn(...$args) => $g($f(...$args));
+        }
+
+        function makeMultiplier(int $k): Closure
+        {
+            return fn(int $x): int => $x * $k;
+        }
+
+        function memoize(callable $f): Closure
+        {
+            $cache = [];
+            return function ($x) use ($f, &$cache) {
+                if (!array_key_exists($x, $cache)) {
+                    $cache[$x] = $f($x);
+                }
+                return $cache[$x];
+            };
+        }
+
+        function applyAll(array $values, callable ...$steps): array
+        {
+            foreach ($steps as $step) {
+                $values = array_map($step, $values);
+            }
+            return $values;
+        }
+
+        echo makeMultiplier(2)(21), "\n";
+      wrong:
+        - |
+          <?php
+          function compose(callable $f, callable $g): Closure { return fn($x) => $f($g($x)); }
+          function makeMultiplier(int $k): Closure { return fn($x) => $x * 2; }
+          function memoize(callable $f): Closure { return Closure::fromCallable($f); }
+          function applyAll(array $values, callable ...$steps): array { return $values; }
+
+  - id: php-quiz-functions
+    kind: quiz
+    title: "Quiz: functions"
+    objective: Check your understanding of PHP functions.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `?string` mean as a type?"
+        choices: ["Optional parameter", "A string or null", "Any type", "A nullable array"]
+        answer: 1
+        explain: "Nullable types start with ?."
+      - q: "How does a regular closure access an outside variable?"
+        choices: ["Automatically", "With use ($var)", "With global", "It can't"]
+        answer: 1
+        explain: "Arrow functions (fn) capture automatically."
+      - q: "What does array_filter do to the keys?"
+        choices: ["Renumbers them", "Keeps the original keys", "Removes them", "Sorts them"]
+        answer: 1
+        explain: "Use array_values to renumber."
+      - q: "What does declare(strict_types=1) do?"
+        choices: ["Enables classes", "Stops PHP silently converting argument types", "Makes code faster", "Enables match"]
+        answer: 1
+        explain: "Wrong types throw a TypeError."
+      - q: "How do you call `greet(string $name, string $greeting)` with named arguments?"
+        choices: ["greet(name = \"Ada\")", "greet(greeting: \"Hi\", name: \"Ada\")", "greet({name: \"Ada\"})", "Named arguments don't exist"]
+        answer: 1
+        explain: "Named arguments arrived in PHP 8."

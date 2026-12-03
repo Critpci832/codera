@@ -1,0 +1,410 @@
+id: php-basics
+title: PHP basics
+level: beginner
+summary: echo, variables and types, arithmetic, strings and interpolation, string functions and reading input.
+lessons:
+  - id: php-hello
+    kind: lesson
+    title: Hello, PHP
+    objective: Write and run your first PHP script.
+    minutes: 8
+    body: |
+      PHP runs a huge share of the web — WordPress, Wikipedia and Laravel apps are written in it. It's also a perfectly good general-purpose scripting language, which is how you'll use it here. CODERA runs your code with a real PHP 8 interpreter.
+
+      ```php
+      <?php
+      echo "Hello, world!\n";
+      ```
+
+      - PHP code lives between `<?php` and (optionally) `?>`. In files that are pure PHP, **leave out the closing `?>`**.
+      - `echo` prints; `\n` is a newline (inside double quotes).
+      - Statements end with `;`.
+      - Comments: `// one line`, `# one line`, `/* several lines */`.
+    example:
+      code: |
+        <?php
+        // My first PHP script
+        echo "Hello, world!\n";
+        echo "PHP " . 8 . "\n";
+        echo "6 x 7 = ", 6 * 7, "\n";
+        print("print works too\n");
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from PHP!
+        7 x 6 = 42
+        ```
+
+        Let PHP calculate the 42.
+      starter: |
+        <?php
+        // Your code here
+      checks:
+        - { type: output, name: Prints both lines, expect: "Hello from PHP!\n7 x 6 = 42" }
+        - { type: source, name: Calculates 7 * 6, pattern: "7\\s*\\*\\s*6", message: "Let PHP calculate 7 * 6." }
+      hints:
+        - "`echo \"Hello from PHP!\\n\";`"
+        - "`.` joins strings: `echo \"7 x 6 = \" . 7 * 6 . \"\\n\";`"
+      solution: |
+        <?php
+        echo "Hello from PHP!\n";
+        echo "7 x 6 = " . 7 * 6 . "\n";
+      wrong:
+        - |
+          <?php
+          echo "Hello from PHP!\n";
+          echo "7 x 6 = 42\n";
+
+  - id: php-variables
+    kind: lesson
+    title: Variables and types
+    objective: Store values in $variables and understand PHP's types and strict comparison.
+    minutes: 14
+    body: |
+      Variables start with `$`:
+
+      ```php
+      $name = "Ada";        // string
+      $age = 36;            // int
+      $height = 1.68;       // float
+      $admin = false;       // bool
+      $nothing = null;      // null
+      const MAX_USERS = 100;
+      ```
+
+      `var_dump($x)` shows a value with its type — great for debugging. `gettype($x)` returns the type name.
+
+      Numbers:
+
+      ```php
+      7 / 2          // 3.5 — / always divides exactly
+      intdiv(7, 2)   // 3
+      7 % 2          // 1
+      2 ** 10        // 1024
+      round(3.14159, 2), floor(3.7), abs(-2), max(1, 5)
+      (int) "42", (float) "3.5", (string) 42
+      ```
+
+      **Use `===` (strict) instead of `==`.** `==` converts types first, which causes surprises — `"1" == "01"` is true and `"abc" == 0` was true in older PHP. `===` checks the value *and* the type.
+
+      `is_numeric("12")` checks whether a string looks like a number.
+    example:
+      code: |
+        <?php
+        $item = "Keyboard";
+        $qty = 3;
+        $price = 24.5;
+        $total = $qty * $price;
+        echo "$item x$qty = $total\n";
+        echo 7 / 2, " ", intdiv(7, 2), " ", 7 % 2, " ", 2 ** 8, "\n";
+        var_dump("1" == "01", "1" === "01", 0 === 0.0);
+        echo gettype($total), " ", gettype($qty), "\n";
+        echo (int) "42abc" + 1, "\n";
+        var_dump(is_numeric("12.5"), is_numeric("twelve"));
+    exercise:
+      prompt: |
+        Create variables `$city = "Lima"`, `$population = 10000000` and `$area = 2672.3`, then print:
+
+        ```
+        Lima has 10000000 people
+        Density: 3742.1 per km2
+        Big city: yes
+        ```
+
+        Round the density to 1 decimal place with `round`. A city is big if its population is over 1 million.
+      starter: |
+        <?php
+        // Your code here
+      checks:
+        - { type: output, name: Prints the summary, expect: "Lima has 10000000 people\nDensity: 3742.1 per km2\nBig city: yes" }
+      hints:
+        - "Variables inside double quotes are interpolated: `echo \"$city has $population people\\n\";`"
+        - "`echo \"Big city: \" . ($population > 1000000 ? \"yes\" : \"no\") . \"\\n\";`"
+      solution: |
+        <?php
+        $city = "Lima";
+        $population = 10000000;
+        $area = 2672.3;
+        echo "$city has $population people\n";
+        echo "Density: " . round($population / $area, 1) . " per km2\n";
+        echo "Big city: " . ($population > 1000000 ? "yes" : "no") . "\n";
+      wrong:
+        - |
+          <?php
+          $city = "Lima";
+          $population = 10000000;
+          $area = 2672.3;
+          echo "$city has $population people\n";
+          echo "Density: " . $population / $area . " per km2\n";
+          echo "Big city: " . ($population > 1000000) . "\n";
+
+  - id: php-strings
+    kind: lesson
+    title: Strings
+    objective: Build strings with interpolation and use common string functions.
+    minutes: 15
+    body: |
+      ```php
+      $name = "Ada";
+      "Hello, $name!"                  // double quotes interpolate variables
+      "Total: {$order['total']}"       // braces for array elements and expressions
+      'Hello, $name!'                  // single quotes are literal
+      "first" . " " . "second"         // . joins strings
+      $s .= "more";                    // append
+      ```
+
+      Common functions:
+
+      ```php
+      strlen($s); strtoupper($s); strtolower($s); ucfirst($s); ucwords($s)
+      trim($s); str_contains($s, "PHP"); str_starts_with($s, "He")
+      substr($s, 0, 5); substr($s, -3)        // positions start at 0
+      strpos($s, "x")                         // position or false
+      str_replace("a", "b", $s); str_repeat("ab", 3); strrev($s)
+      explode(",", "a,b,c")                   // ["a", "b", "c"]
+      implode(", ", ["a", "b"])               // "a, b"
+      str_pad("7", 3, "0", STR_PAD_LEFT)      // "007"
+      sprintf("%-8s|%6.2f|%03d", "tea", 3.14159, 7)
+      number_format(1234567.891, 2)           // "1,234,567.89"
+      ```
+
+      `strpos` returns `0` when the match is at the start and `false` when there's no match — so always compare with `=== false`. (Or use `str_contains`.)
+
+      **Heredoc** strings span several lines and interpolate:
+
+      ```php
+      $html = <<<HTML
+          <h1>$title</h1>
+          HTML;
+      ```
+    example:
+      code: |
+        <?php
+        $title = "  the php way  ";
+        $clean = trim($title);
+        echo ucwords($clean), "\n";
+        echo strlen($clean), " ", strtoupper($clean), "\n";
+        echo substr($clean, 4, 3), "\n";
+        var_dump(strpos($clean, "the"), strpos($clean, "java"));
+        $parts = explode(" ", $clean);
+        echo count($parts), " words: ", implode(" | ", $parts), "\n";
+        printf("%-6s|%6.2f|%03d\n", "pi", M_PI, 7);
+        echo number_format(1234567.891, 2), "\n";
+        $user = ["name" => "Bo"];
+        echo "Hi {$user['name']}!\n";
+    exercise:
+      prompt: |
+        Write these functions:
+
+        - `initials(string $name): string` — `"ada king lovelace"` → `"A.K.L."` (ignore extra spaces; `preg_split('/\s+/', trim($name))` splits on any whitespace)
+        - `isPalindrome(string $s): bool` — ignoring case and anything that isn't a letter or digit (`preg_replace('/[^a-z0-9]/', '', strtolower($s))`)
+        - `maskCard(string $number): string` — keep the last 4 characters and replace the rest with `*`; 4 characters or fewer stay as they are
+      starter: |
+        <?php
+        // Your functions here
+      checks:
+        - type: test
+          name: initials
+          code: |
+            verify(initials("ada king lovelace") === "A.K.L.", "initials(\"ada king lovelace\") should be A.K.L., got " . initials("ada king lovelace"));
+            verify(initials("  grace   hopper ") === "G.H.", "extra spaces are ignored");
+        - type: test
+          name: isPalindrome and maskCard
+          code: |
+            verify(isPalindrome("Never odd or even!") && !isPalindrome("php5"), "palindrome checks");
+            verify(maskCard("1234567812345678") === "************5678" && maskCard("123") === "123", "maskCard");
+      hints:
+        - "initials: loop over the words and append `strtoupper($word[0]) . \".\"`."
+        - "maskCard: `str_repeat(\"*\", strlen($number) - 4) . substr($number, -4)`"
+      solution: |
+        <?php
+        function initials(string $name): string
+        {
+            $result = "";
+            $trimmed = trim($name);
+            if ($trimmed === "") {
+                return "";
+            }
+            foreach (preg_split('/\s+/', $trimmed) as $word) {
+                $result .= strtoupper($word[0]) . ".";
+            }
+            return $result;
+        }
+
+        function isPalindrome(string $s): bool
+        {
+            $clean = preg_replace('/[^a-z0-9]/', '', strtolower($s));
+            return $clean === strrev($clean);
+        }
+
+        function maskCard(string $number): string
+        {
+            if (strlen($number) <= 4) {
+                return $number;
+            }
+            return str_repeat("*", strlen($number) - 4) . substr($number, -4);
+        }
+
+        echo initials("ada lovelace"), "\n";
+      wrong:
+        - |
+          <?php
+          function initials(string $name): string
+          {
+              $r = "";
+              foreach (explode(" ", $name) as $w) { $r .= $w[0] . "."; }
+              return $r;
+          }
+          function isPalindrome(string $s): bool { return $s === strrev($s); }
+          function maskCard(string $number): string { return "************" . substr($number, -4); }
+
+  - id: php-input
+    kind: lesson
+    title: Reading input
+    objective: Read lines from standard input and validate numbers.
+    minutes: 11
+    body: |
+      Command-line PHP reads input from the `STDIN` stream:
+
+      ```php
+      $line = fgets(STDIN);          // one line including "\n", or false at the end
+      $name = trim(fgets(STDIN));    // remove the newline and spaces
+      ```
+
+      Loop over every line until the input ends:
+
+      ```php
+      while (($line = fgets(STDIN)) !== false) {
+          $line = trim($line);
+          ...
+      }
+      ```
+
+      To check a whole number safely, use `filter_var`:
+
+      ```php
+      $n = filter_var($text, FILTER_VALIDATE_INT);   // int, or false if invalid
+      if ($n === false) { echo "not a whole number\n"; }
+      ```
+
+      (`(int) "abc"` silently gives 0, which hides mistakes.)
+    example:
+      code: |
+        <?php
+        echo "Name: ";
+        $name = trim((string) fgets(STDIN));
+        echo "Age: ";
+        $age = filter_var(trim((string) fgets(STDIN)), FILTER_VALIDATE_INT);
+        if ($age === false) {
+            echo "That's not a number\n";
+        } else {
+            echo "$name will be " . ($age + 1) . " next year\n";
+        }
+      stdin: "Grace\n85\n"
+    exercise:
+      prompt: |
+        Read lines until the input ends. Lines that are whole numbers are scores; skip anything else. Print:
+
+        ```
+        Scores: 4
+        Best: 19
+        Average: 13.25
+        Skipped: 2
+        ```
+
+        With no valid scores, print only `Scores: 0` and `Skipped: N`. Format the average with `number_format($avg, 2)`.
+      starter: |
+        <?php
+        // Your code here
+      checks:
+        - { type: output, name: Mixed input, stdin: "12\nabc\n19\n7\n\n15\n", expect: "Scores: 4\nBest: 19\nAverage: 13.25\nSkipped: 2" }
+        - { type: output, name: Nothing valid, stdin: "x\n", expect: "Scores: 0\nSkipped: 1" }
+      hints:
+        - "`while (($line = fgets(STDIN)) !== false) { $n = filter_var(trim($line), FILTER_VALIDATE_INT); ... }`"
+        - "Collect scores in an array with `$scores[] = $n;` then use `count`, `max` and `array_sum`."
+      solution: |
+        <?php
+        $scores = [];
+        $skipped = 0;
+        while (($line = fgets(STDIN)) !== false) {
+            $n = filter_var(trim($line), FILTER_VALIDATE_INT);
+            if ($n === false) {
+                $skipped++;
+            } else {
+                $scores[] = $n;
+            }
+        }
+        echo "Scores: " . count($scores) . "\n";
+        if (count($scores) > 0) {
+            echo "Best: " . max($scores) . "\n";
+            echo "Average: " . number_format(array_sum($scores) / count($scores), 2) . "\n";
+        }
+        echo "Skipped: $skipped\n";
+      wrong:
+        - |
+          <?php
+          $scores = [];
+          while (($line = fgets(STDIN)) !== false) {
+              $scores[] = (int) $line;
+          }
+          echo "Scores: " . count($scores) . "\n";
+          echo "Best: " . max($scores) . "\n";
+          echo "Average: " . array_sum($scores) / count($scores) . "\n";
+
+  - id: php-predict-basics
+    kind: predict
+    title: "Predict: PHP basics"
+    objective: Trace division, interpolation, concatenation and comparisons.
+    minutes: 6
+    body: Predict every line before you run it.
+    predict:
+      code: |
+        <?php
+        echo 7 / 2, " ", intdiv(7, 2), " ", 7 % 2, "\n";
+        $n = 5;
+        echo "n is $n\n";
+        echo 'n is $n', "\n";
+        echo "1" + "1", " ", "1" . "1", "\n";
+        echo strlen("hello") . "!", "\n";
+        var_dump("10" == "1e1", "10" === "1e1");
+        echo str_pad(substr("PHP rocks", 4), 8, "*", STR_PAD_LEFT), "\n";
+        var_dump(strpos("abc", "a"));
+      explain: |
+        - `/` divides exactly: **3.5 3 1**.
+        - Double quotes interpolate: **n is 5**.
+        - Single quotes don't: **n is $n**.
+        - `+` adds numeric strings: **2**; `.` joins: **11**.
+        - **5!**.
+        - `==` compares numeric strings as numbers (1e1 is 10): **bool(true)**; `===` compares the exact strings: **bool(false)**.
+        - `substr("PHP rocks", 4)` is "rocks", padded on the left to 8: **\*\*\*rocks**.
+        - The match is at position **int(0)** — which is why you compare `strpos` with `=== false`.
+
+  - id: php-quiz-basics
+    kind: quiz
+    title: "Quiz: PHP basics"
+    objective: Check your understanding of PHP basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Which operator joins two strings?"
+        choices: ["+", ".", "&", ","]
+        answer: 1
+        explain: "+ is arithmetic only."
+      - q: "Why prefer === over ==?"
+        choices: ["It's faster", "It compares type as well as value, avoiding surprise conversions", "== is removed", "No reason"]
+        answer: 1
+        explain: "Strict comparison avoids PHP's type juggling."
+      - q: "What does `'Hi $name'` print?"
+        choices: ["Hi Ada", "Hi $name", "An error", "Hi"]
+        answer: 1
+        explain: "Single-quoted strings don't interpolate."
+      - q: "What does `strpos(\"abc\", \"z\")` return?"
+        choices: ["-1", "0", "false", "null"]
+        answer: 2
+        explain: "Compare with === false, since 0 is a valid position."
+      - q: "Should a pure-PHP file end with ?>?"
+        choices: ["Yes, always", "No — leaving it out avoids accidental trailing output", "Only on Windows", "It's required for functions"]
+        answer: 1
+        explain: "Stray whitespace after ?> is sent as output."
