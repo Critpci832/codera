@@ -9,7 +9,7 @@ PRICE_ID = "price_1UiO08KK3c96XxqrC2w2FQz9"
 # Create with:  npx wrangler kv namespace create LICENSES   and paste the id it prints here.
 [[kv_namespaces]]
 binding = "LICENSES"
-id = "PASTE_KV_NAMESPACE_ID_HERE"
+id = "fae52be76a064a42aed4d745539c8f58"
 
 # The Stripe key is a secret, never in this file:
 #   npx wrangler secret put STRIPE_KEY
