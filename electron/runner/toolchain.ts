@@ -153,7 +153,7 @@ const SPECS: Record<ToolchainLanguage, Spec> = {
   java: {
     runtime: 'jdk', exts: ['.java'],
     compile: (c, dir) => ({ cmd: path.join(dir, 'bin', 'javac' + EXE), args: ['-encoding', 'UTF-8', '-nowarn', '-Xlint:none', '-J-XX:+UseSerialGC', '-J-XX:TieredStopAtLevel=1', '-d', path.join(c.ws, '.classes'), ...list(c, ['.java'])], env: javaEnv(dir) }),
-    run: (c, dir, test) => ({ cmd: path.join(dir, 'bin', 'java' + EXE), args: ['-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-Xshare:auto', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', path.join(c.ws, '.classes'), test ? 'CoderaTest' : path.basename(c.entry, '.java')], env: javaEnv(dir) }),
+    run: (c, dir, test) => ({ cmd: path.join(dir, 'bin', 'java' + EXE), args: ['-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-Xshare:auto', ...JAVA_LOCALE, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', path.join(c.ws, '.classes'), test ? 'CoderaTest' : path.basename(c.entry, '.java')], env: javaEnv(dir) }),
     test: {
       mode: 'file', file: 'CoderaTest.java',
       renameMain: s => s.replace(/\bstatic\s+void\s+main\s*\(/g, 'static void coderaUserMain('),
@@ -169,7 +169,7 @@ const SPECS: Record<ToolchainLanguage, Spec> = {
     run: (c, dir, test) => {
       const jdk = need(c.cfg, 'jdk');
       const main = test ? 'CoderaTestKt' : ktClass(c.entry);
-      return { cmd: path.join(jdk, 'bin', 'java' + EXE), args: ['-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-Xshare:auto', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', [path.join(c.ws, '.classes'), path.join(dir, 'lib', 'kotlin-stdlib.jar')].join(path.delimiter), main], env: javaEnv(jdk) };
+      return { cmd: path.join(jdk, 'bin', 'java' + EXE), args: ['-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-Xshare:auto', ...JAVA_LOCALE, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', [path.join(c.ws, '.classes'), path.join(dir, 'lib', 'kotlin-stdlib.jar')].join(path.delimiter), main], env: javaEnv(jdk) };
     },
     test: {
       mode: 'file', file: 'CoderaTest.kt',
@@ -192,7 +192,7 @@ const SPECS: Record<ToolchainLanguage, Spec> = {
   },
   powershell: {
     runtime: 'pwsh', exts: ['.ps1'],
-    run: (c, dir) => ({ cmd: path.join(dir, 'pwsh' + EXE), args: ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', c.entry], env: { POWERSHELL_TELEMETRY_OPTOUT: '1', POWERSHELL_UPDATECHECK: 'Off', DOTNET_CLI_TELEMETRY_OPTOUT: '1' } }),
+    run: (c, dir) => ({ cmd: path.join(dir, 'pwsh' + EXE), args: ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', c.entry], env: { POWERSHELL_TELEMETRY_OPTOUT: '1', POWERSHELL_UPDATECHECK: 'Off', DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1' } }),
     test: { mode: 'append', wrap: code => `\nfunction verify([bool]$ok, [string]$msg) { if (-not $ok) { [Console]::Out.WriteLine("${FAIL}" + $msg) } }\n${code}\n[Console]::Out.WriteLine("${DONE}")\n` },
   },
   r: {
@@ -219,9 +219,11 @@ const SPECS: Record<ToolchainLanguage, Spec> = {
   },
 };
 
+// Programs print numbers the same way on every PC (3.50, not 3,50 on a German Windows).
+const JAVA_LOCALE = ['-Duser.language=en', '-Duser.country=US', '-Duser.region=US'];
 const ktClass = (entry: string) => { const b = path.basename(entry, '.kt').replace(/[^A-Za-z0-9_]/g, '_'); return b.charAt(0).toUpperCase() + b.slice(1) + 'Kt'; };
 function zigEnv(c: Ctx, dir: string) { return { ZIG_GLOBAL_CACHE_DIR: path.join(dir, '.zig-cache'), ZIG_LOCAL_CACHE_DIR: path.join(c.ws, '.zig-cache') }; }
-function dotnetEnv(dir: string) { return { DOTNET_ROOT: dir, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1', DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1', DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false', DOTNET_TieredPGO: '0' }; }
+function dotnetEnv(dir: string) { return { DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1', DOTNET_ROOT: dir, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1', DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1', DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false', DOTNET_TieredPGO: '0' }; }
 function javaEnv(dir: string) { return { JAVA_HOME: dir }; }
 function goEnv(c: Ctx, dir: string) {
   return { GOROOT: dir, GOCACHE: path.join(dir, '.gocache'), GOPATH: path.join(c.ws, '.gopath'), GOMODCACHE: path.join(c.ws, '.gopath', 'mod'), GOTOOLCHAIN: 'local', GOTELEMETRY: 'off', GOENV: 'off', GOFLAGS: '-buildvcs=false', GO111MODULE: 'off', CGO_ENABLED: '0' };

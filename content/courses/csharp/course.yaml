@@ -1,0 +1,21 @@
+id: csharp
+language: csharp
+title: C# and .NET
+description: Learn modern C# on the real .NET SDK — types and control flow, methods, collections, classes, records and interfaces, LINQ, exceptions, files, JSON and async code — ending with complete projects.
+outcomes:
+  - Write and debug C# programs with confidence
+  - Use methods, arrays, List<T> and Dictionary<TKey, TValue> effectively
+  - Design classes, records and interfaces with properties and encapsulation
+  - Query data with LINQ
+  - Handle errors, work with files and JSON, and write async code
+  - Build complete applications such as an expense tracker and a library system
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-methods.yaml
+  - 04-collections.yaml
+  - 05-classes.yaml
+  - 06-linq.yaml
+  - 07-errors-files.yaml
+  - 08-generics-async.yaml
+  - 09-projects.yaml

@@ -1,0 +1,469 @@
+id: cs-collections
+title: Collections and strings
+level: intermediate
+summary: Arrays, List<T>, Dictionary<TKey, TValue>, HashSet<T>, string methods and StringBuilder.
+lessons:
+  - id: cs-arrays-lists
+    kind: lesson
+    title: Arrays and List<T>
+    objective: Store sequences in arrays and growable lists, and loop over them.
+    minutes: 14
+    body: |
+      An **array** has a fixed length:
+
+      ```csharp
+      int[] scores = { 90, 72, 85 };
+      int[] empty = new int[5];        // five zeros
+      scores[0] = 95;
+      Console.WriteLine(scores.Length);
+      ```
+
+      A **`List<T>`** grows and shrinks — the everyday choice:
+
+      ```csharp
+      var names = new List<string> { "Ada", "Linus" };
+      names.Add("Grace");
+      names.Insert(0, "Ken");
+      names.Remove("Linus");        // by value
+      names.RemoveAt(0);            // by index
+      names.Contains("Ada");        // true
+      names.IndexOf("Grace");       // 1, or -1 if missing
+      names.Count;                  // number of items (arrays use Length)
+      names.Sort();
+      ```
+
+      `T` is a **type parameter**: `List<int>`, `List<string>`, `List<Order>`… The list only accepts that type.
+
+      Indexing past the end throws `IndexOutOfRangeException` (arrays) or `ArgumentOutOfRangeException` (lists). Don't modify a list while you're `foreach`-ing over it — iterate over a copy or use `RemoveAll`.
+
+      Ranges work on arrays and strings: `a[1..3]` (items 1 and 2), `a[^2..]` (the last two).
+    example:
+      code: |
+        int[] temps = { 14, 17, 9, 21, 18 };
+        int hottest = temps.Max();
+        Console.WriteLine($"{temps.Length} days, hottest {hottest}, last two: {string.Join(", ", temps[^2..])}");
+
+        var queue = new List<string> { "Ada", "Bo" };
+        queue.Add("Cy");
+        queue.Insert(1, "Di");
+        Console.WriteLine(string.Join(" -> ", queue));
+        queue.RemoveAll(n => n.StartsWith("B"));
+        Console.WriteLine($"{queue.Count} left: {string.Join(", ", queue)}");
+    exercise:
+      prompt: |
+        In `Program`, write:
+
+        - `public static List<int> RunningTotals(int[] values)` — `{3, 1, 4}` → `{3, 4, 8}`
+        - `public static List<int> RemoveOutliers(List<int> values, int limit)` — returns a **new** list without values whose absolute value is greater than `limit`; the original list must not change
+        - `public static int[] Rotate(int[] values, int k)` — a new array rotated right by `k` (`{1,2,3,4,5}`, 2 → `{4,5,1,2,3}`); `k` may be larger than the length
+      starter: |
+        class Program
+        {
+            static void Main()
+            {
+            }
+        }
+      checks:
+        - type: test
+          name: RunningTotals
+          code: |
+            Verify(Program.RunningTotals(new[] { 3, 1, 4 }).SequenceEqual(new[] { 3, 4, 8 }), "{3,1,4} -> {3,4,8}");
+            Verify(Program.RunningTotals(new int[0]).Count == 0, "an empty array gives an empty list");
+        - type: test
+          name: RemoveOutliers returns a new list
+          code: |
+            var original = new List<int> { 5, -50, 12, 100, -3 };
+            var cleaned = Program.RemoveOutliers(original, 20);
+            Verify(cleaned.SequenceEqual(new[] { 5, 12, -3 }), "values beyond 20 in either direction are removed");
+            Verify(original.Count == 5, "the original list must not change");
+        - type: test
+          name: Rotate
+          code: |
+            Verify(Program.Rotate(new[] { 1, 2, 3, 4, 5 }, 2).SequenceEqual(new[] { 4, 5, 1, 2, 3 }), "rotate right by 2");
+            Verify(Program.Rotate(new[] { 1, 2, 3 }, 4).SequenceEqual(new[] { 3, 1, 2 }), "rotating by 4 is the same as by 1 for length 3");
+            Verify(Program.Rotate(new int[0], 3).Length == 0, "an empty array stays empty");
+      hints:
+        - "RemoveOutliers: `var result = new List<int>(); foreach (int v in values) if (Math.Abs(v) <= limit) result.Add(v);`"
+        - "Rotate: element `i` moves to position `(i + k) % n`. Handle `n == 0` first."
+      solution: |
+        class Program
+        {
+            public static List<int> RunningTotals(int[] values)
+            {
+                var totals = new List<int>();
+                int sum = 0;
+                foreach (int v in values)
+                {
+                    sum += v;
+                    totals.Add(sum);
+                }
+                return totals;
+            }
+
+            public static List<int> RemoveOutliers(List<int> values, int limit)
+            {
+                var result = new List<int>();
+                foreach (int v in values) if (Math.Abs(v) <= limit) result.Add(v);
+                return result;
+            }
+
+            public static int[] Rotate(int[] values, int k)
+            {
+                int n = values.Length;
+                var result = new int[n];
+                if (n == 0) return result;
+                for (int i = 0; i < n; i++) result[(i + k) % n] = values[i];
+                return result;
+            }
+
+            static void Main()
+            {
+                Console.WriteLine(string.Join(",", Rotate(new[] { 1, 2, 3 }, 1)));
+            }
+        }
+      wrong:
+        - |
+          class Program
+          {
+              public static List<int> RunningTotals(int[] values) { var t = new List<int>(); int s = 0; foreach (int v in values) { s += v; t.Add(s); } return t; }
+              public static List<int> RemoveOutliers(List<int> values, int limit) { values.RemoveAll(v => Math.Abs(v) > limit); return values; }
+              public static int[] Rotate(int[] values, int k) { int n = values.Length; var r = new int[n]; for (int i = 0; i < n; i++) r[(i + k) % n] = values[i]; return r; }
+              static void Main() { }
+          }
+
+  - id: cs-dictionaries
+    kind: lesson
+    title: Dictionary and HashSet
+    objective: Look up values by key with Dictionary<TKey, TValue> and keep unique items with HashSet<T>.
+    minutes: 14
+    body: |
+      A **`Dictionary<TKey, TValue>`** maps keys to values:
+
+      ```csharp
+      var stock = new Dictionary<string, int> {
+          ["apples"] = 12,
+          ["pears"] = 4,
+      };
+      stock["kiwis"] = 7;                    // add or overwrite
+      int a = stock["apples"];               // throws KeyNotFoundException if missing
+      if (stock.TryGetValue("plums", out int p)) { ... }   // safe lookup
+      stock.ContainsKey("pears");
+      stock.Remove("pears");
+      foreach (var (fruit, count) in stock) Console.WriteLine($"{fruit}: {count}");
+      ```
+
+      Counting with a dictionary is a classic pattern:
+
+      ```csharp
+      counts[word] = counts.GetValueOrDefault(word) + 1;
+      ```
+
+      A **`HashSet<T>`** stores unique values with fast `Contains`:
+
+      ```csharp
+      var seen = new HashSet<string>();
+      if (!seen.Add(email)) Console.WriteLine("duplicate!");   // Add returns false if already present
+      ```
+
+      Neither keeps items in a guaranteed order. When you need sorted output, sort the keys (`stock.Keys.Order()`) or use `SortedDictionary`.
+    example:
+      code: |
+        string text = "the cat and the hat and the bat";
+        var counts = new Dictionary<string, int>();
+        foreach (string word in text.Split(' '))
+            counts[word] = counts.GetValueOrDefault(word) + 1;
+        foreach (string word in counts.Keys.Order())
+            Console.WriteLine($"{word}: {counts[word]}");
+
+        var unique = new HashSet<char>(text.Replace(" ", ""));
+        Console.WriteLine($"{unique.Count} different letters");
+        Console.WriteLine(counts.TryGetValue("dog", out int dogs) ? $"dogs: {dogs}" : "no dogs");
+    exercise:
+      prompt: |
+        In `Program`, write:
+
+        - `public static Dictionary<char, int> LetterCounts(string text)` — counts letters, case-insensitive (lower-case keys), ignoring non-letters
+        - `public static List<string> Duplicates(List<string> items)` — the items that appear more than once, each listed once, in the order of their **second** appearance
+        - `public static Dictionary<string, List<string>> GroupByLength(IEnumerable<string> words)` — keys are `"short"` (≤ 3 letters), `"medium"` (4–6) and `"long"` (7+); only include keys that have words; keep words in their original order
+      starter: |
+        class Program
+        {
+            static void Main()
+            {
+            }
+        }
+      checks:
+        - type: test
+          name: LetterCounts
+          code: |
+            var c = Program.LetterCounts("Hello, World!");
+            Verify(c.Count == 7 && c['l'] == 3 && c['o'] == 2 && c['h'] == 1, "Hello, World! has 7 letters: l x3, o x2, h x1...");
+            Verify(!c.ContainsKey(','), "punctuation isn't counted");
+        - type: test
+          name: Duplicates
+          code: |
+            var d = Program.Duplicates(new List<string> { "a", "b", "c", "b", "a", "b", "d" });
+            Verify(d.SequenceEqual(new[] { "b", "a" }), "b repeats first (index 3), then a (index 4)");
+            Verify(Program.Duplicates(new List<string> { "x", "y" }).Count == 0, "no duplicates gives an empty list");
+        - type: test
+          name: GroupByLength
+          code: |
+            var g = Program.GroupByLength(new[] { "cat", "zebra", "elephant", "ox", "giraffe", "lion" });
+            Verify(g.Count == 3, "three groups");
+            Verify(g["short"].SequenceEqual(new[] { "cat", "ox" }), "short: cat, ox");
+            Verify(g["medium"].SequenceEqual(new[] { "zebra", "lion" }) && g["long"].SequenceEqual(new[] { "elephant", "giraffe" }), "medium: zebra, lion; long: elephant, giraffe");
+            Verify(!Program.GroupByLength(new[] { "a" }).ContainsKey("long"), "empty groups are left out");
+      hints:
+        - "Duplicates: use a `HashSet<string>` of seen items and another for items already reported. When `seen.Add(item)` returns false and the item isn't reported yet, add it to the result."
+        - "GroupByLength: decide the key with a switch expression on `w.Length`, then `if (!groups.ContainsKey(key)) groups[key] = new List<string>(); groups[key].Add(w);`"
+      solution: |
+        class Program
+        {
+            public static Dictionary<char, int> LetterCounts(string text)
+            {
+                var counts = new Dictionary<char, int>();
+                foreach (char ch in text)
+                {
+                    if (!char.IsLetter(ch)) continue;
+                    char c = char.ToLower(ch);
+                    counts[c] = counts.GetValueOrDefault(c) + 1;
+                }
+                return counts;
+            }
+
+            public static List<string> Duplicates(List<string> items)
+            {
+                var seen = new HashSet<string>();
+                var reported = new HashSet<string>();
+                var result = new List<string>();
+                foreach (string item in items)
+                {
+                    if (!seen.Add(item) && reported.Add(item)) result.Add(item);
+                }
+                return result;
+            }
+
+            public static Dictionary<string, List<string>> GroupByLength(IEnumerable<string> words)
+            {
+                var groups = new Dictionary<string, List<string>>();
+                foreach (string w in words)
+                {
+                    string key = w.Length switch { <= 3 => "short", <= 6 => "medium", _ => "long" };
+                    if (!groups.ContainsKey(key)) groups[key] = new List<string>();
+                    groups[key].Add(w);
+                }
+                return groups;
+            }
+
+            static void Main()
+            {
+            }
+        }
+      wrong:
+        - |
+          class Program
+          {
+              public static Dictionary<char, int> LetterCounts(string text) { var c = new Dictionary<char, int>(); foreach (char ch in text) if (char.IsLetter(ch)) c[ch] = c.GetValueOrDefault(ch) + 1; return c; }
+              public static List<string> Duplicates(List<string> items) { var seen = new HashSet<string>(); var r = new List<string>(); foreach (var i in items) if (!seen.Add(i)) r.Add(i); return r; }
+              public static Dictionary<string, List<string>> GroupByLength(IEnumerable<string> words) { var g = new Dictionary<string, List<string>> { ["short"] = new(), ["medium"] = new(), ["long"] = new() }; foreach (var w in words) g[w.Length <= 3 ? "short" : w.Length <= 6 ? "medium" : "long"].Add(w); return g; }
+              static void Main() { }
+          }
+
+  - id: cs-strings
+    kind: lesson
+    title: Working with strings
+    objective: Search, split, change and build strings efficiently.
+    minutes: 14
+    body: |
+      Strings are **immutable** — every "change" creates a new string:
+
+      ```csharp
+      string s = "  Hello, World  ";
+      s.Trim();                    // "Hello, World"
+      s.ToUpper(); s.ToLower();
+      s.Contains("World");         // true
+      s.StartsWith("  He");        // true
+      s.IndexOf(',');              // 7 (or -1)
+      s.Replace("World", "C#");
+      s.Substring(2, 5);           // "Hello" — or s[2..7]
+      "a,b,c".Split(',');          // ["a", "b", "c"]
+      string.Join(" | ", parts);
+      ```
+
+      Comparisons: `==` compares contents. For case-insensitive comparison use `string.Equals(a, b, StringComparison.OrdinalIgnoreCase)`.
+
+      Building a long string with `+=` in a loop creates a new string every time. A **`StringBuilder`** (in `System.Text`) appends efficiently:
+
+      ```csharp
+      var sb = new StringBuilder();
+      for (int i = 0; i < 1000; i++) sb.Append(i).Append(',');
+      string result = sb.ToString();
+      ```
+
+      Verbatim strings `@"C:\temp\file.txt"` don't treat backslashes as escapes; raw strings `"""..."""` hold quotes and newlines freely.
+    example:
+      code: |
+        using System.Text;
+
+        string csv = "Ada Lovelace, 1815 ,London";
+        string[] parts = csv.Split(',');
+        for (int i = 0; i < parts.Length; i++) parts[i] = parts[i].Trim();
+        Console.WriteLine(string.Join(" | ", parts));
+
+        string title = "the lord of the rings";
+        var sb = new StringBuilder();
+        foreach (string word in title.Split(' '))
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(char.ToUpper(word[0])).Append(word[1..]);
+        }
+        Console.WriteLine(sb);
+        Console.WriteLine(string.Equals("HELLO", "hello", StringComparison.OrdinalIgnoreCase));
+    exercise:
+      prompt: |
+        In `Program`, write:
+
+        - `public static string Slugify(string title)` — lowercase; spaces and any other non-letter/non-digit characters become single hyphens; no hyphens at the start or end. `"Hello, World! 2024"` → `"hello-world-2024"`
+        - `public static string Censor(string text, string[] banned)` — replaces every occurrence of each banned word (case-insensitive) with asterisks of the same length
+        - `public static string Compress(string s)` — run-length encoding with `StringBuilder`: `"aaabcc"` → `"a3b1c2"`
+      starter: |
+        using System.Text;
+
+        class Program
+        {
+            static void Main()
+            {
+            }
+        }
+      checks:
+        - type: test
+          name: Slugify
+          code: |
+            Verify(Program.Slugify("Hello, World! 2024") == "hello-world-2024", "\"Hello, World! 2024\" -> \"hello-world-2024\"");
+            Verify(Program.Slugify("  --C# & .NET--  ") == "c-net", "runs of other characters become one hyphen, trimmed at the ends");
+        - type: test
+          name: Censor
+          code: |
+            Verify(Program.Censor("Darn it, DARN!", new[] { "darn" }) == "**** it, ****!", "case-insensitive replacement with the same length");
+            Verify(Program.Censor("all fine", new[] { "bad" }) == "all fine", "text without banned words is unchanged");
+        - type: test
+          name: Compress
+          code: |
+            Verify(Program.Compress("aaabcc") == "a3b1c2", "\"aaabcc\" -> \"a3b1c2\"");
+            Verify(Program.Compress("") == "", "the empty string stays empty");
+            Verify(Program.Compress("zzzzzzzzzzzz") == "z12", "long runs use all their digits");
+      hints:
+        - "Slugify: build with a StringBuilder; append letters/digits lower-cased; for anything else append a `-` only if the last character appended isn't already `-`. Finally `.Trim('-')`."
+        - "Censor: `System.Text.RegularExpressions.Regex.Replace(text, Regex.Escape(word), m => new string('*', m.Length), RegexOptions.IgnoreCase)` handles case-insensitive replacement."
+      solution: |
+        using System.Text;
+        using System.Text.RegularExpressions;
+
+        class Program
+        {
+            public static string Slugify(string title)
+            {
+                var sb = new StringBuilder();
+                foreach (char c in title)
+                {
+                    if (char.IsLetterOrDigit(c)) sb.Append(char.ToLower(c));
+                    else if (sb.Length > 0 && sb[^1] != '-') sb.Append('-');
+                }
+                return sb.ToString().Trim('-');
+            }
+
+            public static string Censor(string text, string[] banned)
+            {
+                foreach (string word in banned)
+                    text = Regex.Replace(text, Regex.Escape(word), m => new string('*', m.Length), RegexOptions.IgnoreCase);
+                return text;
+            }
+
+            public static string Compress(string s)
+            {
+                var sb = new StringBuilder();
+                int i = 0;
+                while (i < s.Length)
+                {
+                    int j = i;
+                    while (j < s.Length && s[j] == s[i]) j++;
+                    sb.Append(s[i]).Append(j - i);
+                    i = j;
+                }
+                return sb.ToString();
+            }
+
+            static void Main()
+            {
+                Console.WriteLine(Slugify("C# is fun!"));
+            }
+        }
+      wrong:
+        - |
+          using System.Text;
+
+          class Program
+          {
+              public static string Slugify(string title) => title.ToLower().Replace(' ', '-');
+              public static string Censor(string text, string[] banned) { foreach (var w in banned) text = text.Replace(w, new string('*', w.Length)); return text; }
+              public static string Compress(string s) { var sb = new StringBuilder(); int i = 0; while (i < s.Length) { int j = i; while (j < s.Length && s[j] == s[i]) j++; sb.Append(s[i]).Append(j - i); i = j; } return sb.ToString(); }
+              static void Main() { }
+          }
+
+  - id: cs-predict-collections
+    kind: predict
+    title: "Predict: collections"
+    objective: Trace how lists, dictionaries and sets behave.
+    minutes: 6
+    body: Predict each line of output.
+    predict:
+      code: |
+        var list = new List<int> { 5, 3, 8 };
+        list.Add(3);
+        list.Remove(3);
+        Console.WriteLine(string.Join(",", list));
+
+        var other = list;
+        other.Add(1);
+        Console.WriteLine(list.Count);
+
+        var set = new HashSet<int> { 1, 2, 2, 3 };
+        Console.WriteLine(set.Count);
+        Console.WriteLine(set.Add(3));
+
+        var d = new Dictionary<string, int> { ["a"] = 1 };
+        d["a"] += 10;
+        Console.WriteLine(d.GetValueOrDefault("b", -1) + d["a"]);
+      explain: |
+        - `Remove(3)` removes only the **first** 3: **5,8,3**.
+        - `other` refers to the **same** list object, so adding through it changes `list` too: count **4**.
+        - Sets ignore duplicates: **3** elements, and adding an existing value returns **False**.
+        - `d["a"]` becomes 11; `"b"` is missing so `GetValueOrDefault` gives -1: **10**.
+
+  - id: cs-quiz-collections
+    kind: quiz
+    title: "Quiz: collections"
+    objective: Check your understanding of collections and strings.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How do you get the number of items in a List<T>?"
+        choices: ["list.Length", "list.Count", "list.Size()", "list.Count()"]
+        answer: 1
+        explain: "Lists use Count; arrays use Length."
+      - q: "What happens when you read `dict[key]` for a missing key?"
+        choices: ["Returns null", "Returns default", "Throws KeyNotFoundException", "Adds the key"]
+        answer: 2
+        explain: "Use TryGetValue or GetValueOrDefault for safe lookups."
+      - q: "Why use StringBuilder when building a string in a loop?"
+        choices: ["Strings can't be joined otherwise", "Strings are immutable, so += creates a new string every time", "It sorts the text", "It's required by .NET"]
+        answer: 1
+        explain: "StringBuilder appends into one growing buffer."
+      - q: "What does `set.Add(x)` return if x is already in the HashSet?"
+        choices: ["true", "false", "It throws", "The set"]
+        answer: 1
+        explain: "Add reports whether the value was actually added."
+      - q: "After `var b = a;` where a is a List<int>, what happens when you add to b?"
+        choices: ["Only b changes", "a changes too — both refer to the same list", "It throws", "a is copied"]
+        answer: 1
+        explain: "Lists are reference types; assignment copies the reference, not the list."

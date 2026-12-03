@@ -1,0 +1,450 @@
+id: cs-advanced
+title: Generics, delegates and async
+level: advanced
+summary: Generic methods and classes, delegates, Func and Action, events, and asynchronous code with async/await and Task.
+lessons:
+  - id: cs-generics
+    kind: lesson
+    title: Generics
+    objective: Write methods and classes that work with any type, with constraints.
+    minutes: 15
+    body: |
+      **Generics** let one piece of code work with many types, safely. You've used them already: `List<T>`, `Dictionary<TKey, TValue>`.
+
+      ```csharp
+      public static T Largest<T>(IEnumerable<T> items) where T : IComparable<T>
+      {
+          T best = items.First();
+          foreach (T item in items) if (item.CompareTo(best) > 0) best = item;
+          return best;
+      }
+
+      Largest(new[] { 3, 9, 2 });          // T = int
+      Largest(new[] { "pear", "apple" });  // T = string
+      ```
+
+      The **constraint** `where T : IComparable<T>` says "T must be comparable", which is what lets us call `CompareTo`. Other constraints: `where T : class`, `where T : struct`, `where T : new()`, or a base class/interface.
+
+      Generic classes:
+
+      ```csharp
+      public class Box<T>
+      {
+          public T Value { get; }
+          public Box(T value) => Value = value;
+      }
+      ```
+
+      Generics avoid both code duplication and casting from `object`, and the compiler checks the types for you.
+    example:
+      code: |
+        var cache = new Cache<string, int>(capacity: 2);
+        cache.Put("a", 1);
+        cache.Put("b", 2);
+        cache.Put("c", 3);                // evicts the oldest ("a")
+        Console.WriteLine(cache.TryGet("a", out int x) ? $"a={x}" : "a evicted");
+        Console.WriteLine(cache.TryGet("c", out int y) ? $"c={y}" : "c missing");
+
+        public class Cache<TKey, TValue> where TKey : notnull
+        {
+            private readonly int _capacity;
+            private readonly Dictionary<TKey, TValue> _items = new();
+            private readonly Queue<TKey> _order = new();
+
+            public Cache(int capacity) => _capacity = capacity;
+
+            public void Put(TKey key, TValue value)
+            {
+                if (!_items.ContainsKey(key)) _order.Enqueue(key);
+                _items[key] = value;
+                if (_items.Count > _capacity) _items.Remove(_order.Dequeue());
+            }
+
+            public bool TryGet(TKey key, out TValue value) => _items.TryGetValue(key, out value!);
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - a static class `Generic` with `public static (T Min, T Max) MinMax<T>(IEnumerable<T> items) where T : IComparable<T>` — throws `InvalidOperationException` for an empty sequence
+        - a generic class `Pair<T>` with `First` and `Second` properties, a constructor, `Pair<T> Swap()` returning a new swapped pair, and `ToString()` returning `(FIRST, SECOND)`
+        - a generic class `Inventory<T> where T : class` with `void Add(T item)`, `int Count`, `T? Find(Func<T, bool> match)` (first match or null), and `List<T> Where(Func<T, bool> match)`
+      starter: |
+        public static class Generic
+        {
+        }
+      checks:
+        - type: test
+          name: MinMax
+          code: |
+            var (lo, hi) = Generic.MinMax(new[] { 4, -2, 9, 1 });
+            Verify(lo == -2 && hi == 9, "MinMax of {4,-2,9,1} is (-2, 9)");
+            var (a, z) = Generic.MinMax(new List<string> { "pear", "apple", "zucchini" });
+            Verify(a == "apple" && z == "zucchini", "works for strings");
+            bool threw = false;
+            try { Generic.MinMax(new int[0]); } catch (InvalidOperationException) { threw = true; }
+            Verify(threw, "an empty sequence throws InvalidOperationException");
+        - type: test
+          name: Pair<T>
+          code: |
+            var p = new Pair<int>(1, 2);
+            var s = p.Swap();
+            Verify(s.First == 2 && s.Second == 1 && p.First == 1, "Swap returns a new swapped pair");
+            Verify(new Pair<string>("a", "b").ToString() == "(a, b)", "ToString gives (a, b)");
+        - type: test
+          name: Inventory<T>
+          code: |
+            var inv = new Inventory<string>();
+            inv.Add("hammer");
+            inv.Add("saw");
+            inv.Add("screwdriver");
+            Verify(inv.Count == 3, "three items");
+            Verify(inv.Find(x => x.StartsWith("s")) == "saw", "Find returns the first match");
+            Verify(inv.Find(x => x == "drill") is null, "Find returns null when nothing matches");
+            Verify(inv.Where(x => x.Length > 3).Count == 2, "Where returns all matches");
+      hints:
+        - "MinMax: `using var e = items.GetEnumerator(); if (!e.MoveNext()) throw new InvalidOperationException(\"empty\");` then compare each next item with CompareTo — or materialise with ToList() first."
+        - "Inventory<T> can wrap a `List<T>` and use LINQ: `_items.FirstOrDefault(match)` and `_items.Where(match).ToList()`."
+      solution: |
+        public static class Generic
+        {
+            public static (T Min, T Max) MinMax<T>(IEnumerable<T> items) where T : IComparable<T>
+            {
+                var list = items.ToList();
+                if (list.Count == 0) throw new InvalidOperationException("empty sequence");
+                T min = list[0], max = list[0];
+                foreach (T item in list)
+                {
+                    if (item.CompareTo(min) < 0) min = item;
+                    if (item.CompareTo(max) > 0) max = item;
+                }
+                return (min, max);
+            }
+        }
+
+        public class Pair<T>
+        {
+            public T First { get; }
+            public T Second { get; }
+            public Pair(T first, T second)
+            {
+                First = first;
+                Second = second;
+            }
+            public Pair<T> Swap() => new(Second, First);
+            public override string ToString() => $"({First}, {Second})";
+        }
+
+        public class Inventory<T> where T : class
+        {
+            private readonly List<T> _items = new();
+            public void Add(T item) => _items.Add(item);
+            public int Count => _items.Count;
+            public T? Find(Func<T, bool> match) => _items.FirstOrDefault(match);
+            public List<T> Where(Func<T, bool> match) => _items.Where(match).ToList();
+        }
+      wrong:
+        - |
+          public static class Generic
+          {
+              public static (T Min, T Max) MinMax<T>(IEnumerable<T> items) where T : IComparable<T> { var l = items.OrderBy(x => x).ToList(); return (l[0], l[^1]); }
+          }
+          public class Pair<T> { public T First { get; set; } public T Second { get; set; } public Pair(T f, T s) { First = f; Second = s; } public Pair<T> Swap() { (First, Second) = (Second, First); return this; } public override string ToString() => $"({First}, {Second})"; }
+          public class Inventory<T> where T : class { private readonly List<T> _i = new(); public void Add(T x) => _i.Add(x); public int Count => _i.Count; public T? Find(Func<T, bool> m) => _i.FirstOrDefault(m); public List<T> Where(Func<T, bool> m) => _i.Where(m).ToList(); }
+
+  - id: cs-delegates
+    kind: lesson
+    title: Delegates, lambdas and events
+    objective: Pass behaviour around with Func, Action and lambdas, and notify listeners with events.
+    minutes: 15
+    body: |
+      A **delegate** is a type for "a method with this signature". The built-in ones cover almost everything:
+
+      - `Func<int, int, int>` — takes two ints, returns an int (the **last** type is the return type)
+      - `Func<string, bool>` — a predicate on strings
+      - `Action<string>` — takes a string, returns nothing
+      - `Action` — takes nothing, returns nothing
+
+      Any matching method or lambda can be stored in one:
+
+      ```csharp
+      Func<int, int, int> add = (a, b) => a + b;
+      Action<string> log = msg => Console.WriteLine($"[log] {msg}");
+      log($"2 + 3 = {add(2, 3)}");
+      ```
+
+      Lambdas can **capture** variables from where they're written (a *closure*):
+
+      ```csharp
+      int count = 0;
+      Action increment = () => count++;
+      increment(); increment();   // count is 2
+      ```
+
+      An **event** lets an object notify any number of listeners:
+
+      ```csharp
+      public class Thermostat
+      {
+          public event Action<double>? TooHot;
+          public void Report(double temp) { if (temp > 30) TooHot?.Invoke(temp); }
+      }
+
+      var t = new Thermostat();
+      t.TooHot += temp => Console.WriteLine($"Warning: {temp}");
+      ```
+
+      `?.Invoke` safely does nothing when no one is subscribed. Outside code can only `+=` and `-=` an event, not trigger it.
+    example:
+      code: |
+        var ops = new Dictionary<string, Func<double, double, double>>
+        {
+            ["+"] = (a, b) => a + b,
+            ["*"] = (a, b) => a * b,
+            ["max"] = Math.Max,
+        };
+        foreach (var (name, op) in ops) Console.WriteLine($"{name}: {op(6, 7)}");
+
+        var timer = new Countdown();
+        timer.Tick += n => Console.Write($"{n}..");
+        timer.Finished += () => Console.WriteLine("liftoff!");
+        timer.Run(3);
+
+        public class Countdown
+        {
+            public event Action<int>? Tick;
+            public event Action? Finished;
+            public void Run(int from)
+            {
+                for (int i = from; i > 0; i--) Tick?.Invoke(i);
+                Finished?.Invoke();
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - a static class `Funcs` with:
+          - `public static Func<int, int> Compose(Func<int, int> f, Func<int, int> g)` — returns a function that applies `f` **then** `g`
+          - `public static Func<int> Counter(int start)` — each call returns the next number from `start` (use a captured variable)
+          - `public static List<T> Retry<T>(int times, Func<int, T> attempt)` — calls `attempt(1)`, `attempt(2)`, … `attempt(times)` and returns the results
+        - a class `Stock` with a `decimal Price` property whose setter raises `public event Action<decimal, decimal>? PriceChanged` with `(oldPrice, newPrice)` — but only when the price actually changes
+      starter: |
+        public static class Funcs
+        {
+        }
+
+        public class Stock
+        {
+        }
+      checks:
+        - type: test
+          name: Compose, Counter and Retry
+          code: |
+            var addThenDouble = Funcs.Compose(x => x + 1, x => x * 2);
+            Verify(addThenDouble(5) == 12, "Compose(f, g) applies f first: (5 + 1) * 2 = 12");
+            var c = Funcs.Counter(10);
+            int a = c(), b = c(), d = c();
+            Verify(a == 10 && b == 11 && d == 12, "Counter(10) gives 10, 11, 12");
+            Verify(Funcs.Retry(3, i => i * i).SequenceEqual(new[] { 1, 4, 9 }), "Retry(3, i => i * i) gives 1, 4, 9");
+        - type: test
+          name: PriceChanged event
+          code: |
+            var s = new Stock();
+            var changes = new List<string>();
+            s.PriceChanged += (oldP, newP) => changes.Add($"{oldP}->{newP}");
+            s.Price = 10m;
+            s.Price = 10m;
+            s.Price = 12.5m;
+            Verify(changes.SequenceEqual(new[] { "0->10", "10->12.5" }), "the event fires only on real changes, with old and new prices");
+      hints:
+        - "Compose: `return x => g(f(x));`. Counter: `int next = start; return () => next++;`"
+        - "In Stock's setter: `if (value == _price) return; var old = _price; _price = value; PriceChanged?.Invoke(old, value);`"
+      solution: |
+        public static class Funcs
+        {
+            public static Func<int, int> Compose(Func<int, int> f, Func<int, int> g) => x => g(f(x));
+
+            public static Func<int> Counter(int start)
+            {
+                int next = start;
+                return () => next++;
+            }
+
+            public static List<T> Retry<T>(int times, Func<int, T> attempt)
+            {
+                var results = new List<T>();
+                for (int i = 1; i <= times; i++) results.Add(attempt(i));
+                return results;
+            }
+        }
+
+        public class Stock
+        {
+            private decimal _price;
+            public event Action<decimal, decimal>? PriceChanged;
+
+            public decimal Price
+            {
+                get => _price;
+                set
+                {
+                    if (value == _price) return;
+                    decimal old = _price;
+                    _price = value;
+                    PriceChanged?.Invoke(old, value);
+                }
+            }
+        }
+      wrong:
+        - |
+          public static class Funcs
+          {
+              public static Func<int, int> Compose(Func<int, int> f, Func<int, int> g) => x => f(g(x));
+              public static Func<int> Counter(int start) => () => start + 1;
+              public static List<T> Retry<T>(int times, Func<int, T> attempt) { var r = new List<T>(); for (int i = 1; i <= times; i++) r.Add(attempt(i)); return r; }
+          }
+          public class Stock { private decimal _p; public event Action<decimal, decimal>? PriceChanged; public decimal Price { get => _p; set { var o = _p; _p = value; PriceChanged?.Invoke(o, value); } } }
+
+  - id: cs-async
+    kind: lesson
+    title: async and await
+    objective: Write asynchronous methods with Task, async/await and Task.WhenAll.
+    minutes: 16
+    body: |
+      Some operations take time without needing the CPU — waiting for a web request, a file, a timer. **Asynchronous** code lets the program do other work while it waits.
+
+      ```csharp
+      static async Task<string> DownloadAsync(string name)
+      {
+          await Task.Delay(100);            // pretend to wait for the network
+          return $"data for {name}";
+      }
+
+      string result = await DownloadAsync("report");
+      ```
+
+      - An `async` method returns `Task` (no result) or `Task<T>`.
+      - `await` pauses the method until the task finishes, without blocking the thread.
+      - Async methods are conventionally named `...Async`.
+      - Top-level statements (and `static async Task Main()`) can use `await` directly.
+
+      Start several tasks **before** awaiting them to run them concurrently, then wait for all of them:
+
+      ```csharp
+      Task<string> a = DownloadAsync("a");
+      Task<string> b = DownloadAsync("b");
+      string[] both = await Task.WhenAll(a, b);   // ~100 ms total, not 200
+      ```
+
+      Exceptions thrown inside an async method surface when you `await` it, so ordinary `try/catch` works. Avoid `.Result` and `.Wait()` — they block and can deadlock.
+    example:
+      code: |
+        using System.Diagnostics;
+
+        var sw = Stopwatch.StartNew();
+        string one = await FetchAsync("users", 200);
+        string two = await FetchAsync("orders", 200);
+        Console.WriteLine($"Sequential: {one}, {two} ({(sw.ElapsedMilliseconds >= 400 ? "about 400" : "<400")} ms)");
+
+        sw.Restart();
+        var results = await Task.WhenAll(FetchAsync("users", 200), FetchAsync("orders", 200));
+        Console.WriteLine($"Concurrent: {string.Join(", ", results)} ({(sw.ElapsedMilliseconds < 380 ? "about 200" : "slow")} ms)");
+
+        try { await FetchAsync("", 10); }
+        catch (ArgumentException ex) { Console.WriteLine($"Caught: {ex.Message}"); }
+
+        static async Task<string> FetchAsync(string what, int ms)
+        {
+            if (what == "") throw new ArgumentException("nothing to fetch");
+            await Task.Delay(ms);
+            return $"{what}:ok";
+        }
+    exercise:
+      prompt: |
+        Write a static class `Jobs` with:
+
+        - `public static async Task<int> SquareLaterAsync(int n, int delayMs)` — waits `delayMs` with `Task.Delay`, then returns `n * n`
+        - `public static async Task<int[]> SquareAllAsync(int[] numbers)` — squares every number **concurrently** with a 100 ms delay each, returning results in the original order (use `Task.WhenAll`)
+        - `public static async Task<string> FirstOrTimeoutAsync(Task<string> work, int timeoutMs)` — returns the work's result if it finishes within the timeout, otherwise `"timeout"` (use `Task.WhenAny` with `Task.Delay`)
+      starter: |
+        public static class Jobs
+        {
+        }
+      checks:
+        - type: test
+          name: Results
+          code: |
+            Verify(Jobs.SquareLaterAsync(7, 10).GetAwaiter().GetResult() == 49, "SquareLaterAsync(7) is 49");
+            var all = Jobs.SquareAllAsync(new[] { 1, 2, 3, 4 }).GetAwaiter().GetResult();
+            Verify(all.SequenceEqual(new[] { 1, 4, 9, 16 }), "SquareAllAsync keeps the order: 1, 4, 9, 16");
+        - type: test
+          name: SquareAllAsync runs concurrently
+          code: |
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            Jobs.SquareAllAsync(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }).GetAwaiter().GetResult();
+            Verify(sw.ElapsedMilliseconds < 600, "8 numbers with 100 ms each should take about 100 ms when run concurrently, not 800 ms");
+        - type: test
+          name: Timeouts
+          code: |
+            async Task<string> Slow() { await Task.Delay(1000); return "done"; }
+            async Task<string> Fast() { await Task.Delay(10); return "quick"; }
+            Verify(Jobs.FirstOrTimeoutAsync(Fast(), 500).GetAwaiter().GetResult() == "quick", "fast work returns its result");
+            Verify(Jobs.FirstOrTimeoutAsync(Slow(), 50).GetAwaiter().GetResult() == "timeout", "slow work gives \"timeout\"");
+      hints:
+        - "SquareAllAsync: `var tasks = numbers.Select(n => SquareLaterAsync(n, 100)); return await Task.WhenAll(tasks);` — WhenAll keeps the order."
+        - "Timeout: `var finished = await Task.WhenAny(work, Task.Delay(timeoutMs)); return finished == work ? await work : \"timeout\";`"
+      solution: |
+        public static class Jobs
+        {
+            public static async Task<int> SquareLaterAsync(int n, int delayMs)
+            {
+                await Task.Delay(delayMs);
+                return n * n;
+            }
+
+            public static async Task<int[]> SquareAllAsync(int[] numbers) =>
+                await Task.WhenAll(numbers.Select(n => SquareLaterAsync(n, 100)));
+
+            public static async Task<string> FirstOrTimeoutAsync(Task<string> work, int timeoutMs)
+            {
+                var finished = await Task.WhenAny(work, Task.Delay(timeoutMs));
+                return finished == work ? await work : "timeout";
+            }
+        }
+      wrong:
+        - |
+          public static class Jobs
+          {
+              public static async Task<int> SquareLaterAsync(int n, int delayMs) { await Task.Delay(delayMs); return n * n; }
+              public static async Task<int[]> SquareAllAsync(int[] numbers) { var r = new List<int>(); foreach (var n in numbers) r.Add(await SquareLaterAsync(n, 100)); return r.ToArray(); }
+              public static async Task<string> FirstOrTimeoutAsync(Task<string> work, int timeoutMs) => await work;
+          }
+
+  - id: cs-quiz-advanced
+    kind: quiz
+    title: "Quiz: generics, delegates and async"
+    objective: Check your understanding of generics, delegates and async code.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "In `Func<string, int, bool>`, what is the return type?"
+        choices: ["string", "int", "bool", "void"]
+        answer: 2
+        explain: "The last type argument of Func is the return type."
+      - q: "What does `where T : IComparable<T>` allow inside a generic method?"
+        choices: ["Creating T with new()", "Calling CompareTo on T values", "Making T nullable", "Nothing"]
+        answer: 1
+        explain: "The constraint guarantees the method exists."
+      - q: "What does `await Task.WhenAll(a, b)` do?"
+        choices: ["Runs a, then b", "Waits until both tasks have finished", "Returns whichever finishes first", "Cancels both"]
+        answer: 1
+        explain: "WhenAny returns the first; WhenAll waits for all."
+      - q: "Why avoid `.Result` on a Task?"
+        choices: ["It's deprecated", "It blocks the thread and can deadlock", "It loses the value", "It throws immediately"]
+        answer: 1
+        explain: "Use await instead."
+      - q: "What can code outside a class do with its event?"
+        choices: ["Raise it", "Only subscribe (+=) and unsubscribe (-=)", "Delete it", "Nothing"]
+        answer: 1
+        explain: "Only the declaring class can invoke an event."

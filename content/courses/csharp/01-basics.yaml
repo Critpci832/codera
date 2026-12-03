@@ -1,0 +1,403 @@
+id: cs-basics
+title: C# basics
+level: beginner
+summary: Top-level programs, Console output, variables and types, string interpolation, arithmetic, conversions and reading input.
+lessons:
+  - id: cs-hello
+    kind: lesson
+    title: Hello, C#
+    objective: Write and run your first C# program with Console.WriteLine.
+    minutes: 10
+    body: |
+      C# (say "C sharp") is Microsoft's main language. It's used for Windows and web applications, cloud services, and games built with Unity. Your code is compiled by the real **.NET SDK** and run by the .NET runtime.
+
+      Modern C# lets a program start with plain statements — called **top-level statements**:
+
+      ```csharp
+      Console.WriteLine("Hello, world!");
+      ```
+
+      - `Console.WriteLine(...)` prints a value followed by a newline.
+      - `Console.Write(...)` prints without the newline.
+      - Statements end with `;`.
+      - `//` starts a comment.
+
+      C# is **case-sensitive**: `Console` works, `console` doesn't.
+    example:
+      code: |
+        // My first C# program
+        Console.WriteLine("Hello, world!");
+        Console.WriteLine("C# runs on .NET.");
+        Console.Write("Same ");
+        Console.WriteLine("line");
+        Console.WriteLine(6 * 7);
+    terms:
+      - { term: Console.WriteLine, meaning: "Prints a value and a newline." }
+      - { term: top-level statements, meaning: "Code written directly in the file; C# wraps it in a Main method for you." }
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from C#!
+        2 + 3 = 5
+        Ready.
+        ```
+
+        Calculate the `5` with C# rather than typing it.
+      starter: |
+        // Write your code here
+      checks:
+        - { type: output, name: Prints the three lines, expect: "Hello from C#!\n2 + 3 = 5\nReady." }
+        - { type: source, name: Calculates 2 + 3, pattern: "\\(\\s*2\\s*\\+\\s*3\\s*\\)|\\{\\s*2\\s*\\+\\s*3\\s*\\}", message: "Let C# work out 2 + 3, e.g. Console.WriteLine(\"2 + 3 = \" + (2 + 3));" }
+      hints:
+        - "Use one `Console.WriteLine(...)` per line."
+        - "`Console.WriteLine(\"2 + 3 = \" + (2 + 3));` — the brackets make C# add the numbers before joining the text."
+      solution: |
+        Console.WriteLine("Hello from C#!");
+        Console.WriteLine("2 + 3 = " + (2 + 3));
+        Console.WriteLine("Ready.");
+      alternatives:
+        - |
+          Console.WriteLine("Hello from C#!");
+          Console.WriteLine($"2 + 3 = {2 + 3}");
+          Console.WriteLine("Ready.");
+      wrong:
+        - |
+          Console.WriteLine("Hello from C#!");
+          Console.WriteLine("2 + 3 = " + 2 + 3);
+          Console.WriteLine("Ready.");
+
+  - id: cs-variables
+    kind: lesson
+    title: Variables, types and interpolation
+    objective: Declare variables with types or var, and build text with string interpolation.
+    minutes: 13
+    body: |
+      C# is **statically typed** — each variable has a fixed type:
+
+      ```csharp
+      int lives = 3;              // whole numbers
+      double speed = 2.5;         // fractional numbers
+      decimal price = 19.99m;     // exact decimal numbers — use for money (note the m)
+      bool ready = true;
+      char grade = 'A';
+      string name = "Ada";
+      ```
+
+      `var` lets the compiler infer the type from the value — the variable is still strongly typed:
+
+      ```csharp
+      var count = 10;        // int
+      var title = "Report";  // string
+      ```
+
+      **String interpolation** puts values straight into text with `$"..."` and `{ }`. A format after a colon controls how it looks:
+
+      ```csharp
+      Console.WriteLine($"{name} has {lives} lives");
+      Console.WriteLine($"Price: {price:F2}");     // 2 decimal places
+      Console.WriteLine($"{0.256:P0}");            // 26 %
+      ```
+
+      `const` makes a value that can never change: `const int MaxPlayers = 4;`
+    example:
+      code: |
+        string player = "Nova";
+        int level = 7;
+        double accuracy = 0.8634;
+        decimal coins = 1250.5m;
+        bool premium = false;
+
+        Console.WriteLine($"{player} (level {level})");
+        Console.WriteLine($"Accuracy: {accuracy:P1}");
+        Console.WriteLine($"Coins: {coins:F2}");
+        Console.WriteLine($"Premium: {premium}");
+        level += 1;
+        Console.WriteLine($"Next level: {level}");
+    mistakes:
+      - { mistake: "Forgetting the $ before an interpolated string", fix: "Without $, the braces are printed literally: \"{name}\"." }
+      - { mistake: "decimal price = 19.99;", fix: "A plain 19.99 is a double. Add the m suffix for a decimal literal: 19.99m." }
+    exercise:
+      prompt: |
+        Create variables for a product: `string name = "Desk lamp"`, `decimal price = 24.5m`, `int stock = 13`, and `bool onSale = true`. Then print, using interpolation:
+
+        ```
+        Desk lamp: 24.50 (13 in stock)
+        On sale: True
+        Stock value: 318.50
+        ```
+
+        The stock value is `price * stock`, shown with 2 decimals.
+      starter: |
+        // Declare the variables, then print
+      checks:
+        - { type: output, name: Prints the three lines, expect: "Desk lamp: 24.50 (13 in stock)\nOn sale: True\nStock value: 318.50" }
+        - { type: source, name: Uses a decimal for the price, pattern: "decimal\\s+price\\s*=\\s*24\\.5m", message: "Store the price as a decimal: decimal price = 24.5m;" }
+        - { type: source, name: Uses interpolation, pattern: "\\$\"", message: "Build the lines with $\"...\" interpolation." }
+      hints:
+        - "`Console.WriteLine($\"{name}: {price:F2} ({stock} in stock)\");`"
+        - "`{price * stock:F2}` calculates and formats in one go."
+      solution: |
+        string name = "Desk lamp";
+        decimal price = 24.5m;
+        int stock = 13;
+        bool onSale = true;
+
+        Console.WriteLine($"{name}: {price:F2} ({stock} in stock)");
+        Console.WriteLine($"On sale: {onSale}");
+        Console.WriteLine($"Stock value: {price * stock:F2}");
+      wrong:
+        - |
+          string name = "Desk lamp";
+          decimal price = 24.5m;
+          int stock = 13;
+          bool onSale = true;
+          Console.WriteLine($"{name}: {price} ({stock} in stock)");
+          Console.WriteLine($"On sale: {onSale}");
+          Console.WriteLine($"Stock value: {price * stock}");
+
+  - id: cs-arithmetic
+    kind: lesson
+    title: Arithmetic and conversions
+    objective: Calculate with numbers, avoid integer-division surprises and convert between types.
+    minutes: 14
+    body: |
+      Operators: `+ - * /` and `%` (remainder). As in C and Java, **dividing two ints gives an int**:
+
+      ```csharp
+      int a = 7 / 2;          // 3
+      double b = 7 / 2;       // 3 — the division happened with ints
+      double c = 7 / 2.0;     // 3.5
+      double d = (double)7 / 2;  // 3.5 — a cast
+      ```
+
+      Converting between types:
+
+      - **Implicit** widening is automatic: an `int` fits in a `double`.
+      - **Casts** narrow explicitly: `(int)3.9` is `3` (truncates).
+      - `Math.Round(2.567, 2)` rounds to 2.57; `Math.Floor`, `Math.Ceiling`, `Math.Abs`, `Math.Max`, `Math.Sqrt` and `Math.Pow` live in `Math`.
+      - **Text to numbers:** `int.Parse("42")` throws if the text isn't a number; `int.TryParse(text, out int n)` returns `false` instead — the safe choice for user input.
+      - **Numbers to text:** `n.ToString()` or interpolation.
+
+      Shortcuts: `x += 5;`, `x++;`, `x--;`
+    example:
+      code: |
+        int totalSeconds = 3725;
+        int hours = totalSeconds / 3600;
+        int minutes = totalSeconds % 3600 / 60;
+        int seconds = totalSeconds % 60;
+        Console.WriteLine($"{hours}h {minutes}m {seconds}s");
+
+        Console.WriteLine(7 / 2);
+        Console.WriteLine(7 / 2.0);
+        Console.WriteLine((int)9.99);
+        Console.WriteLine(Math.Round(2.567, 2));
+
+        if (int.TryParse("123", out int parsed)) Console.WriteLine(parsed + 1);
+        Console.WriteLine(int.TryParse("12a", out _) ? "number" : "not a number");
+    exercise:
+      prompt: |
+        A recipe for **4** people needs `350` grams of flour. Given `int people = 6;`, print:
+
+        ```
+        Flour for 6: 525 g
+        Bags of 200 g: 3
+        Left over: 75 g
+        Per person: 87.50 g
+        ```
+
+        - Flour scales with the number of people (keep it a whole number of grams: multiply first, then divide).
+        - Bags needed — round **up** (use integer arithmetic or `Math.Ceiling`).
+        - Left over is what remains in the last bag.
+        - Per person is flour divided by people, with 2 decimals.
+      starter: |
+        int people = 6;
+      checks:
+        - { type: output, name: Six people, expect: "Flour for 6: 525 g\nBags of 200 g: 3\nLeft over: 75 g\nPer person: 87.50 g" }
+        - { type: source, name: Doesn't hard-code the answers, pattern: "\"Flour for 6: 525", absent: true, message: "Calculate the values from people." }
+      hints:
+        - "`int flour = 350 * people / 4;` keeps it a whole number."
+        - "Bags: `(flour + 199) / 200`. Left over: `bags * 200 - flour`. Per person: `(double)flour / people` formatted with `:F2`."
+      solution: |
+        int people = 6;
+        int flour = 350 * people / 4;
+        int bags = (flour + 199) / 200;
+        int leftOver = bags * 200 - flour;
+        Console.WriteLine($"Flour for {people}: {flour} g");
+        Console.WriteLine($"Bags of 200 g: {bags}");
+        Console.WriteLine($"Left over: {leftOver} g");
+        Console.WriteLine($"Per person: {(double)flour / people:F2} g");
+      wrong:
+        - |
+          int people = 6;
+          int flour = 350 / 4 * people;
+          int bags = flour / 200 + 1;
+          int leftOver = bags * 200 - flour;
+          Console.WriteLine($"Flour for {people}: {flour} g");
+          Console.WriteLine($"Bags of 200 g: {bags}");
+          Console.WriteLine($"Left over: {leftOver} g");
+          Console.WriteLine($"Per person: {flour / people:F2} g");
+
+  - id: cs-input
+    kind: lesson
+    title: Reading input
+    objective: Read lines from the user and convert them safely.
+    minutes: 13
+    body: |
+      `Console.ReadLine()` reads one line of text. It returns `null` if there's no more input, so it has the type `string?` (a string that might be null):
+
+      ```csharp
+      Console.Write("Your name: ");
+      string name = Console.ReadLine() ?? "";      // ?? supplies a default for null
+      ```
+
+      Input is always text. Convert it with `int.Parse` / `double.Parse`, or safely with `TryParse`:
+
+      ```csharp
+      string? text = Console.ReadLine();
+      if (int.TryParse(text, out int age)) {
+          Console.WriteLine($"Next year you'll be {age + 1}");
+      } else {
+          Console.WriteLine("That's not a whole number.");
+      }
+      ```
+
+      To read several values from one line, split it: `string[] parts = line.Split(' ');`
+
+      When you press **Run**, type into the box under the console and press Enter.
+    example:
+      code: |
+        Console.Write("Item: ");
+        string item = Console.ReadLine() ?? "";
+        Console.Write("Quantity: ");
+        string? qtyText = Console.ReadLine();
+        if (int.TryParse(qtyText, out int qty)) {
+            Console.WriteLine($"Ordering {qty} x {item}");
+        } else {
+            Console.WriteLine($"'{qtyText}' isn't a quantity");
+        }
+      stdin: "notebooks\n3\n"
+    exercise:
+      prompt: |
+        Read a name on the first line and a birth year on the second. If the year is a valid whole number, print `NAME turns AGE in 2030` (age = 2030 − year). Otherwise print `Invalid year: TEXT`. No prompts.
+      starter: |
+        string name = Console.ReadLine() ?? "";
+      checks:
+        - { type: output, name: Valid year, stdin: "Grace\n1990\n", expect: "Grace turns 40 in 2030" }
+        - { type: output, name: Another valid year, stdin: "Linus Torvalds\n1969\n", expect: "Linus Torvalds turns 61 in 2030" }
+        - { type: output, name: Invalid year, stdin: "Ada\nnineteen\n", expect: "Invalid year: nineteen" }
+        - { type: source, name: Uses TryParse, pattern: "TryParse", message: "Use int.TryParse so invalid input doesn't crash the program." }
+      hints:
+        - "`string? yearText = Console.ReadLine();` then `if (int.TryParse(yearText, out int year))`."
+        - "In the else branch, print the original text: `$\"Invalid year: {yearText}\"`."
+      solution: |
+        string name = Console.ReadLine() ?? "";
+        string? yearText = Console.ReadLine();
+        if (int.TryParse(yearText, out int year)) {
+            Console.WriteLine($"{name} turns {2030 - year} in 2030");
+        } else {
+            Console.WriteLine($"Invalid year: {yearText}");
+        }
+      wrong:
+        - |
+          string name = Console.ReadLine() ?? "";
+          int year = int.Parse(Console.ReadLine() ?? "0");
+          Console.WriteLine($"{name} turns {2030 - year} in 2030");
+
+  - id: cs-predict-basics
+    kind: predict
+    title: "Predict: numbers and text"
+    objective: Trace integer division, casts and string concatenation.
+    minutes: 6
+    body: Predict every line before you run it.
+    predict:
+      code: |
+        int a = 17, b = 5;
+        Console.WriteLine(a / b);
+        Console.WriteLine(a % b);
+        Console.WriteLine((double)a / b);
+        Console.WriteLine("1" + 2 + 3);
+        Console.WriteLine(1 + 2 + "3");
+        Console.WriteLine((int)-2.7);
+        Console.WriteLine(Math.Round(2.5));
+      explain: |
+        - `17 / 5` with ints is **3**; the remainder is **2**.
+        - Casting first gives **3.4**.
+        - `"1" + 2 + 3` works left to right: `"1" + 2` is the string `"12"`, then `"123"`.
+        - `1 + 2 + "3"`: the numbers add first (`3`), then join: **33**.
+        - Casting truncates towards zero: **-2**.
+        - `Math.Round` uses *banker's rounding* by default: halves go to the nearest even number, so 2.5 rounds to **2**. Use `Math.Round(x, MidpointRounding.AwayFromZero)` for the school-style rule.
+
+  - id: cs-bmi
+    kind: challenge
+    title: "Challenge: unit converter"
+    objective: Combine input, parsing, arithmetic and formatting.
+    minutes: 12
+    body: Read values, validate them, and format the results neatly.
+    exercise:
+      prompt: |
+        Read a distance in kilometres (it may have decimals). Print it in miles (1 km = 0.621371 miles) and in metres, then the time to run it at 10 km/h as hours and minutes:
+
+        ```
+        5.5 km = 3.42 miles = 5500 m
+        At 10 km/h: 0 h 33 min
+        ```
+
+        Minutes are rounded down. If the input isn't a valid non-negative number, print `Invalid distance`.
+
+        Parse with `double.TryParse(text, out double km)`.
+      starter: |
+        string? text = Console.ReadLine();
+      checks:
+        - { type: output, name: "5.5 km", stdin: "5.5\n", expect: "5.5 km = 3.42 miles = 5500 m\nAt 10 km/h: 0 h 33 min" }
+        - { type: output, name: "42.195 km", stdin: "42.195\n", expect: "42.195 km = 26.22 miles = 42195 m\nAt 10 km/h: 4 h 13 min" }
+        - { type: output, name: "Invalid", stdin: "far\n", expect: "Invalid distance" }
+        - { type: output, name: "Negative", stdin: "-3\n", expect: "Invalid distance" }
+      hints:
+        - "Total minutes: `int totalMinutes = (int)(km / 10 * 60);` then hours = totalMinutes / 60 and minutes = totalMinutes % 60."
+        - "Print metres with `{km * 1000:F0}` (no decimals) and miles with `{km * 0.621371:F2}`."
+      solution: |
+        string? text = Console.ReadLine();
+        if (!double.TryParse(text, out double km) || km < 0) {
+            Console.WriteLine("Invalid distance");
+            return;
+        }
+        int totalMinutes = (int)(km / 10 * 60);
+        Console.WriteLine($"{km} km = {km * 0.621371:F2} miles = {km * 1000:F0} m");
+        Console.WriteLine($"At 10 km/h: {totalMinutes / 60} h {totalMinutes % 60} min");
+      wrong:
+        - |
+          string? text = Console.ReadLine();
+          double km = double.Parse(text ?? "0");
+          int totalMinutes = (int)Math.Round(km / 10 * 60);
+          Console.WriteLine($"{km} km = {km * 0.621371:F2} miles = {km * 1000:F0} m");
+          Console.WriteLine($"At 10 km/h: {totalMinutes / 60} h {totalMinutes % 60} min");
+
+  - id: cs-quiz-basics
+    kind: quiz
+    title: "Quiz: C# basics"
+    objective: Check your understanding of C# basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Which type should you use for money?"
+        choices: ["double", "float", "decimal", "int"]
+        answer: 2
+        explain: "decimal stores decimal fractions exactly, avoiding rounding errors like 0.1 + 0.2 != 0.3."
+      - q: "What does `var x = 5;` make x?"
+        choices: ["A dynamic variable that can hold anything", "An int", "An object", "A string"]
+        answer: 1
+        explain: "var infers the type from the value; x is an int forever."
+      - q: "What does `int.TryParse(\"abc\", out int n)` return?"
+        choices: ["0", "false", "It throws", "null"]
+        answer: 1
+        explain: "TryParse returns false instead of throwing (and sets n to 0)."
+      - q: "What is printed by `Console.WriteLine($\"{3.14159:F2}\");`?"
+        choices: ["3.14159", "3.14", "3.1", "F2"]
+        answer: 1
+        explain: "The F2 format shows two decimal places."
+      - q: "What does `Console.ReadLine() ?? \"\"` do?"
+        choices: ["Reads two lines", "Uses an empty string if ReadLine returns null", "Checks the input is empty", "Throws on empty input"]
+        answer: 1
+        explain: "?? is the null-coalescing operator."

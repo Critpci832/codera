@@ -1,0 +1,544 @@
+id: cs-methods
+title: Methods
+level: beginner
+summary: Static methods in a class, parameters and return values, optional and named arguments, overloading, ref and out, and recursion.
+lessons:
+  - id: cs-method-basics
+    kind: lesson
+    title: Writing methods
+    objective: Define static methods with parameters and return values inside a class.
+    minutes: 14
+    body: |
+      As programs grow, code goes into **classes** and **methods**. Here's the classic shape of a C# program with an explicit `Main` method — what the top-level statements you've been writing turn into behind the scenes:
+
+      ```csharp
+      class Program
+      {
+          public static int Square(int x)
+          {
+              return x * x;
+          }
+
+          static void Main()
+          {
+              Console.WriteLine(Square(7));
+          }
+      }
+      ```
+
+      - A method declares its **return type** (`int`, `string`, `void` for nothing), name, and typed parameters.
+      - `static` means it belongs to the class itself — you call it without creating an object.
+      - `public` means code outside the class can call it. **Members are private by default**, so add `public` to anything other code (including CODERA's checks) needs to use.
+      - C# naming convention: methods use **PascalCase** (`CalculateTotal`), parameters and local variables use **camelCase**.
+
+      A method with a single expression can use an arrow: `public static int Square(int x) => x * x;`
+
+      From this lesson on, exercises that test your methods use this class-based layout.
+    example:
+      code: |
+        class Program
+        {
+            public static double Average(int a, int b, int c) => (a + b + c) / 3.0;
+
+            public static string Describe(double value)
+            {
+                if (value >= 70) return "high";
+                if (value >= 40) return "medium";
+                return "low";
+            }
+
+            static void Main()
+            {
+                double avg = Average(65, 80, 71);
+                Console.WriteLine($"{avg:F1} is {Describe(avg)}");
+            }
+        }
+    exercise:
+      prompt: |
+        In the `Program` class, write:
+
+        - `public static bool IsEven(int n)`
+        - `public static int CountDigits(int n)` — the number of digits in `n` (treat negative numbers by their absolute value; 0 has 1 digit)
+        - `public static string Repeat(string text, int times)` — `text` repeated `times` times (`""` if times ≤ 0)
+
+        `Main` can print anything you like.
+      starter: |
+        class Program
+        {
+            // Write your methods here
+
+            static void Main()
+            {
+                Console.WriteLine(CountDigits(12345));
+            }
+        }
+      checks:
+        - type: test
+          name: IsEven
+          code: |
+            Verify(Program.IsEven(4) && Program.IsEven(0) && Program.IsEven(-2), "4, 0 and -2 are even");
+            Verify(!Program.IsEven(7) && !Program.IsEven(-3), "7 and -3 are odd");
+        - type: test
+          name: CountDigits
+          code: |
+            Verify(Program.CountDigits(12345) == 5, "12345 has 5 digits");
+            Verify(Program.CountDigits(0) == 1, "0 has 1 digit");
+            Verify(Program.CountDigits(-907) == 3, "-907 has 3 digits");
+        - type: test
+          name: Repeat
+          code: |
+            Verify(Program.Repeat("ab", 3) == "ababab", "Repeat(\"ab\", 3) is \"ababab\"");
+            Verify(Program.Repeat("x", 0) == "" && Program.Repeat("x", -2) == "", "zero or negative times gives \"\"");
+      hints:
+        - "CountDigits: `n = Math.Abs(n); int count = 1; while (n >= 10) { n /= 10; count++; } return count;`"
+        - "Repeat can use a loop with `+=`, or `string.Concat(Enumerable.Repeat(text, times))`. Remember `public static` on each method."
+      solution: |
+        class Program
+        {
+            public static bool IsEven(int n) => n % 2 == 0;
+
+            public static int CountDigits(int n)
+            {
+                n = Math.Abs(n);
+                int count = 1;
+                while (n >= 10)
+                {
+                    n /= 10;
+                    count++;
+                }
+                return count;
+            }
+
+            public static string Repeat(string text, int times)
+            {
+                string result = "";
+                for (int i = 0; i < times; i++) result += text;
+                return result;
+            }
+
+            static void Main()
+            {
+                Console.WriteLine(CountDigits(12345));
+            }
+        }
+      wrong:
+        - |
+          class Program
+          {
+              public static bool IsEven(int n) => n % 2 == 0;
+              public static int CountDigits(int n) => n.ToString().Length;
+              public static string Repeat(string text, int times) { string r = ""; for (int i = 0; i < times; i++) r += text; return r; }
+              static void Main() { }
+          }
+
+  - id: cs-params
+    kind: lesson
+    title: Optional, named, ref and out parameters
+    objective: Use default values, named arguments, overloading and out parameters.
+    minutes: 14
+    body: |
+      **Optional parameters** have defaults, and **named arguments** let callers say which value is which:
+
+      ```csharp
+      public static string Greet(string name, string greeting = "Hello", bool shout = false) { ... }
+
+      Greet("Ada");                       // uses both defaults
+      Greet("Ada", shout: true);          // skip greeting, name the one you mean
+      ```
+
+      **Overloading**: methods can share a name if their parameter lists differ — `Area(double r)` and `Area(double w, double h)`.
+
+      Arguments are normally passed **by value**. Two keywords change that:
+
+      - `ref` — the method works on the caller's variable (it must already have a value):
+        ```csharp
+        static void Double(ref int x) => x *= 2;
+        int n = 5; Double(ref n);   // n is 10
+        ```
+      - `out` — the method must assign it; used to return extra results, like `TryParse` does:
+        ```csharp
+        static bool TryDivide(int a, int b, out int result) { ... }
+        if (TryDivide(10, 2, out int r)) ...
+        ```
+
+      To return several values, a **tuple** is often neater: `static (int min, int max) Range(int[] a)` and `var (lo, hi) = Range(data);`
+    example:
+      code: |
+        class Program
+        {
+            public static string Format(decimal amount, string currency = "EUR", int decimals = 2) =>
+                $"{Math.Round(amount, decimals)} {currency}";
+
+            public static (int min, int max) Range(int[] values)
+            {
+                int lo = values[0], hi = values[0];
+                foreach (int v in values) { if (v < lo) lo = v; if (v > hi) hi = v; }
+                return (lo, hi);
+            }
+
+            static void Main()
+            {
+                Console.WriteLine(Format(12.3456m));
+                Console.WriteLine(Format(12.3456m, decimals: 0));
+                Console.WriteLine(Format(99m, "GBP"));
+                var (lo, hi) = Range(new[] { 4, -2, 9, 1 });
+                Console.WriteLine($"{lo}..{hi}");
+            }
+        }
+    exercise:
+      prompt: |
+        In `Program`, write:
+
+        - `public static bool TryDivide(int a, int b, out int quotient, out int remainder)` — returns false (and sets both outputs to 0) when `b` is 0
+        - `public static void Swap(ref int a, ref int b)`
+        - `public static string Pad(string s, int width, char fill = ' ', bool left = true)` — pads `s` to `width` characters with `fill`, on the left by default or on the right when `left` is false
+        - `public static (int count, double average) Stats(int[] values)` — returns the count and average (average 0 for an empty array)
+      starter: |
+        class Program
+        {
+            static void Main()
+            {
+            }
+        }
+      checks:
+        - type: test
+          name: TryDivide
+          code: |
+            Verify(Program.TryDivide(17, 5, out int q, out int r) && q == 3 && r == 2, "17 / 5 is 3 remainder 2");
+            Verify(!Program.TryDivide(4, 0, out int q2, out int r2) && q2 == 0 && r2 == 0, "dividing by 0 returns false and zeros");
+        - type: test
+          name: Swap
+          code: |
+            int a = 1, b = 2;
+            Program.Swap(ref a, ref b);
+            Verify(a == 2 && b == 1, "Swap should exchange the caller's variables");
+        - type: test
+          name: Pad with defaults and named arguments
+          code: |
+            Verify(Program.Pad("42", 5) == "   42", "pads on the left with spaces by default");
+            Verify(Program.Pad("42", 5, '0') == "00042", "a custom fill character");
+            Verify(Program.Pad("ab", 4, left: false) == "ab  ", "left: false pads on the right");
+            Verify(Program.Pad("toolong", 3) == "toolong", "strings already wide enough are unchanged");
+        - type: test
+          name: Stats returns a tuple
+          code: |
+            var (count, avg) = Program.Stats(new[] { 2, 4, 9 });
+            Verify(count == 3 && avg == 5.0, "Stats of {2, 4, 9} is (3, 5.0)");
+            var (c2, a2) = Program.Stats(new int[0]);
+            Verify(c2 == 0 && a2 == 0, "an empty array gives (0, 0)");
+      hints:
+        - "`s.PadLeft(width, fill)` and `s.PadRight(width, fill)` already exist on strings."
+        - "Return a tuple with `return (values.Length, values.Length == 0 ? 0 : values.Average());` — `Average` needs `System.Linq`, which is already available."
+      solution: |
+        class Program
+        {
+            public static bool TryDivide(int a, int b, out int quotient, out int remainder)
+            {
+                if (b == 0)
+                {
+                    quotient = 0;
+                    remainder = 0;
+                    return false;
+                }
+                quotient = a / b;
+                remainder = a % b;
+                return true;
+            }
+
+            public static void Swap(ref int a, ref int b) => (a, b) = (b, a);
+
+            public static string Pad(string s, int width, char fill = ' ', bool left = true) =>
+                left ? s.PadLeft(width, fill) : s.PadRight(width, fill);
+
+            public static (int count, double average) Stats(int[] values) =>
+                (values.Length, values.Length == 0 ? 0 : values.Average());
+
+            static void Main()
+            {
+                Console.WriteLine(Pad("7", 3, '0'));
+            }
+        }
+      wrong:
+        - |
+          class Program
+          {
+              public static bool TryDivide(int a, int b, out int quotient, out int remainder) { quotient = b == 0 ? 0 : a / b; remainder = b == 0 ? 0 : a % b; return true; }
+              public static void Swap(ref int a, ref int b) { int t = a; a = b; b = t; }
+              public static string Pad(string s, int width, char fill = ' ', bool left = true) => s.PadLeft(width, fill);
+              public static (int count, double average) Stats(int[] values) => (values.Length, values.Length == 0 ? 0 : values.Average());
+              static void Main() { }
+          }
+
+  - id: cs-recursion
+    kind: lesson
+    title: Recursion
+    objective: Solve problems with methods that call themselves.
+    minutes: 12
+    body: |
+      A **recursive** method calls itself on a smaller version of the problem. It needs a **base case** that stops the recursion:
+
+      ```csharp
+      public static long Factorial(int n) => n <= 1 ? 1 : n * Factorial(n - 1);
+      ```
+
+      Each call waits on the **call stack**. Without a base case, the stack overflows and the program crashes.
+
+      Recursion fits naturally self-similar problems — nested folders, trees, splitting a problem in half. For simple repetition, a loop is clearer.
+    example:
+      code: |
+        class Program
+        {
+            public static int SumDigits(int n) => n < 10 ? n : n % 10 + SumDigits(n / 10);
+
+            public static string Reverse(string s) => s.Length <= 1 ? s : Reverse(s[1..]) + s[0];
+
+            static void Main()
+            {
+                Console.WriteLine(SumDigits(98765));
+                Console.WriteLine(Reverse("recursion"));
+            }
+        }
+    exercise:
+      prompt: |
+        Write these **recursively** (no loops) in `Program`:
+
+        - `public static int Power(int b, int e)` — `b` to the power `e` (e ≥ 0)
+        - `public static int Gcd(int a, int b)` — greatest common divisor (Euclid: `Gcd(a, 0) = a`, otherwise `Gcd(b, a % b)`)
+        - `public static bool IsPalindrome(string s)` — true if `s` reads the same backwards (compare the first and last characters, then recurse on the middle `s[1..^1]`)
+      starter: |
+        class Program
+        {
+            static void Main()
+            {
+            }
+        }
+      checks:
+        - type: test
+          name: Power and Gcd
+          code: |
+            Verify(Program.Power(2, 10) == 1024 && Program.Power(7, 0) == 1, "2^10 = 1024 and 7^0 = 1");
+            Verify(Program.Gcd(48, 18) == 6 && Program.Gcd(17, 5) == 1, "Gcd(48, 18) = 6 and Gcd(17, 5) = 1");
+        - type: test
+          name: IsPalindrome
+          code: |
+            Verify(Program.IsPalindrome("racecar") && Program.IsPalindrome("abba"), "racecar and abba are palindromes");
+            Verify(Program.IsPalindrome("") && Program.IsPalindrome("x"), "empty and single-character strings are palindromes");
+            Verify(!Program.IsPalindrome("abca"), "abca is not a palindrome");
+        - { type: source, name: No loops, pattern: "\\b(for|foreach|while)\\s*\\(", absent: true, message: "Use recursion rather than loops." }
+      hints:
+        - "Power: `e == 0 ? 1 : b * Power(b, e - 1)`"
+        - "IsPalindrome: `if (s.Length < 2) return true; return s[0] == s[^1] && IsPalindrome(s[1..^1]);` (`^1` means the last character)."
+      solution: |
+        class Program
+        {
+            public static int Power(int b, int e) => e == 0 ? 1 : b * Power(b, e - 1);
+
+            public static int Gcd(int a, int b) => b == 0 ? a : Gcd(b, a % b);
+
+            public static bool IsPalindrome(string s)
+            {
+                if (s.Length < 2) return true;
+                return s[0] == s[^1] && IsPalindrome(s[1..^1]);
+            }
+
+            static void Main()
+            {
+                Console.WriteLine(Power(3, 4));
+            }
+        }
+      wrong:
+        - |
+          class Program
+          {
+              public static int Power(int b, int e) => e == 1 ? b : b * Power(b, e - 1);
+              public static int Gcd(int a, int b) => b == 0 ? a : Gcd(b, a % b);
+              public static bool IsPalindrome(string s) => s.Length < 2 || (s[0] == s[^1] && IsPalindrome(s[1..^1]));
+              static void Main() { }
+          }
+
+  - id: cs-debug-methods
+    kind: debug
+    title: "Debug: the invisible change"
+    objective: Fix methods that change copies, miss returns or hide behind private access.
+    minutes: 9
+    body: The methods below are meant to apply a discount and round prices, but the results are wrong and one won't compile. Fix all three bugs.
+    exercise:
+      prompt: |
+        Fix the program so it prints:
+
+        ```
+        Before: 80.00
+        After discount: 68.00
+        Rounded: 70
+        ```
+      starter: |
+        class Program
+        {
+            static void ApplyDiscount(decimal price, decimal percent)
+            {
+                price = price - price * percent / 100;
+            }
+
+            public static int RoundToTen(decimal value)
+            {
+                int rounded = (int)Math.Round(value / 10, MidpointRounding.AwayFromZero) * 10;
+            }
+
+            static void Main()
+            {
+                decimal price = 80m;
+                Console.WriteLine($"Before: {price:F2}");
+                ApplyDiscount(price, 15);
+                Console.WriteLine($"After discount: {price:F2}");
+                Console.WriteLine($"Rounded: {RoundToTen(price)}");
+            }
+        }
+      checks:
+        - { type: output, name: Correct output, expect: "Before: 80.00\nAfter discount: 68.00\nRounded: 70" }
+        - type: test
+          name: ApplyDiscount changes the caller's variable
+          code: |
+            decimal p = 200m;
+            Program.ApplyDiscount(ref p, 10);
+            Verify(p == 180m, "ApplyDiscount(ref p, 10) on 200 should leave p at 180 — make it public and take price by ref");
+      hints:
+        - "`price` is a copy. Take it by reference: `public static void ApplyDiscount(ref decimal price, decimal percent)` and call it with `ApplyDiscount(ref price, 15);`"
+        - "RoundToTen computes a value but never returns it — add `return rounded;`."
+      solution: |
+        class Program
+        {
+            public static void ApplyDiscount(ref decimal price, decimal percent)
+            {
+                price = price - price * percent / 100;
+            }
+
+            public static int RoundToTen(decimal value)
+            {
+                int rounded = (int)Math.Round(value / 10, MidpointRounding.AwayFromZero) * 10;
+                return rounded;
+            }
+
+            static void Main()
+            {
+                decimal price = 80m;
+                Console.WriteLine($"Before: {price:F2}");
+                ApplyDiscount(ref price, 15);
+                Console.WriteLine($"After discount: {price:F2}");
+                Console.WriteLine($"Rounded: {RoundToTen(price)}");
+            }
+        }
+
+  - id: cs-password
+    kind: challenge
+    title: "Challenge: password checker"
+    objective: Break a problem into small, testable methods.
+    minutes: 15
+    body: Small methods that each answer one question are easy to test and reuse.
+    exercise:
+      prompt: |
+        Write in `Program`:
+
+        - `public static int Strength(string password)` — one point each for: length ≥ 8, length ≥ 12, contains a lowercase letter, contains an uppercase letter, contains a digit, contains a character that is none of those (a symbol). So the result is 0–6.
+        - `public static string Rating(int strength)` — `"weak"` for 0–2, `"fair"` for 3–4, `"strong"` for 5–6
+        - `public static List<string> Problems(string password)` — a list of messages for each missing rule, in this order: `"too short"` (under 8), `"no lowercase"`, `"no uppercase"`, `"no digit"`, `"no symbol"`
+
+        Use `char.IsLower`, `char.IsUpper`, `char.IsDigit` and `char.IsLetterOrDigit`.
+      starter: |
+        class Program
+        {
+            static void Main()
+            {
+            }
+        }
+      checks:
+        - type: test
+          name: Strength and rating
+          code: |
+            Verify(Program.Strength("abc") == 1, "\"abc\" scores 1 (lowercase only)");
+            Verify(Program.Strength("Password1") == 4, "\"Password1\" scores 4");
+            Verify(Program.Strength("C0rrect-Horse!") == 6, "\"C0rrect-Horse!\" scores 6");
+            Verify(Program.Rating(2) == "weak" && Program.Rating(4) == "fair" && Program.Rating(5) == "strong", "ratings: 0-2 weak, 3-4 fair, 5-6 strong");
+        - type: test
+          name: Problems
+          code: |
+            var p = Program.Problems("abc");
+            Verify(p.Count == 4 && p[0] == "too short" && p[1] == "no uppercase" && p[3] == "no symbol", "\"abc\" has: too short, no uppercase, no digit, no symbol");
+            Verify(Program.Problems("Str0ng&Long").Count == 0, "a password meeting every rule has no problems");
+      hints:
+        - "Use `password.Any(char.IsUpper)` (LINQ) or a foreach loop with flags."
+        - "A symbol is any character where `!char.IsLetterOrDigit(c)`."
+      solution: |
+        class Program
+        {
+            public static int Strength(string password)
+            {
+                int score = 0;
+                if (password.Length >= 8) score++;
+                if (password.Length >= 12) score++;
+                if (password.Any(char.IsLower)) score++;
+                if (password.Any(char.IsUpper)) score++;
+                if (password.Any(char.IsDigit)) score++;
+                if (password.Any(c => !char.IsLetterOrDigit(c))) score++;
+                return score;
+            }
+
+            public static string Rating(int strength) => strength switch
+            {
+                <= 2 => "weak",
+                <= 4 => "fair",
+                _ => "strong",
+            };
+
+            public static List<string> Problems(string password)
+            {
+                var problems = new List<string>();
+                if (password.Length < 8) problems.Add("too short");
+                if (!password.Any(char.IsLower)) problems.Add("no lowercase");
+                if (!password.Any(char.IsUpper)) problems.Add("no uppercase");
+                if (!password.Any(char.IsDigit)) problems.Add("no digit");
+                if (password.All(char.IsLetterOrDigit)) problems.Add("no symbol");
+                return problems;
+            }
+
+            static void Main()
+            {
+                Console.WriteLine(Rating(Strength("hunter2")));
+            }
+        }
+      wrong:
+        - |
+          class Program
+          {
+              public static int Strength(string p) { int s = 0; if (p.Length >= 8) s++; if (p.Any(char.IsLower)) s++; if (p.Any(char.IsUpper)) s++; if (p.Any(char.IsDigit)) s++; return s; }
+              public static string Rating(int s) => s <= 2 ? "weak" : s <= 4 ? "fair" : "strong";
+              public static List<string> Problems(string p) => new List<string>();
+              static void Main() { }
+          }
+
+  - id: cs-quiz-methods
+    kind: quiz
+    title: "Quiz: methods"
+    objective: Check your understanding of methods.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What is the default access level of a method in a C# class?"
+        choices: ["public", "private", "internal", "protected"]
+        answer: 1
+        explain: "Class members are private unless you say otherwise."
+      - q: "What does `static` mean on a method?"
+        choices: ["It can't change", "It belongs to the class, so it's called without an object", "It runs once", "It returns nothing"]
+        answer: 1
+        explain: "Static methods are called on the class: Program.Square(3)."
+      - q: "What's the difference between ref and out?"
+        choices: ["None", "ref needs an initialised variable; out must be assigned by the method", "out is faster", "ref is only for strings"]
+        answer: 1
+        explain: "out is for returning extra values; ref for modifying an existing one."
+      - q: "How do you call `Greet(string name, string greeting = \"Hi\", bool shout = false)` with shout = true but the default greeting?"
+        choices: ["Greet(\"Ada\", true)", "Greet(\"Ada\", , true)", "Greet(\"Ada\", shout: true)", "Greet(shout = true)"]
+        answer: 2
+        explain: "Named arguments let you skip optional parameters."
+      - q: "What does `s[^1]` mean for a string s?"
+        choices: ["The first character", "The last character", "Every character but the first", "An error"]
+        answer: 1
+        explain: "^1 counts from the end: the last element."

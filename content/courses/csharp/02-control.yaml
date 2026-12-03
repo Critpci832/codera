@@ -1,0 +1,324 @@
+id: cs-control
+title: Control flow
+level: beginner
+summary: if/else, logical operators, switch statements and switch expressions, and loops.
+lessons:
+  - id: cs-if
+    kind: lesson
+    title: Decisions and switch expressions
+    objective: Choose between options with if/else, switch statements and switch expressions.
+    minutes: 14
+    body: |
+      ```csharp
+      if (temperature > 30) {
+          Console.WriteLine("Hot");
+      } else if (temperature > 15) {
+          Console.WriteLine("Mild");
+      } else {
+          Console.WriteLine("Cold");
+      }
+      ```
+
+      Comparisons: `== != < > <= >=`. Logic: `&&` and `||` (short-circuit), `!` not.
+
+      A **switch expression** turns a value into another value — concise and checked by the compiler:
+
+      ```csharp
+      string dayType = day switch {
+          "Saturday" or "Sunday" => "weekend",
+          "Monday" => "back to work",
+          _ => "weekday",            // _ matches anything else
+      };
+
+      string size = weight switch {
+          < 1 => "small",
+          < 10 => "medium",
+          _ => "large",
+      };
+      ```
+
+      The classic `switch` statement also exists (each case ends with `break;`), and `condition ? a : b` picks one of two values.
+    example:
+      code: |
+        int hour = 15;
+        string greeting = hour switch {
+            < 12 => "Good morning",
+            < 18 => "Good afternoon",
+            _ => "Good evening",
+        };
+        Console.WriteLine(greeting);
+
+        char op = '*';
+        int result = op switch {
+            '+' => 6 + 7,
+            '*' => 6 * 7,
+            _ => 0,
+        };
+        Console.WriteLine($"6 {op} 7 = {result}");
+
+        bool member = true;
+        decimal price = 20m;
+        Console.WriteLine($"Pay {(member ? price * 0.9m : price):F2}");
+    exercise:
+      prompt: |
+        Read a whole number of minutes someone exercised today and print a message using a **switch expression** with relational patterns:
+
+        | Minutes | Message |
+        |---|---|
+        | less than 0 | `Invalid` |
+        | 0 | `Rest day` |
+        | 1–29 | `Light` |
+        | 30–59 | `Good` |
+        | 60 or more | `Excellent` |
+      starter: |
+        int minutes = int.Parse(Console.ReadLine() ?? "0");
+      checks:
+        - { type: output, name: "45", stdin: "45\n", expect: "Good" }
+        - { type: output, name: "0", stdin: "0\n", expect: "Rest day" }
+        - { type: output, name: "29", stdin: "29\n", expect: "Light" }
+        - { type: output, name: "60", stdin: "60\n", expect: "Excellent" }
+        - { type: output, name: "-5", stdin: "-5\n", expect: "Invalid" }
+        - { type: source, name: Uses a switch expression, pattern: "switch\\s*\\{", message: "Use a switch expression: minutes switch { ... }." }
+      hints:
+        - "Order matters: put `< 0` first, then `0`, then `< 30`, then `< 60`, then `_`."
+        - "`string msg = minutes switch { < 0 => \"Invalid\", 0 => \"Rest day\", < 30 => \"Light\", < 60 => \"Good\", _ => \"Excellent\" };`"
+      solution: |
+        int minutes = int.Parse(Console.ReadLine() ?? "0");
+        string message = minutes switch {
+            < 0 => "Invalid",
+            0 => "Rest day",
+            < 30 => "Light",
+            < 60 => "Good",
+            _ => "Excellent",
+        };
+        Console.WriteLine(message);
+      wrong:
+        - |
+          int minutes = int.Parse(Console.ReadLine() ?? "0");
+          string message = minutes switch {
+              0 => "Rest day",
+              < 30 => "Light",
+              < 60 => "Good",
+              _ => "Excellent",
+          };
+          Console.WriteLine(message);
+
+  - id: cs-loops
+    kind: lesson
+    title: Loops
+    objective: Repeat work with for, while, do-while and foreach.
+    minutes: 13
+    body: |
+      ```csharp
+      for (int i = 1; i <= 5; i++) { ... }          // counting
+      while (balance < goal) { ... }                // repeat while true
+      do { ... } while (answer != "q");             // runs at least once
+      foreach (char c in "hello") { ... }           // every item of a collection
+      ```
+
+      `break` leaves a loop; `continue` skips to the next repetition.
+
+      A loop that reads until there's no more input is common:
+
+      ```csharp
+      string? line;
+      while ((line = Console.ReadLine()) != null) {
+          // process line
+      }
+      ```
+    example:
+      code: |
+        int sum = 0;
+        for (int i = 1; i <= 100; i++) {
+            if (i % 3 != 0 && i % 5 != 0) continue;
+            sum += i;
+        }
+        Console.WriteLine($"Sum of multiples of 3 or 5 up to 100: {sum}");
+
+        int vowels = 0;
+        foreach (char c in "Programming in C#") {
+            if ("aeiouAEIOU".Contains(c)) vowels++;
+        }
+        Console.WriteLine($"{vowels} vowels");
+
+        double savings = 100;
+        int months = 0;
+        while (savings < 200) { savings *= 1.05; months++; }
+        Console.WriteLine($"Doubled after {months} months");
+    exercise:
+      prompt: |
+        Read lines of whole numbers until the input ends. Ignore lines that aren't valid numbers. Then print:
+
+        ```
+        Numbers: 4
+        Sum: 30
+        Average: 7.50
+        Ignored: 1
+        ```
+
+        If no valid numbers were read, print `Numbers: 0` and `Ignored: N` only.
+      starter: |
+        string? line;
+        while ((line = Console.ReadLine()) != null) {
+
+        }
+      checks:
+        - { type: output, name: Mixed input, stdin: "5\n10\nhello\n7\n8\n", expect: "Numbers: 4\nSum: 30\nAverage: 7.50\nIgnored: 1" }
+        - { type: output, name: Only invalid, stdin: "x\ny\n", expect: "Numbers: 0\nIgnored: 2" }
+        - { type: output, name: Negative numbers, stdin: "-4\n1\n", expect: "Numbers: 2\nSum: -3\nAverage: -1.50\nIgnored: 0" }
+      hints:
+        - "Inside the loop: `if (int.TryParse(line, out int n)) { count++; sum += n; } else { ignored++; }`"
+        - "Average: `(double)sum / count` with `:F2` — only when count > 0."
+      solution: |
+        int count = 0, sum = 0, ignored = 0;
+        string? line;
+        while ((line = Console.ReadLine()) != null) {
+            if (int.TryParse(line, out int n)) {
+                count++;
+                sum += n;
+            } else {
+                ignored++;
+            }
+        }
+        Console.WriteLine($"Numbers: {count}");
+        if (count > 0) {
+            Console.WriteLine($"Sum: {sum}");
+            Console.WriteLine($"Average: {(double)sum / count:F2}");
+        }
+        Console.WriteLine($"Ignored: {ignored}");
+      wrong:
+        - |
+          int count = 0, sum = 0, ignored = 0;
+          string? line;
+          while ((line = Console.ReadLine()) != null) {
+              if (int.TryParse(line, out int n)) { count++; sum += n; } else ignored++;
+          }
+          Console.WriteLine($"Numbers: {count}");
+          if (count > 0) { Console.WriteLine($"Sum: {sum}"); Console.WriteLine($"Average: {sum / count:F2}"); }
+          Console.WriteLine($"Ignored: {ignored}");
+
+  - id: cs-debug-control
+    kind: debug
+    title: "Debug: the shipping calculator"
+    objective: Fix wrong conditions and loop bounds.
+    minutes: 9
+    body: The program calculates shipping for several parcels but gives the wrong totals. There are three bugs.
+    exercise:
+      prompt: |
+        Shipping rules: up to 2 kg costs 5, over 2 kg up to 10 kg costs 12, over 10 kg costs 25. Orders with a total weight of 20 kg or more get free shipping on everything.
+
+        This order weighs exactly 20 kg, so it qualifies for free shipping. Fix the program so it prints:
+
+        ```
+        Parcels: 4
+        Shipping: 0
+        Heavy order: yes
+        ```
+      starter: |
+        double[] weights = { 1.5, 2.0, 7.5, 9.0 };
+        int shipping = 0;
+        double total = 0;
+        for (int i = 1; i < weights.Length; i++) {
+            double w = weights[i];
+            total += w;
+            if (w < 2) shipping += 5;
+            else if (w <= 10) shipping += 12;
+            else shipping += 25;
+        }
+        bool heavy = total > 20;
+        if (heavy) shipping = 0;
+        Console.WriteLine($"Parcels: {weights.Length}");
+        Console.WriteLine($"Shipping: {shipping}");
+        Console.WriteLine($"Heavy order: {(heavy ? "yes" : "no")}");
+      checks:
+        - { type: output, name: Correct shipping, expect: "Parcels: 4\nShipping: 0\nHeavy order: yes" }
+      hints:
+        - "Arrays start at index 0 — the loop skips the first parcel."
+        - "\"Up to 2 kg\" includes 2 kg, so the first condition should be `w <= 2`. \"20 kg or more\" means `>= 20`."
+      solution: |
+        double[] weights = { 1.5, 2.0, 7.5, 9.0 };
+        int shipping = 0;
+        double total = 0;
+        for (int i = 0; i < weights.Length; i++) {
+            double w = weights[i];
+            total += w;
+            if (w <= 2) shipping += 5;
+            else if (w <= 10) shipping += 12;
+            else shipping += 25;
+        }
+        bool heavy = total >= 20;
+        if (heavy) shipping = 0;
+        Console.WriteLine($"Parcels: {weights.Length}");
+        Console.WriteLine($"Shipping: {shipping}");
+        Console.WriteLine($"Heavy order: {(heavy ? "yes" : "no")}");
+
+  - id: cs-fizzbuzz
+    kind: challenge
+    title: "Challenge: number patterns"
+    objective: Use nested loops and conditions to produce exact output.
+    minutes: 14
+    body: Precise output formatting is a skill on its own — check spacing carefully.
+    exercise:
+      prompt: |
+        Read a size `n` (1–9) and print a number pyramid, where row `i` has `n - i` spaces, then the numbers 1 up to `i` and back down to 1, with no separators. For `n = 4`:
+
+        ```
+           1
+          121
+         12321
+        1234321
+        ```
+      starter: |
+        int n = int.Parse(Console.ReadLine() ?? "1");
+      checks:
+        - { type: output, name: Size 4, stdin: "4\n", expect: "   1\n  121\n 12321\n1234321" }
+        - { type: output, name: Size 1, stdin: "1\n", expect: "1" }
+        - { type: output, name: Size 6, stdin: "6\n", expect: "     1\n    121\n   12321\n  1234321\n 123454321\n12345654321" }
+      hints:
+        - "For each row `i` from 1 to n: print `new string(' ', n - i)`, then loop `j` from 1 to i, then from i - 1 down to 1."
+        - "Use `Console.Write` inside a row and `Console.WriteLine()` at the end of it."
+      solution: |
+        int n = int.Parse(Console.ReadLine() ?? "1");
+        for (int i = 1; i <= n; i++) {
+            Console.Write(new string(' ', n - i));
+            for (int j = 1; j <= i; j++) Console.Write(j);
+            for (int j = i - 1; j >= 1; j--) Console.Write(j);
+            Console.WriteLine();
+        }
+      wrong:
+        - |
+          int n = int.Parse(Console.ReadLine() ?? "1");
+          for (int i = 1; i <= n; i++) {
+              Console.Write(new string(' ', n - i));
+              for (int j = 1; j <= i; j++) Console.Write(j);
+              for (int j = i; j >= 1; j--) Console.Write(j);
+              Console.WriteLine();
+          }
+
+  - id: cs-quiz-control
+    kind: quiz
+    title: "Quiz: control flow"
+    objective: Check your understanding of decisions and loops in C#.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `_` mean in a switch expression?"
+        choices: ["An error", "Matches anything not matched by earlier arms", "An empty string", "The previous value"]
+        answer: 1
+        explain: "The discard pattern _ is the default arm."
+      - q: "What happens with `x switch { < 10 => \"a\", < 5 => \"b\", _ => \"c\" }` when x is 3?"
+        choices: ["\"a\"", "\"b\"", "\"c\"", "Compile error"]
+        answer: 0
+        explain: "Arms are tried in order; 3 < 10 matches first. (The compiler even warns that < 5 can never be reached.)"
+      - q: "Which loop is best for visiting every element of a list?"
+        choices: ["for", "while", "do-while", "foreach"]
+        answer: 3
+        explain: "foreach reads every element without managing an index."
+      - q: "When does `while ((line = Console.ReadLine()) != null)` stop?"
+        choices: ["After one line", "When the input ends", "On an empty line", "Never"]
+        answer: 1
+        explain: "ReadLine returns null at the end of input."
+      - q: "What does `continue` do?"
+        choices: ["Exits the loop", "Skips to the next repetition", "Restarts the program", "Pauses"]
+        answer: 1
+        explain: "The rest of the current repetition is skipped."

@@ -1,0 +1,659 @@
+id: cs-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete applications — an expense tracker with JSON storage and a library loans system — and a final assessment.
+lessons:
+  - id: cs-project-expenses
+    kind: project
+    title: "Project: expense tracker"
+    objective: Build a layered application with records, LINQ reports, JSON persistence and a command interface.
+    minutes: 80
+    project:
+      entry: Program.cs
+      brief: |
+        You'll build an expense tracker in three layers:
+
+        - `Models.cs` — the `Expense` record (provided)
+        - `Tracker.cs` — the `Tracker` class: adding, validating, reporting and saving expenses
+        - `Program.cs` — a command interface that reads commands from input
+
+        The tracker never prints anything; only `Program` talks to the console. That separation is what makes the logic easy to test.
+      files:
+        Models.cs: |
+          public record Expense(int Id, DateOnly Date, string Category, string Description, decimal Amount);
+        Tracker.cs: |
+          using System.Text.Json;
+
+          public class Tracker
+          {
+              // Milestones 1 and 2
+          }
+        Program.cs: |
+          class Program
+          {
+              static void Main()
+              {
+                  // Milestone 3
+              }
+          }
+      steps:
+        - title: Adding and validating expenses
+          instructions: |
+            In `Tracker.cs`, implement:
+
+            - `public IReadOnlyList<Expense> All` — every expense in the order added
+            - `public Expense Add(DateOnly date, string category, string description, decimal amount)` — validates and stores a new expense with ids 1, 2, 3…; the category is stored **lower-cased and trimmed**. Throw `ArgumentException` if the category or description is blank, or the amount is not positive.
+            - `public bool Remove(int id)` — returns false if there's no such expense
+          checks:
+            - type: test
+              name: Adding
+              code: |
+                var t = new Tracker();
+                var e = t.Add(new DateOnly(2024, 5, 1), "  Food ", "Lunch", 12.5m);
+                Verify(e.Id == 1 && e.Category == "food" && e.Amount == 12.5m, "the first expense has id 1 and a normalised category");
+                t.Add(new DateOnly(2024, 5, 2), "travel", "Bus", 2.8m);
+                Verify(t.All.Count == 2 && t.All[1].Id == 2, "expenses are kept in order with increasing ids");
+            - type: test
+              name: Validation and removal
+              code: |
+                var t = new Tracker();
+                int errors = 0;
+                try { t.Add(new DateOnly(2024, 1, 1), " ", "x", 1m); } catch (ArgumentException) { errors++; }
+                try { t.Add(new DateOnly(2024, 1, 1), "food", "", 1m); } catch (ArgumentException) { errors++; }
+                try { t.Add(new DateOnly(2024, 1, 1), "food", "x", 0m); } catch (ArgumentException) { errors++; }
+                Verify(errors == 3 && t.All.Count == 0, "blank category, blank description and non-positive amounts are rejected");
+                t.Add(new DateOnly(2024, 1, 1), "food", "x", 1m);
+                Verify(t.Remove(1) && !t.Remove(1) && t.All.Count == 0, "Remove returns true once, then false");
+          hints:
+            - "Keep `private readonly List<Expense> _expenses = new();` and `private int _nextId = 1;`. `public IReadOnlyList<Expense> All => _expenses;`"
+            - "Remove: `return _expenses.RemoveAll(e => e.Id == id) > 0;`"
+          solution:
+            Tracker.cs: |
+              using System.Text.Json;
+
+              public class Tracker
+              {
+                  private readonly List<Expense> _expenses = new();
+                  private int _nextId = 1;
+
+                  public IReadOnlyList<Expense> All => _expenses;
+
+                  public Expense Add(DateOnly date, string category, string description, decimal amount)
+                  {
+                      if (string.IsNullOrWhiteSpace(category)) throw new ArgumentException("Category is required");
+                      if (string.IsNullOrWhiteSpace(description)) throw new ArgumentException("Description is required");
+                      if (amount <= 0) throw new ArgumentException("Amount must be positive");
+                      var expense = new Expense(_nextId++, date, category.Trim().ToLower(), description.Trim(), amount);
+                      _expenses.Add(expense);
+                      return expense;
+                  }
+
+                  public bool Remove(int id) => _expenses.RemoveAll(e => e.Id == id) > 0;
+              }
+        - title: Reports and saving
+          instructions: |
+            Add to `Tracker`:
+
+            - `public decimal Total(int year, int month)` — total spent in that month
+            - `public Dictionary<string, decimal> ByCategory()` — total per category
+            - `public List<(string Category, decimal Amount)> TopCategories(int n)` — the `n` biggest categories, largest first; ties alphabetical
+            - `public void Save(string path)` — writes all expenses as JSON
+            - `public static Tracker Load(string path)` — reads them back (an empty tracker if the file is missing); new ids must continue after the highest loaded id
+          checks:
+            - type: test
+              name: Reports
+              code: |
+                var t = new Tracker();
+                t.Add(new DateOnly(2024, 5, 1), "food", "Lunch", 12m);
+                t.Add(new DateOnly(2024, 5, 20), "travel", "Train", 30m);
+                t.Add(new DateOnly(2024, 6, 2), "food", "Dinner", 25m);
+                t.Add(new DateOnly(2024, 6, 3), "books", "Novel", 25m);
+                Verify(t.Total(2024, 5) == 42m && t.Total(2024, 7) == 0m, "May total is 42; July is 0");
+                var bc = t.ByCategory();
+                Verify(bc["food"] == 37m && bc["travel"] == 30m, "food 37, travel 30");
+                var top = t.TopCategories(2);
+                Verify(top.Count == 2 && top[0] == ("food", 37m) && top[1] == ("travel", 30m), "top 2: food 37, travel 30");
+                Verify(new Tracker().TopCategories(3).Count == 0, "an empty tracker has no categories");
+            - type: test
+              name: Save and load
+              code: |
+                var t = new Tracker();
+                t.Add(new DateOnly(2024, 5, 1), "food", "Lunch", 12.5m);
+                t.Add(new DateOnly(2024, 5, 2), "travel", "Bus", 3m);
+                t.Remove(1);
+                t.Save("expenses.json");
+                var loaded = Tracker.Load("expenses.json");
+                Verify(loaded.All.Count == 1 && loaded.All[0] == t.All[0], "loading gives the same expenses back");
+                Verify(loaded.Add(new DateOnly(2024, 6, 1), "x", "y", 1m).Id == 3, "ids continue after the highest loaded id");
+                Verify(Tracker.Load("nothing-here.json").All.Count == 0, "a missing file gives an empty tracker");
+          hints:
+            - "TopCategories: `ByCategory().OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key).Take(n).Select(kv => (kv.Key, kv.Value)).ToList()`"
+            - "Load: deserialise a `List<Expense>`, put it into a new tracker's list, and set `_nextId = list.Count == 0 ? 1 : list.Max(e => e.Id) + 1`. JsonSerializer handles DateOnly and records directly."
+          solution:
+            Tracker.cs: |
+              using System.Text.Json;
+
+              public class Tracker
+              {
+                  private readonly List<Expense> _expenses = new();
+                  private int _nextId = 1;
+
+                  public IReadOnlyList<Expense> All => _expenses;
+
+                  public Expense Add(DateOnly date, string category, string description, decimal amount)
+                  {
+                      if (string.IsNullOrWhiteSpace(category)) throw new ArgumentException("Category is required");
+                      if (string.IsNullOrWhiteSpace(description)) throw new ArgumentException("Description is required");
+                      if (amount <= 0) throw new ArgumentException("Amount must be positive");
+                      var expense = new Expense(_nextId++, date, category.Trim().ToLower(), description.Trim(), amount);
+                      _expenses.Add(expense);
+                      return expense;
+                  }
+
+                  public bool Remove(int id) => _expenses.RemoveAll(e => e.Id == id) > 0;
+
+                  public decimal Total(int year, int month) =>
+                      _expenses.Where(e => e.Date.Year == year && e.Date.Month == month).Sum(e => e.Amount);
+
+                  public Dictionary<string, decimal> ByCategory() =>
+                      _expenses.GroupBy(e => e.Category).ToDictionary(g => g.Key, g => g.Sum(e => e.Amount));
+
+                  public List<(string Category, decimal Amount)> TopCategories(int n) =>
+                      ByCategory().OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key).Take(n).Select(kv => (kv.Key, kv.Value)).ToList();
+
+                  public void Save(string path) => File.WriteAllText(path, JsonSerializer.Serialize(_expenses));
+
+                  public static Tracker Load(string path)
+                  {
+                      var tracker = new Tracker();
+                      if (!File.Exists(path)) return tracker;
+                      var list = JsonSerializer.Deserialize<List<Expense>>(File.ReadAllText(path)) ?? new();
+                      tracker._expenses.AddRange(list);
+                      tracker._nextId = list.Count == 0 ? 1 : list.Max(e => e.Id) + 1;
+                      return tracker;
+                  }
+              }
+        - title: The command interface
+          instructions: |
+            Write `Program.Main` to read commands until the input ends:
+
+            | Command | Output |
+            |---|---|
+            | `add YYYY-MM-DD CATEGORY AMOUNT DESCRIPTION...` | `Added #ID` |
+            | `remove ID` | `Removed #ID` or `No expense #ID` |
+            | `month YYYY-MM` | `Total for YYYY-MM: X` (2 decimals) |
+            | `top N` | one line per category: `CATEGORY: X` (2 decimals) |
+
+            The description is the rest of the line after the amount. If a command throws an `ArgumentException` or has unparsable values, print `Error: MESSAGE` for argument errors, or `Error: invalid command` otherwise. Amounts are parsed with `decimal.Parse(text, CultureInfo.InvariantCulture)` (add `using System.Globalization;`).
+          checks:
+            - type: output
+              name: A session
+              stdin: "add 2024-05-01 food 12.50 Lunch with Sam\nadd 2024-05-03 travel 30 Train to Leeds\nadd 2024-06-01 food 20 Pizza\nadd 2024-06-02 food -5 Refund?\nadd tomorrow food 1 x\nremove 9\nmonth 2024-05\ntop 2\nremove 1\nmonth 2024-05\n"
+              expect: "Added #1\nAdded #2\nAdded #3\nError: Amount must be positive\nError: invalid command\nNo expense #9\nTotal for 2024-05: 42.50\nfood: 32.50\ntravel: 30.00\nRemoved #1\nTotal for 2024-05: 30.00"
+          hints:
+            - "Split each line with `line.Split(' ', 5)` for `add` so the description keeps its spaces (parts[4]); use `DateOnly.ParseExact(parts[1], \"yyyy-MM-dd\")`."
+            - "Wrap each command in `try { ... } catch (ArgumentException ex) { Console.WriteLine($\"Error: {ex.Message}\"); } catch (FormatException) { Console.WriteLine(\"Error: invalid command\"); }`"
+          solution:
+            Program.cs: |
+              using System.Globalization;
+
+              class Program
+              {
+                  static void Main()
+                  {
+                      var tracker = new Tracker();
+                      string? line;
+                      while ((line = Console.ReadLine()) != null)
+                      {
+                          string[] parts = line.Split(' ', 5);
+                          try
+                          {
+                              switch (parts[0])
+                              {
+                                  case "add" when parts.Length == 5:
+                                      var date = DateOnly.ParseExact(parts[1], "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                                      decimal amount = decimal.Parse(parts[3], CultureInfo.InvariantCulture);
+                                      var e = tracker.Add(date, parts[2], parts[4], amount);
+                                      Console.WriteLine($"Added #{e.Id}");
+                                      break;
+                                  case "remove" when parts.Length == 2:
+                                      int id = int.Parse(parts[1]);
+                                      Console.WriteLine(tracker.Remove(id) ? $"Removed #{id}" : $"No expense #{id}");
+                                      break;
+                                  case "month" when parts.Length == 2:
+                                      var ym = DateOnly.ParseExact(parts[1] + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                                      Console.WriteLine($"Total for {parts[1]}: {tracker.Total(ym.Year, ym.Month):F2}");
+                                      break;
+                                  case "top" when parts.Length == 2:
+                                      foreach (var (cat, total) in tracker.TopCategories(int.Parse(parts[1])))
+                                          Console.WriteLine($"{cat}: {total:F2}");
+                                      break;
+                                  default:
+                                      Console.WriteLine("Error: invalid command");
+                                      break;
+                              }
+                          }
+                          catch (ArgumentException ex)
+                          {
+                              Console.WriteLine($"Error: {ex.Message}");
+                          }
+                          catch (FormatException)
+                          {
+                              Console.WriteLine("Error: invalid command");
+                          }
+                      }
+                  }
+              }
+
+  - id: cs-project-library
+    kind: project
+    title: "Project: library loans"
+    objective: Model a domain with interfaces, inheritance, events and LINQ.
+    minutes: 75
+    project:
+      entry: Program.cs
+      brief: |
+        A library lends books and DVDs to members. Different items have different loan periods and late fees, so you'll use an abstract base class with overrides, and an event to notify when an item becomes overdue.
+
+        - `Items.cs` — the item types
+        - `Library.cs` — members, loans, returns and fees
+        - `Program.cs` — a short demo (checked in the last milestone)
+      files:
+        Items.cs: |
+          // Milestone 1: LibraryItem, Book and Dvd
+        Library.cs: |
+          // Milestone 2: Loan and Library
+        Program.cs: |
+          class Program
+          {
+              static void Main()
+              {
+              }
+          }
+      steps:
+        - title: Items with different rules
+          instructions: |
+            In `Items.cs` write:
+
+            - `public abstract class LibraryItem` with read-only `string Id` and `string Title` (set by a protected constructor), `public abstract int LoanDays { get; }`, `public abstract decimal DailyFine { get; }`, and `public virtual string Describe()` returning `TITLE [ID]`
+            - `public class Book : LibraryItem` — adds a read-only `string Author`; 21 loan days; fine 0.25 per day; `Describe()` returns `TITLE by AUTHOR [ID]`
+            - `public class Dvd : LibraryItem` — adds a read-only `int Minutes`; 7 loan days; fine 1.00 per day (uses the base `Describe`)
+
+            Constructors: `Book(string id, string title, string author)` and `Dvd(string id, string title, int minutes)`.
+          checks:
+            - type: test
+              name: Items
+              code: |
+                LibraryItem b = new Book("B1", "Dune", "Herbert");
+                LibraryItem d = new Dvd("D1", "Alien", 117);
+                Verify(b.LoanDays == 21 && b.DailyFine == 0.25m && d.LoanDays == 7 && d.DailyFine == 1m, "books: 21 days at 0.25/day; DVDs: 7 days at 1.00/day");
+                Verify(b.Describe() == "Dune by Herbert [B1]" && d.Describe() == "Alien [D1]", "Describe differs by type");
+          hints:
+            - "`protected LibraryItem(string id, string title) { Id = id; Title = title; }`"
+            - "In Book: `public override int LoanDays => 21;` and `public override string Describe() => $\"{Title} by {Author} [{Id}]\";`"
+          solution:
+            Items.cs: |
+              public abstract class LibraryItem
+              {
+                  public string Id { get; }
+                  public string Title { get; }
+
+                  protected LibraryItem(string id, string title)
+                  {
+                      Id = id;
+                      Title = title;
+                  }
+
+                  public abstract int LoanDays { get; }
+                  public abstract decimal DailyFine { get; }
+                  public virtual string Describe() => $"{Title} [{Id}]";
+              }
+
+              public class Book : LibraryItem
+              {
+                  public string Author { get; }
+                  public Book(string id, string title, string author) : base(id, title) => Author = author;
+                  public override int LoanDays => 21;
+                  public override decimal DailyFine => 0.25m;
+                  public override string Describe() => $"{Title} by {Author} [{Id}]";
+              }
+
+              public class Dvd : LibraryItem
+              {
+                  public int Minutes { get; }
+                  public Dvd(string id, string title, int minutes) : base(id, title) => Minutes = minutes;
+                  public override int LoanDays => 7;
+                  public override decimal DailyFine => 1.00m;
+              }
+        - title: Loans, returns and fines
+          instructions: |
+            In `Library.cs` write:
+
+            - `public record Loan(LibraryItem Item, string Member, DateOnly Borrowed)` with a computed `DateOnly Due => Borrowed.AddDays(Item.LoanDays)`
+            - `public class Library` with:
+              - `void AddItem(LibraryItem item)`
+              - `Loan Borrow(string itemId, string member, DateOnly today)` — throws `KeyNotFoundException` for an unknown id and `InvalidOperationException` if it's already on loan
+              - `decimal Return(string itemId, DateOnly today)` — ends the loan and returns the fine: days late × the item's daily fine (0 if on time); throws `InvalidOperationException` if the item isn't on loan
+              - `IEnumerable<Loan> Overdue(DateOnly today)` — loans past their due date, earliest due first
+              - `event Action<Loan>? OverdueFound` — `Overdue` raises it once for each overdue loan it returns
+          checks:
+            - type: test
+              name: Borrowing rules
+              code: |
+                var lib = new Library();
+                lib.AddItem(new Book("B1", "Dune", "Herbert"));
+                var loan = lib.Borrow("B1", "ada", new DateOnly(2024, 1, 1));
+                Verify(loan.Due == new DateOnly(2024, 1, 22), "a book borrowed on 1 Jan is due on 22 Jan");
+                int errors = 0;
+                try { lib.Borrow("B1", "bo", new DateOnly(2024, 1, 2)); } catch (InvalidOperationException) { errors++; }
+                try { lib.Borrow("X9", "bo", new DateOnly(2024, 1, 2)); } catch (KeyNotFoundException) { errors++; }
+                Verify(errors == 2, "borrowing a loaned item or an unknown id throws");
+            - type: test
+              name: Fines
+              code: |
+                var lib = new Library();
+                lib.AddItem(new Book("B1", "Dune", "Herbert"));
+                lib.AddItem(new Dvd("D1", "Alien", 117));
+                lib.Borrow("B1", "ada", new DateOnly(2024, 1, 1));
+                lib.Borrow("D1", "bo", new DateOnly(2024, 1, 1));
+                Verify(lib.Return("B1", new DateOnly(2024, 1, 20)) == 0m, "returning a book on time costs nothing");
+                Verify(lib.Return("D1", new DateOnly(2024, 1, 11)) == 3m, "a DVD returned 3 days late costs 3.00");
+                bool threw = false;
+                try { lib.Return("D1", new DateOnly(2024, 1, 12)); } catch (InvalidOperationException) { threw = true; }
+                Verify(threw, "returning an item that isn't on loan throws");
+                lib.Borrow("B1", "cy", new DateOnly(2024, 2, 1));
+                Verify(lib.Return("B1", new DateOnly(2024, 3, 1)) == 2m, "a book 8 days late costs 8 x 0.25 = 2.00");
+            - type: test
+              name: Overdue and the event
+              code: |
+                var lib = new Library();
+                lib.AddItem(new Book("B1", "Dune", "Herbert"));
+                lib.AddItem(new Dvd("D1", "Alien", 117));
+                lib.AddItem(new Dvd("D2", "Up", 96));
+                lib.Borrow("B1", "ada", new DateOnly(2024, 1, 1));
+                lib.Borrow("D1", "bo", new DateOnly(2024, 1, 5));
+                lib.Borrow("D2", "cy", new DateOnly(2024, 1, 2));
+                var seen = new List<string>();
+                lib.OverdueFound += l => seen.Add(l.Item.Id);
+                var overdue = lib.Overdue(new DateOnly(2024, 1, 15)).ToList();
+                Verify(overdue.Select(l => l.Item.Id).SequenceEqual(new[] { "D2", "D1" }), "overdue DVDs, earliest due first (D2 due 9 Jan, D1 due 12 Jan)");
+                Verify(seen.SequenceEqual(new[] { "D2", "D1" }), "OverdueFound fires once per overdue loan");
+          hints:
+            - "Keep `Dictionary<string, LibraryItem> _items` and `Dictionary<string, Loan> _loans` keyed by item id."
+            - "Days late: `int late = today.DayNumber - loan.Due.DayNumber;` and the fine is `Math.Max(late, 0) * loan.Item.DailyFine`."
+          solution:
+            Library.cs: |
+              public record Loan(LibraryItem Item, string Member, DateOnly Borrowed)
+              {
+                  public DateOnly Due => Borrowed.AddDays(Item.LoanDays);
+              }
+
+              public class Library
+              {
+                  private readonly Dictionary<string, LibraryItem> _items = new();
+                  private readonly Dictionary<string, Loan> _loans = new();
+
+                  public event Action<Loan>? OverdueFound;
+
+                  public void AddItem(LibraryItem item) => _items[item.Id] = item;
+
+                  public Loan Borrow(string itemId, string member, DateOnly today)
+                  {
+                      if (!_items.TryGetValue(itemId, out var item)) throw new KeyNotFoundException($"No item {itemId}");
+                      if (_loans.ContainsKey(itemId)) throw new InvalidOperationException($"{itemId} is already on loan");
+                      var loan = new Loan(item, member, today);
+                      _loans[itemId] = loan;
+                      return loan;
+                  }
+
+                  public decimal Return(string itemId, DateOnly today)
+                  {
+                      if (!_loans.Remove(itemId, out var loan)) throw new InvalidOperationException($"{itemId} is not on loan");
+                      int late = today.DayNumber - loan.Due.DayNumber;
+                      return Math.Max(late, 0) * loan.Item.DailyFine;
+                  }
+
+                  public IEnumerable<Loan> Overdue(DateOnly today)
+                  {
+                      var overdue = _loans.Values.Where(l => l.Due < today).OrderBy(l => l.Due).ToList();
+                      foreach (var loan in overdue) OverdueFound?.Invoke(loan);
+                      return overdue;
+                  }
+              }
+        - title: The demo
+          instructions: |
+            Write `Program.Main` to:
+
+            1. Create a library with `Book("B1", "Dune", "Herbert")`, `Book("B2", "Emma", "Austen")` and `Dvd("D1", "Alien", 117)`.
+            2. Subscribe to `OverdueFound`, printing `Reminder: MEMBER, ITEM-DESCRIPTION was due DUE` (date as `yyyy-MM-dd`).
+            3. On 2024-03-01, ada borrows B1 and bo borrows D1. On 2024-03-05, cy borrows B2.
+            4. Call `Overdue` for 2024-03-20 (print nothing else for this call).
+            5. Return D1 on 2024-03-20 and print `Fine: X` (2 decimals).
+            6. Print `On loan: N` — the number of loans left (call `Overdue` for a date far in the future… or better, add a `public int OnLoan => _loans.Count;` property).
+          checks:
+            - type: output
+              name: Demo output
+              expect: "Reminder: bo, Alien [D1] was due 2024-03-08\nFine: 12.00\nOn loan: 2"
+          hints:
+            - "`lib.OverdueFound += loan => Console.WriteLine($\"Reminder: {loan.Member}, {loan.Item.Describe()} was due {loan.Due:yyyy-MM-dd}\");`"
+            - "Don't forget to add the `OnLoan` property to `Library`."
+          solution:
+            Library.cs: |
+              public record Loan(LibraryItem Item, string Member, DateOnly Borrowed)
+              {
+                  public DateOnly Due => Borrowed.AddDays(Item.LoanDays);
+              }
+
+              public class Library
+              {
+                  private readonly Dictionary<string, LibraryItem> _items = new();
+                  private readonly Dictionary<string, Loan> _loans = new();
+
+                  public event Action<Loan>? OverdueFound;
+                  public int OnLoan => _loans.Count;
+
+                  public void AddItem(LibraryItem item) => _items[item.Id] = item;
+
+                  public Loan Borrow(string itemId, string member, DateOnly today)
+                  {
+                      if (!_items.TryGetValue(itemId, out var item)) throw new KeyNotFoundException($"No item {itemId}");
+                      if (_loans.ContainsKey(itemId)) throw new InvalidOperationException($"{itemId} is already on loan");
+                      var loan = new Loan(item, member, today);
+                      _loans[itemId] = loan;
+                      return loan;
+                  }
+
+                  public decimal Return(string itemId, DateOnly today)
+                  {
+                      if (!_loans.Remove(itemId, out var loan)) throw new InvalidOperationException($"{itemId} is not on loan");
+                      int late = today.DayNumber - loan.Due.DayNumber;
+                      return Math.Max(late, 0) * loan.Item.DailyFine;
+                  }
+
+                  public IEnumerable<Loan> Overdue(DateOnly today)
+                  {
+                      var overdue = _loans.Values.Where(l => l.Due < today).OrderBy(l => l.Due).ToList();
+                      foreach (var loan in overdue) OverdueFound?.Invoke(loan);
+                      return overdue;
+                  }
+              }
+            Program.cs: |
+              class Program
+              {
+                  static void Main()
+                  {
+                      var lib = new Library();
+                      lib.AddItem(new Book("B1", "Dune", "Herbert"));
+                      lib.AddItem(new Book("B2", "Emma", "Austen"));
+                      lib.AddItem(new Dvd("D1", "Alien", 117));
+                      lib.OverdueFound += loan =>
+                          Console.WriteLine($"Reminder: {loan.Member}, {loan.Item.Describe()} was due {loan.Due:yyyy-MM-dd}");
+
+                      lib.Borrow("B1", "ada", new DateOnly(2024, 3, 1));
+                      lib.Borrow("D1", "bo", new DateOnly(2024, 3, 1));
+                      lib.Borrow("B2", "cy", new DateOnly(2024, 3, 5));
+
+                      lib.Overdue(new DateOnly(2024, 3, 20));
+                      decimal fine = lib.Return("D1", new DateOnly(2024, 3, 20));
+                      Console.WriteLine($"Fine: {fine:F2}");
+                      Console.WriteLine($"On loan: {lib.OnLoan}");
+                  }
+              }
+
+  - id: cs-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 45
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "Which type is best for an amount of money?"
+        choices: ["double", "decimal", "float", "int"]
+        answer: 1
+        explain: "decimal avoids binary floating-point rounding errors."
+      - q: "What does `list.Where(x => x > 0).Select(x => x * 2)` return?"
+        choices: ["A List<int> immediately", "A lazy sequence that runs when enumerated", "The first match", "A bool"]
+        answer: 1
+        explain: "LINQ queries use deferred execution."
+      - q: "What's the main difference between a class and a record?"
+        choices: ["Records can't have methods", "Records compare by value and have concise syntax for data", "Classes are faster", "Records are always structs"]
+        answer: 1
+        explain: "Records are designed for immutable data with value equality."
+      - q: "What does `using var x = ...;` ensure?"
+        choices: ["x is never null", "x.Dispose() is called at the end of the scope", "x is thread-safe", "x is copied"]
+        answer: 1
+        explain: "using disposes IDisposable resources automatically."
+      - q: "How do you run two async operations at the same time and wait for both?"
+        choices: ["await each one in turn", "Start both, then await Task.WhenAll(a, b)", "Call .Result on both", "Use Thread.Sleep"]
+        answer: 1
+        explain: "Starting both before awaiting lets them overlap."
+      - q: "What does `s?.Length ?? 0` give when s is null?"
+        choices: ["It throws", "null", "0", "-1"]
+        answer: 2
+        explain: "?. yields null, then ?? supplies 0."
+      - q: "Which member access modifier lets derived classes (but not outside code) use a member?"
+        choices: ["public", "private", "protected", "static"]
+        answer: 2
+        explain: "protected members are visible to subclasses."
+      - q: "What is `Func<int, bool>`?"
+        choices: ["A method that takes a bool and returns an int", "A delegate type for methods taking an int and returning a bool", "A generic class", "An event"]
+        answer: 1
+        explain: "The last type argument is the return type."
+    tasks:
+      - title: Grade statistics
+        prompt: |
+          Write a static class `Grades` with `public static (double Average, int Highest, string Best) Summarise(Dictionary<string, int> scores)` returning the average score, the highest score and the name with the highest score (alphabetically first on ties). Throw `ArgumentException` for an empty dictionary.
+        starter: |
+          public static class Grades
+          {
+          }
+        checks:
+          - type: test
+            name: Summarise
+            code: |
+              var r = Grades.Summarise(new Dictionary<string, int> { ["Cy"] = 90, ["Ada"] = 90, ["Bo"] = 60 });
+              Verify(r.Average == 80 && r.Highest == 90 && r.Best == "Ada", "average 80, highest 90, best Ada (alphabetical tie-break)");
+              bool threw = false;
+              try { Grades.Summarise(new Dictionary<string, int>()); } catch (ArgumentException) { threw = true; }
+              Verify(threw, "an empty dictionary throws ArgumentException");
+        hints:
+          - "`scores.Values.Average()` and `scores.Values.Max()`."
+          - "Best: `scores.Where(kv => kv.Value == highest).Select(kv => kv.Key).Order().First()`"
+        solution: |
+          public static class Grades
+          {
+              public static (double Average, int Highest, string Best) Summarise(Dictionary<string, int> scores)
+              {
+                  if (scores.Count == 0) throw new ArgumentException("No scores");
+                  int highest = scores.Values.Max();
+                  string best = scores.Where(kv => kv.Value == highest).Select(kv => kv.Key).Order().First();
+                  return (scores.Values.Average(), highest, best);
+              }
+          }
+      - title: Shopping cart
+        prompt: |
+          Write `public record CartLine(string Sku, decimal UnitPrice, int Quantity)` and a class `Cart` with:
+
+          - `void Add(string sku, decimal unitPrice, int quantity = 1)` — adding an existing SKU increases its quantity (keep the first price); throws `ArgumentException` for quantity < 1
+          - `IReadOnlyList<CartLine> Lines`
+          - `decimal Subtotal`
+          - `decimal Total(decimal discountPercent = 0)` — subtotal minus the discount, rounded to 2 decimals
+        starter: |
+          public class Cart
+          {
+          }
+        checks:
+          - type: test
+            name: Cart behaviour
+            code: |
+              var c = new Cart();
+              c.Add("pen", 1.20m, 3);
+              c.Add("pad", 4.50m);
+              c.Add("pen", 9.99m, 2);
+              Verify(c.Lines.Count == 2 && c.Lines[0] == new CartLine("pen", 1.20m, 5), "adding pen again increases its quantity to 5, keeping the first price");
+              Verify(c.Subtotal == 10.50m, "subtotal is 5 x 1.20 + 4.50 = 10.50");
+              Verify(c.Total(10) == 9.45m && c.Total() == 10.50m, "10% off gives 9.45");
+              bool threw = false;
+              try { c.Add("x", 1m, 0); } catch (ArgumentException) { threw = true; }
+              Verify(threw, "quantity 0 throws ArgumentException");
+        hints:
+          - "Records are immutable: replace a line with `lines[i] = lines[i] with { Quantity = lines[i].Quantity + quantity };`"
+          - "`Math.Round(Subtotal * (1 - discountPercent / 100), 2)`"
+        solution: |
+          public record CartLine(string Sku, decimal UnitPrice, int Quantity);
+
+          public class Cart
+          {
+              private readonly List<CartLine> _lines = new();
+              public IReadOnlyList<CartLine> Lines => _lines;
+              public decimal Subtotal => _lines.Sum(l => l.UnitPrice * l.Quantity);
+
+              public void Add(string sku, decimal unitPrice, int quantity = 1)
+              {
+                  if (quantity < 1) throw new ArgumentException("Quantity must be at least 1");
+                  int i = _lines.FindIndex(l => l.Sku == sku);
+                  if (i >= 0) _lines[i] = _lines[i] with { Quantity = _lines[i].Quantity + quantity };
+                  else _lines.Add(new CartLine(sku, unitPrice, quantity));
+              }
+
+              public decimal Total(decimal discountPercent = 0) => Math.Round(Subtotal * (1 - discountPercent / 100), 2);
+          }
+      - title: Word index
+        prompt: |
+          Write a static class `Index` with `public static SortedDictionary<string, List<int>> Build(string[] lines)` that maps every word (lower-cased; words are runs of letters) to the **line numbers** (starting at 1) where it appears, each line number listed once, in order.
+        starter: |
+          public static class Index
+          {
+          }
+        checks:
+          - type: test
+            name: Build
+            code: |
+              var idx = Index.Build(new[] { "The cat sat.", "The dog, the cat!", "Birds" });
+              Verify(idx["the"].SequenceEqual(new[] { 1, 2 }), "\"the\" appears on lines 1 and 2 (listed once each)");
+              Verify(idx["cat"].SequenceEqual(new[] { 1, 2 }) && idx["birds"].SequenceEqual(new[] { 3 }), "cat on 1 and 2, birds on 3");
+              Verify(idx.Keys.First() == "birds" && idx.Count == 5, "5 distinct words, sorted");
+        hints:
+          - "`System.Text.RegularExpressions.Regex.Matches(line, \"[A-Za-z]+\")` finds the words in a line."
+          - "Before adding a line number, check the list doesn't already end with it."
+        solution: |
+          using System.Text.RegularExpressions;
+
+          public static class Index
+          {
+              public static SortedDictionary<string, List<int>> Build(string[] lines)
+              {
+                  var index = new SortedDictionary<string, List<int>>();
+                  for (int i = 0; i < lines.Length; i++)
+                  {
+                      foreach (Match m in Regex.Matches(lines[i], "[A-Za-z]+"))
+                      {
+                          string word = m.Value.ToLower();
+                          if (!index.TryGetValue(word, out var list)) index[word] = list = new List<int>();
+                          if (list.Count == 0 || list[^1] != i + 1) list.Add(i + 1);
+                      }
+                  }
+                  return index;
+              }
+          }

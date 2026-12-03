@@ -1,0 +1,599 @@
+id: cs-classes
+title: Classes, records and interfaces
+level: intermediate
+summary: Classes with properties and constructors, encapsulation, static members, records, inheritance, interfaces and nullable references.
+lessons:
+  - id: cs-class-basics
+    kind: lesson
+    title: Classes and properties
+    objective: Model objects with fields, properties, constructors and methods.
+    minutes: 16
+    body: |
+      A **class** describes a kind of object — its data and behaviour:
+
+      ```csharp
+      public class BankAccount
+      {
+          private decimal _balance;                       // field: private data
+
+          public string Owner { get; }                    // read-only property
+          public decimal Balance => _balance;             // computed, read-only
+          public int Transactions { get; private set; }   // readable by all, settable only inside
+
+          public BankAccount(string owner, decimal opening = 0)   // constructor
+          {
+              Owner = owner;
+              _balance = opening;
+          }
+
+          public void Deposit(decimal amount)
+          {
+              if (amount <= 0) throw new ArgumentException("Amount must be positive");
+              _balance += amount;
+              Transactions++;
+          }
+
+          public override string ToString() => $"{Owner}: {Balance:F2}";
+      }
+
+      var acc = new BankAccount("Ada", 100);
+      acc.Deposit(50);
+      Console.WriteLine(acc);           // uses ToString()
+      ```
+
+      - **Properties** look like fields to the outside but can control access (`get` / `set` / `private set` / `init`) and add logic.
+      - **Encapsulation**: keep data private and change it only through methods that enforce the rules.
+      - Classes are **reference types**: `var b = acc;` copies the reference, not the object.
+      - Object initialisers set properties with `{ }`: `new Person { Name = "Ada", Age = 36 }` (properties need `set` or `init`).
+    example:
+      code: |
+        var c = new Counter("visits", max: 3);
+        for (int i = 0; i < 5; i++) Console.Write(c.Increment() ? "+" : "x");
+        Console.WriteLine();
+        Console.WriteLine(c);
+
+        public class Counter
+        {
+            public string Name { get; }
+            public int Value { get; private set; }
+            public int Max { get; }
+
+            public Counter(string name, int max)
+            {
+                Name = name;
+                Max = max;
+            }
+
+            public bool Increment()
+            {
+                if (Value >= Max) return false;
+                Value++;
+                return true;
+            }
+
+            public override string ToString() => $"{Name} = {Value}/{Max}";
+        }
+    terms:
+      - { term: property, meaning: "A member with get/set accessors that looks like a field from outside." }
+      - { term: constructor, meaning: "A special method that initialises a new object." }
+      - { term: encapsulation, meaning: "Keeping data private and exposing safe operations instead." }
+    exercise:
+      prompt: |
+        Write a class `Product` with:
+
+        - a read-only `string Name` and a `decimal Price` property whose setter throws `ArgumentException` for negative values
+        - a read-only `int Stock` that can only change through methods
+        - constructor `Product(string name, decimal price, int stock = 0)` — use the `Price` setter so validation applies
+        - `void Restock(int amount)` — throws `ArgumentException` unless amount > 0
+        - `bool Sell(int quantity)` — returns false (no change) if there isn't enough stock
+        - `decimal StockValue` — computed: price × stock
+        - `ToString()` returning `Name (Stock @ Price)` with the price to 2 decimals, e.g. `Pen (10 @ 1.50)`
+
+        Top-level statements in your file are fine — CODERA's checks use the class directly.
+      starter: |
+        public class Product
+        {
+        }
+      checks:
+        - type: test
+          name: Construction and ToString
+          code: |
+            var p = new Product("Pen", 1.5m, 10);
+            Verify(p.Name == "Pen" && p.Price == 1.5m && p.Stock == 10, "constructor stores name, price and stock");
+            Verify(p.ToString() == "Pen (10 @ 1.50)", "ToString should give \"Pen (10 @ 1.50)\"");
+            Verify(new Product("X", 2m).Stock == 0, "stock defaults to 0");
+        - type: test
+          name: Selling and restocking
+          code: |
+            var p = new Product("Mug", 4m, 3);
+            Verify(p.Sell(2) && p.Stock == 1, "selling 2 of 3 leaves 1");
+            Verify(!p.Sell(5) && p.Stock == 1, "selling more than in stock fails and changes nothing");
+            p.Restock(9);
+            Verify(p.Stock == 10 && p.StockValue == 40m, "after restocking 9: stock 10, stock value 40");
+        - type: test
+          name: Validation
+          code: |
+            bool threw = false;
+            try { new Product("Bad", -1m); } catch (ArgumentException) { threw = true; }
+            Verify(threw, "a negative price in the constructor throws ArgumentException");
+            var p = new Product("Ok", 1m);
+            threw = false;
+            try { p.Price = -5m; } catch (ArgumentException) { threw = true; }
+            Verify(threw && p.Price == 1m, "setting a negative price throws and keeps the old price");
+            threw = false;
+            try { p.Restock(0); } catch (ArgumentException) { threw = true; }
+            Verify(threw, "restocking 0 throws ArgumentException");
+      hints:
+        - "A validating property needs a backing field: `private decimal _price; public decimal Price { get => _price; set { if (value < 0) throw new ArgumentException(\"Price can't be negative\"); _price = value; } }`"
+        - "`public int Stock { get; private set; }` and `public decimal StockValue => Price * Stock;`"
+      solution: |
+        public class Product
+        {
+            private decimal _price;
+
+            public string Name { get; }
+            public decimal Price
+            {
+                get => _price;
+                set
+                {
+                    if (value < 0) throw new ArgumentException("Price can't be negative");
+                    _price = value;
+                }
+            }
+            public int Stock { get; private set; }
+            public decimal StockValue => Price * Stock;
+
+            public Product(string name, decimal price, int stock = 0)
+            {
+                Name = name;
+                Price = price;
+                Stock = stock;
+            }
+
+            public void Restock(int amount)
+            {
+                if (amount <= 0) throw new ArgumentException("Amount must be positive");
+                Stock += amount;
+            }
+
+            public bool Sell(int quantity)
+            {
+                if (quantity > Stock) return false;
+                Stock -= quantity;
+                return true;
+            }
+
+            public override string ToString() => $"{Name} ({Stock} @ {Price:F2})";
+        }
+      wrong:
+        - |
+          public class Product
+          {
+              public string Name { get; }
+              public decimal Price { get; set; }
+              public int Stock { get; private set; }
+              public decimal StockValue => Price * Stock;
+              public Product(string name, decimal price, int stock = 0) { Name = name; Price = price; Stock = stock; }
+              public void Restock(int amount) { Stock += amount; }
+              public bool Sell(int quantity) { Stock -= quantity; return true; }
+              public override string ToString() => $"{Name} ({Stock} @ {Price:F2})";
+          }
+
+  - id: cs-records
+    kind: lesson
+    title: Records, structs and static members
+    objective: Use records for data, understand value vs reference equality, and share data with static members.
+    minutes: 13
+    body: |
+      A **record** is a concise type for data, with value-based equality and a readable `ToString`:
+
+      ```csharp
+      public record Point(int X, int Y);
+
+      var a = new Point(1, 2);
+      var b = new Point(1, 2);
+      Console.WriteLine(a == b);    // True — same values (two class objects would be False)
+      Console.WriteLine(a);         // Point { X = 1, Y = 2 }
+      var moved = a with { X = 5 }; // non-destructive copy with changes
+      ```
+
+      Record properties are `init`-only: set at creation, then read-only. Records can have extra methods too.
+
+      A **struct** is a value type: assigning or passing it copies the whole value. `int`, `double` and `DateTime` are structs. Make small, simple value types structs (`readonly record struct Money(...)`).
+
+      **Static** members belong to the type, not to an object — e.g. a counter shared by all instances, or helper methods:
+
+      ```csharp
+      public class Ticket
+      {
+          private static int _next = 1;
+          public int Id { get; } = _next++;
+          public static int Issued => _next - 1;
+      }
+      ```
+
+      An **enum** names a fixed set of choices: `public enum Priority { Low, Normal, High }`.
+    example:
+      code: |
+        var p1 = new Person("Ada", 36);
+        var p2 = new Person("Ada", 36);
+        Console.WriteLine(p1 == p2);
+        Console.WriteLine(p1);
+        var older = p1 with { Age = 37 };
+        Console.WriteLine(older.Describe());
+        Console.WriteLine($"Priority values: {string.Join(", ", Enum.GetNames<Priority>())}");
+
+        public record Person(string Name, int Age)
+        {
+            public string Describe() => $"{Name} is {Age}";
+        }
+
+        public enum Priority { Low, Normal, High }
+    exercise:
+      prompt: |
+        Define:
+
+        - `public record Money(decimal Amount, string Currency)` with:
+          - an `Add(Money other)` method returning a new `Money`, throwing `InvalidOperationException` if the currencies differ
+          - a `ToString()` override returning e.g. `12.50 EUR`
+        - `public enum Category { Food, Travel, Other }`
+        - `public record Expense(string Description, Money Cost, Category Category)`
+        - a static class `ExpenseMath` with `public static Money Total(IEnumerable<Expense> expenses, string currency)` — the sum of all costs (all must use `currency`; start from `new Money(0, currency)`)
+      starter: |
+        // Define the records, enum and static class here
+      checks:
+        - type: test
+          name: Money
+          code: |
+            var a = new Money(10.5m, "EUR");
+            var b = new Money(2m, "EUR");
+            Verify(a.Add(b) == new Money(12.5m, "EUR"), "10.50 + 2 = 12.50 EUR (records compare by value)");
+            Verify(a.ToString() == "10.50 EUR", "ToString shows 2 decimals and the currency");
+            bool threw = false;
+            try { a.Add(new Money(1m, "USD")); } catch (InvalidOperationException) { threw = true; }
+            Verify(threw, "adding different currencies throws InvalidOperationException");
+        - type: test
+          name: Expenses and totals
+          code: |
+            var list = new List<Expense> {
+                new("Lunch", new Money(12m, "EUR"), Category.Food),
+                new("Train", new Money(30.25m, "EUR"), Category.Travel),
+            };
+            Verify(ExpenseMath.Total(list, "EUR") == new Money(42.25m, "EUR"), "total is 42.25 EUR");
+            Verify(ExpenseMath.Total(new List<Expense>(), "GBP") == new Money(0m, "GBP"), "an empty list totals 0 in the given currency");
+            var changed = list[0] with { Category = Category.Other };
+            Verify(changed.Category == Category.Other && list[0].Category == Category.Food, "with creates a modified copy and leaves the original alone");
+      hints:
+        - "Inside the Money record: `public Money Add(Money other) { if (other.Currency != Currency) throw new InvalidOperationException(\"Currency mismatch\"); return this with { Amount = Amount + other.Amount }; }`"
+        - "`public static class ExpenseMath { public static Money Total(...) { var sum = new Money(0, currency); foreach (var e in expenses) sum = sum.Add(e.Cost); return sum; } }`"
+      solution: |
+        public record Money(decimal Amount, string Currency)
+        {
+            public Money Add(Money other)
+            {
+                if (other.Currency != Currency) throw new InvalidOperationException("Currency mismatch");
+                return this with { Amount = Amount + other.Amount };
+            }
+
+            public override string ToString() => $"{Amount:F2} {Currency}";
+        }
+
+        public enum Category { Food, Travel, Other }
+
+        public record Expense(string Description, Money Cost, Category Category);
+
+        public static class ExpenseMath
+        {
+            public static Money Total(IEnumerable<Expense> expenses, string currency)
+            {
+                var sum = new Money(0, currency);
+                foreach (var e in expenses) sum = sum.Add(e.Cost);
+                return sum;
+            }
+        }
+      wrong:
+        - |
+          public class Money
+          {
+              public decimal Amount { get; }
+              public string Currency { get; }
+              public Money(decimal amount, string currency) { Amount = amount; Currency = currency; }
+              public Money Add(Money other) => new Money(Amount + other.Amount, Currency);
+              public override string ToString() => $"{Amount:F2} {Currency}";
+          }
+          public enum Category { Food, Travel, Other }
+          public record Expense(string Description, Money Cost, Category Category);
+          public static class ExpenseMath { public static Money Total(IEnumerable<Expense> e, string c) { var s = new Money(0, c); foreach (var x in e) s = s.Add(x.Cost); return s; } }
+
+  - id: cs-inheritance
+    kind: lesson
+    title: Inheritance and interfaces
+    objective: Share behaviour with base classes and define contracts with interfaces.
+    minutes: 16
+    body: |
+      An **interface** is a contract — a list of members a type promises to have:
+
+      ```csharp
+      public interface IShape
+      {
+          double Area { get; }
+          string Name { get; }
+      }
+
+      public class Circle : IShape
+      {
+          public double Radius { get; }
+          public Circle(double r) => Radius = r;
+          public double Area => Math.PI * Radius * Radius;
+          public string Name => "circle";
+      }
+      ```
+
+      Code written against `IShape` works with any shape — this is **polymorphism**:
+
+      ```csharp
+      List<IShape> shapes = [new Circle(1), new Square(2)];
+      double total = shapes.Sum(s => s.Area);
+      ```
+
+      A class can implement many interfaces but inherit from only one **base class**. Base classes share code; members marked `virtual` (or `abstract`, which has no body) can be replaced with `override`:
+
+      ```csharp
+      public abstract class Employee
+      {
+          public string Name { get; }
+          protected Employee(string name) => Name = name;
+          public abstract decimal MonthlyPay();
+          public virtual string Describe() => $"{Name}: {MonthlyPay():F2}";
+      }
+
+      public class Salaried : Employee
+      {
+          private readonly decimal _annual;
+          public Salaried(string name, decimal annual) : base(name) => _annual = annual;
+          public override decimal MonthlyPay() => _annual / 12;
+      }
+      ```
+
+      - `: base(...)` calls the base constructor.
+      - `protected` members are visible to derived classes but not outside.
+      - Prefer interfaces and composition; use inheritance for genuine "is-a" relationships.
+
+      The standard library is full of interfaces: `IEnumerable<T>`, `IComparable<T>`, `IDisposable`…
+    example:
+      code: |
+        List<IAnimal> zoo = [new Dog("Rex"), new Cat("Tom"), new Dog("Fido")];
+        foreach (var a in zoo) Console.WriteLine($"{a.Name} says {a.Speak()}");
+        Console.WriteLine($"{zoo.Count(a => a is Dog)} dogs");
+
+        public interface IAnimal
+        {
+            string Name { get; }
+            string Speak();
+        }
+
+        public class Dog(string name) : IAnimal
+        {
+            public string Name => name;
+            public string Speak() => "Woof";
+        }
+
+        public class Cat(string name) : IAnimal
+        {
+            public string Name => name;
+            public string Speak() => "Meow";
+        }
+    exercise:
+      prompt: |
+        Build a small payroll model:
+
+        - `public abstract class Employee` with a read-only `string Name`, a constructor taking the name, `public abstract decimal MonthlyPay()`, and `public virtual string Describe()` returning `NAME: PAY` (pay to 2 decimals)
+        - `public class Salaried : Employee` — constructor `(string name, decimal annualSalary)`; monthly pay is the annual salary ÷ 12
+        - `public class Hourly : Employee` — constructor `(string name, decimal rate, int hours)`; pay is rate × hours, plus **1.5× the rate** for each hour over 160; `Describe()` adds ` (hourly)` to the base description
+        - `public static class Payroll` with `public static decimal Total(IEnumerable<Employee> staff)`
+      starter: |
+        // Define Employee, Salaried, Hourly and Payroll here
+      checks:
+        - type: test
+          name: Pay calculations
+          code: |
+            Employee s = new Salaried("Ada", 60000m);
+            Employee h = new Hourly("Bo", 20m, 170);
+            Verify(s.MonthlyPay() == 5000m, "60000 a year is 5000 a month");
+            Verify(h.MonthlyPay() == 3500m, "160 h x 20 + 10 h x 30 = 3500");
+            Verify(new Hourly("Cy", 10m, 100).MonthlyPay() == 1000m, "no overtime under 160 hours");
+        - type: test
+          name: Describe and Total
+          code: |
+            var staff = new List<Employee> { new Salaried("Ada", 60000m), new Hourly("Bo", 20m, 170) };
+            Verify(staff[0].Describe() == "Ada: 5000.00", "Salaried describe: \"Ada: 5000.00\"");
+            Verify(staff[1].Describe() == "Bo: 3500.00 (hourly)", "Hourly overrides describe: \"Bo: 3500.00 (hourly)\"");
+            Verify(Payroll.Total(staff) == 8500m, "total payroll is 8500");
+      hints:
+        - "Derived constructors pass the name up: `public Hourly(string name, decimal rate, int hours) : base(name) { ... }`"
+        - "In Hourly: `public override string Describe() => base.Describe() + \" (hourly)\";`"
+      solution: |
+        public abstract class Employee
+        {
+            public string Name { get; }
+            protected Employee(string name) => Name = name;
+            public abstract decimal MonthlyPay();
+            public virtual string Describe() => $"{Name}: {MonthlyPay():F2}";
+        }
+
+        public class Salaried : Employee
+        {
+            private readonly decimal _annual;
+            public Salaried(string name, decimal annualSalary) : base(name) => _annual = annualSalary;
+            public override decimal MonthlyPay() => _annual / 12;
+        }
+
+        public class Hourly : Employee
+        {
+            private readonly decimal _rate;
+            private readonly int _hours;
+            public Hourly(string name, decimal rate, int hours) : base(name)
+            {
+                _rate = rate;
+                _hours = hours;
+            }
+            public override decimal MonthlyPay()
+            {
+                int regular = Math.Min(_hours, 160);
+                int overtime = Math.Max(_hours - 160, 0);
+                return regular * _rate + overtime * _rate * 1.5m;
+            }
+            public override string Describe() => base.Describe() + " (hourly)";
+        }
+
+        public static class Payroll
+        {
+            public static decimal Total(IEnumerable<Employee> staff) => staff.Sum(e => e.MonthlyPay());
+        }
+      wrong:
+        - |
+          public abstract class Employee
+          {
+              public string Name { get; }
+              protected Employee(string name) => Name = name;
+              public abstract decimal MonthlyPay();
+              public string Describe() => $"{Name}: {MonthlyPay():F2}";
+          }
+          public class Salaried : Employee { private readonly decimal _a; public Salaried(string n, decimal a) : base(n) => _a = a; public override decimal MonthlyPay() => _a / 12; }
+          public class Hourly : Employee { private readonly decimal _r; private readonly int _h; public Hourly(string n, decimal r, int h) : base(n) { _r = r; _h = h; } public override decimal MonthlyPay() => _r * _h; }
+          public static class Payroll { public static decimal Total(IEnumerable<Employee> s) => s.Sum(e => e.MonthlyPay()); }
+
+  - id: cs-nullable
+    kind: lesson
+    title: Null safety
+    objective: Use nullable reference types and the ?., ?? and is null operators.
+    minutes: 12
+    body: |
+      `null` means "no object". Using a member of null throws the infamous `NullReferenceException`.
+
+      Modern C# marks which references may be null: `string?` *might* be null, `string` should never be. The compiler warns when you use a `string?` without checking it.
+
+      Tools for handling null:
+
+      ```csharp
+      string? nickname = FindNickname(user);
+
+      if (nickname is null) { ... }                // test for null
+      int? length = nickname?.Length;              // ?. gives null instead of throwing
+      string display = nickname ?? "anonymous";    // ?? supplies a default
+      nickname ??= "anon";                         // assign only if null
+      ```
+
+      Value types like `int` can't be null — `int?` (short for `Nullable<int>`) adds a "no value" state, useful for optional data: `int? age = null;` then `age.HasValue`, `age.Value` or `age ?? 0`.
+
+      Return `null` (with a `?` type) or use a `bool TryGet...(out ...)` pattern when "not found" is a normal outcome.
+    example:
+      code: |
+        string? Find(Dictionary<string, string> phones, string name) =>
+            phones.TryGetValue(name, out var number) ? number : null;
+
+        var phones = new Dictionary<string, string> { ["Ada"] = "555-0101" };
+        foreach (string who in new[] { "Ada", "Bo" })
+        {
+            string? number = Find(phones, who);
+            Console.WriteLine($"{who}: {number ?? "unknown"} (length {number?.Length ?? 0})");
+        }
+
+        int? score = null;
+        Console.WriteLine(score.HasValue ? $"score {score}" : "no score yet");
+        score ??= 10;
+        Console.WriteLine(score + 5);
+    exercise:
+      prompt: |
+        Given:
+
+        ```csharp
+        public record Address(string Street, string? City);
+        public record Customer(string Name, Address? Address, int? LoyaltyPoints);
+        ```
+
+        write a static class `Customers` with:
+
+        - `public static string CityOf(Customer c)` — the city, or `"unknown"` if the address or city is missing
+        - `public static int Points(Customer c)` — loyalty points, or 0 if missing
+        - `public static Customer? FindByName(IEnumerable<Customer> all, string name)` — case-insensitive match, or `null`
+        - `public static string Greeting(Customer? c)` — `"Hello, NAME!"`, or `"Hello, guest!"` for null
+      starter: |
+        public record Address(string Street, string? City);
+        public record Customer(string Name, Address? Address, int? LoyaltyPoints);
+
+        public static class Customers
+        {
+        }
+      checks:
+        - type: test
+          name: Missing data is handled
+          code: |
+            var full = new Customer("Ada", new Address("1 Main St", "London"), 120);
+            var noCity = new Customer("Bo", new Address("2 High St", null), null);
+            var noAddress = new Customer("Cy", null, 5);
+            Verify(Customers.CityOf(full) == "London", "Ada lives in London");
+            Verify(Customers.CityOf(noCity) == "unknown" && Customers.CityOf(noAddress) == "unknown", "missing city or address gives \"unknown\"");
+            Verify(Customers.Points(full) == 120 && Customers.Points(noCity) == 0, "missing points count as 0");
+        - type: test
+          name: Lookup and greeting
+          code: |
+            var all = new List<Customer> { new("Ada", null, null), new("Bo", null, null) };
+            Verify(Customers.FindByName(all, "bo")?.Name == "Bo", "the lookup is case-insensitive");
+            Verify(Customers.FindByName(all, "zed") is null, "a missing name gives null");
+            Verify(Customers.Greeting(all[0]) == "Hello, Ada!" && Customers.Greeting(null) == "Hello, guest!", "greet by name, or as guest for null");
+      hints:
+        - "`c.Address?.City ?? \"unknown\"` handles both missing pieces at once."
+        - "`all.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))` returns null when nothing matches."
+      solution: |
+        public record Address(string Street, string? City);
+        public record Customer(string Name, Address? Address, int? LoyaltyPoints);
+
+        public static class Customers
+        {
+            public static string CityOf(Customer c) => c.Address?.City ?? "unknown";
+            public static int Points(Customer c) => c.LoyaltyPoints ?? 0;
+            public static Customer? FindByName(IEnumerable<Customer> all, string name) =>
+                all.FirstOrDefault(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+            public static string Greeting(Customer? c) => $"Hello, {c?.Name ?? "guest"}!";
+        }
+      wrong:
+        - |
+          public record Address(string Street, string? City);
+          public record Customer(string Name, Address? Address, int? LoyaltyPoints);
+          public static class Customers
+          {
+              public static string CityOf(Customer c) => c.Address!.City ?? "unknown";
+              public static int Points(Customer c) => c.LoyaltyPoints ?? 0;
+              public static Customer? FindByName(IEnumerable<Customer> all, string name) => all.FirstOrDefault(c => c.Name == name);
+              public static string Greeting(Customer? c) => $"Hello, {c?.Name ?? "guest"}!";
+          }
+
+  - id: cs-quiz-classes
+    kind: quiz
+    title: "Quiz: classes and types"
+    objective: Check your understanding of classes, records and interfaces.
+    minutes: 6
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Two `record Point(int X, int Y)` objects with the same values: what does `a == b` give?"
+        choices: ["False", "True", "Compile error", "It depends on the reference"]
+        answer: 1
+        explain: "Records use value-based equality."
+      - q: "What does `public int Count { get; private set; }` mean?"
+        choices: ["Nobody can read Count", "Anyone can read Count; only the class can set it", "Count is constant", "Count is a method"]
+        answer: 1
+        explain: "The setter is private."
+      - q: "How many base classes can a C# class inherit from?"
+        choices: ["None", "One", "Two", "Any number"]
+        answer: 1
+        explain: "Single inheritance for classes; any number of interfaces."
+      - q: "What does `person?.Name` evaluate to when person is null?"
+        choices: ["It throws", "null", "An empty string", "\"null\""]
+        answer: 1
+        explain: "The null-conditional operator short-circuits to null."
+      - q: "What must a class do with an `abstract` method it inherits?"
+        choices: ["Nothing", "Override it (unless the class is abstract too)", "Call it in the constructor", "Make it static"]
+        answer: 1
+        explain: "Abstract members have no body; concrete derived classes must provide one."

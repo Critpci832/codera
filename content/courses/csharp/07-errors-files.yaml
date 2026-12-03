@@ -1,0 +1,493 @@
+id: cs-errors-files
+title: Exceptions, files and JSON
+level: advanced
+summary: Throwing and catching exceptions, custom exceptions, using and IDisposable, file I/O and System.Text.Json.
+lessons:
+  - id: cs-exceptions
+    kind: lesson
+    title: Exceptions
+    objective: Throw, catch and define exceptions, and use finally.
+    minutes: 15
+    body: |
+      When something goes wrong that a method can't handle, it **throws** an exception. The caller can **catch** it:
+
+      ```csharp
+      try
+      {
+          int n = int.Parse(text);
+          Console.WriteLine(100 / n);
+      }
+      catch (FormatException)
+      {
+          Console.WriteLine("Not a number");
+      }
+      catch (DivideByZeroException ex)
+      {
+          Console.WriteLine($"Oops: {ex.Message}");
+      }
+      finally
+      {
+          Console.WriteLine("This always runs");
+      }
+      ```
+
+      - Catch the **most specific** exception types first; `catch (Exception ex)` catches everything — use it only at the top level of a program.
+      - `throw;` inside a catch re-throws the same exception, keeping its stack trace.
+      - Throw the right built-in type: `ArgumentException` / `ArgumentNullException` / `ArgumentOutOfRangeException` for bad arguments, `InvalidOperationException` when the object is in the wrong state for the call.
+      - Exception filters: `catch (HttpRequestException ex) when (ex.StatusCode == 404)`.
+
+      Define your own by deriving from `Exception`:
+
+      ```csharp
+      public class InsufficientFundsException(decimal shortfall)
+          : Exception($"Short by {shortfall:F2}")
+      {
+          public decimal Shortfall { get; } = shortfall;
+      }
+      ```
+
+      Don't use exceptions for ordinary control flow — `TryParse`-style methods are better when failure is expected.
+    example:
+      code: |
+        foreach (string input in new[] { "4", "0", "abc" })
+        {
+            try
+            {
+                int n = int.Parse(input);
+                Console.WriteLine($"100 / {n} = {100 / n}");
+            }
+            catch (FormatException)
+            {
+                Console.WriteLine($"'{input}' is not a number");
+            }
+            catch (DivideByZeroException ex)
+            {
+                Console.WriteLine($"Error: {ex.Message}");
+            }
+            finally
+            {
+                Console.WriteLine("-- done with " + input);
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `public class ValidationException : Exception` with a constructor `(string field, string message)`, a read-only `Field` property, and a `Message` of `FIELD: MESSAGE` (pass that to the base constructor)
+        - a static class `Signup` with `public static (string Name, int Age) Validate(string name, string ageText)`:
+          - throws `ValidationException("name", "required")` if the name is empty or whitespace
+          - throws `ValidationException("age", "not a number")` if the age doesn't parse
+          - throws `ValidationException("age", "must be 13 or over")` if under 13
+          - otherwise returns the trimmed name and the age
+        - `public static string TryValidate(string name, string ageText)` in the same class — returns `OK: NAME (AGE)` or the exception's message
+      starter: |
+        public class ValidationException : Exception
+        {
+        }
+
+        public static class Signup
+        {
+        }
+      checks:
+        - type: test
+          name: Valid input
+          code: |
+            var (n, a) = Signup.Validate("  Ada ", "36");
+            Verify(n == "Ada" && a == 36, "Validate trims the name and parses the age");
+            Verify(Signup.TryValidate("Bo", "20") == "OK: Bo (20)", "TryValidate formats success");
+        - type: test
+          name: Errors carry the field
+          code: |
+            string? field = null;
+            try { Signup.Validate(" ", "20"); } catch (ValidationException ex) { field = ex.Field; }
+            Verify(field == "name", "a blank name throws ValidationException with Field = \"name\"");
+            Verify(Signup.TryValidate("Cy", "abc") == "age: not a number", "a non-number age");
+            Verify(Signup.TryValidate("Di", "9") == "age: must be 13 or over", "an age under 13");
+            Verify(new ValidationException("x", "y") is Exception, "ValidationException derives from Exception");
+      hints:
+        - "`public ValidationException(string field, string message) : base($\"{field}: {message}\") { Field = field; }`"
+        - "TryValidate: `try { var (n, a) = Validate(name, ageText); return $\"OK: {n} ({a})\"; } catch (ValidationException ex) { return ex.Message; }`"
+      solution: |
+        public class ValidationException : Exception
+        {
+            public string Field { get; }
+
+            public ValidationException(string field, string message) : base($"{field}: {message}")
+            {
+                Field = field;
+            }
+        }
+
+        public static class Signup
+        {
+            public static (string Name, int Age) Validate(string name, string ageText)
+            {
+                if (string.IsNullOrWhiteSpace(name)) throw new ValidationException("name", "required");
+                if (!int.TryParse(ageText, out int age)) throw new ValidationException("age", "not a number");
+                if (age < 13) throw new ValidationException("age", "must be 13 or over");
+                return (name.Trim(), age);
+            }
+
+            public static string TryValidate(string name, string ageText)
+            {
+                try
+                {
+                    var (n, a) = Validate(name, ageText);
+                    return $"OK: {n} ({a})";
+                }
+                catch (ValidationException ex)
+                {
+                    return ex.Message;
+                }
+            }
+        }
+      wrong:
+        - |
+          public class ValidationException : Exception
+          {
+              public string Field { get; }
+              public ValidationException(string field, string message) : base(message) { Field = field; }
+          }
+          public static class Signup
+          {
+              public static (string Name, int Age) Validate(string name, string ageText)
+              {
+                  if (string.IsNullOrWhiteSpace(name)) throw new ValidationException("name", "required");
+                  int age = int.Parse(ageText);
+                  if (age < 13) throw new ValidationException("age", "must be 13 or over");
+                  return (name.Trim(), age);
+              }
+              public static string TryValidate(string name, string ageText) { try { var (n, a) = Validate(name, ageText); return $"OK: {n} ({a})"; } catch (Exception ex) { return ex.Message; } }
+          }
+
+  - id: cs-files
+    kind: lesson
+    title: Files and using
+    objective: Read and write text files and release resources with using.
+    minutes: 14
+    body: |
+      `System.IO.File` has simple methods for whole files:
+
+      ```csharp
+      File.WriteAllText("notes.txt", "first line\n");
+      File.AppendAllText("notes.txt", "second line\n");
+      string all = File.ReadAllText("notes.txt");
+      string[] lines = File.ReadAllLines("notes.txt");
+      File.WriteAllLines("copy.txt", lines);
+      bool exists = File.Exists("notes.txt");
+      ```
+
+      Reading a missing file throws `FileNotFoundException` — check `File.Exists` or catch it.
+
+      For large files, read line by line with a `StreamReader`. Readers, writers and connections hold operating-system resources and implement `IDisposable`; the **`using`** statement disposes them automatically, even if an exception is thrown:
+
+      ```csharp
+      using var reader = new StreamReader("big.log");
+      string? line;
+      while ((line = reader.ReadLine()) != null) { ... }
+      // reader.Dispose() runs at the end of the enclosing block
+      ```
+
+      `Path.Combine("data", "file.txt")` builds paths correctly on every operating system.
+
+      In CODERA your program runs in its own private folder, so it can create files freely.
+    example:
+      code: |
+        File.WriteAllLines("todo.txt", new[] { "buy milk", "write report" });
+        File.AppendAllText("todo.txt", "call Sam\n");
+
+        using (var reader = new StreamReader("todo.txt"))
+        {
+            int n = 0;
+            string? line;
+            while ((line = reader.ReadLine()) != null) Console.WriteLine($"{++n}. {line}");
+        }
+
+        try
+        {
+            File.ReadAllText("missing.txt");
+        }
+        catch (FileNotFoundException)
+        {
+            Console.WriteLine("missing.txt not found");
+        }
+        Console.WriteLine(Path.Combine("data", "2024", "report.csv").Replace('\\', '/'));
+    exercise:
+      prompt: |
+        Write a static class `Journal` with:
+
+        - `public static void AddEntry(string path, DateOnly date, string text)` — **appends** one line `yyyy-MM-dd|text` (use `date.ToString("yyyy-MM-dd")`); throws `ArgumentException` if `text` is blank or contains `|`
+        - `public static List<(DateOnly Date, string Text)> Read(string path)` — reads all valid entries (missing file → empty list; skip lines that don't parse)
+        - `public static int CountBetween(string path, DateOnly from, DateOnly to)` — entries with dates in `[from, to]`
+      starter: |
+        public static class Journal
+        {
+        }
+      checks:
+        - type: test
+          name: Append and read back
+          code: |
+            File.Delete("journal.txt");
+            Journal.AddEntry("journal.txt", new DateOnly(2024, 3, 1), "Started C#");
+            Journal.AddEntry("journal.txt", new DateOnly(2024, 3, 5), "Learned LINQ");
+            Verify(File.ReadAllText("journal.txt").Replace("\r", "") == "2024-03-01|Started C#\n2024-03-05|Learned LINQ\n", "the file has one yyyy-MM-dd|text line per entry");
+            var entries = Journal.Read("journal.txt");
+            Verify(entries.Count == 2 && entries[1].Date == new DateOnly(2024, 3, 5) && entries[1].Text == "Learned LINQ", "Read returns both entries");
+        - type: test
+          name: Missing files, bad lines and ranges
+          code: |
+            Verify(Journal.Read("nope.txt").Count == 0, "a missing file gives an empty list");
+            File.WriteAllText("messy.txt", "2024-01-10|ok\nrubbish\n2024-13-01|bad month\n2024-02-20|also ok\n");
+            Verify(Journal.Read("messy.txt").Count == 2, "lines that don't parse are skipped");
+            Verify(Journal.CountBetween("messy.txt", new DateOnly(2024, 1, 1), new DateOnly(2024, 1, 31)) == 1, "one entry in January");
+            bool threw = false;
+            try { Journal.AddEntry("messy.txt", new DateOnly(2024, 1, 1), "a|b"); } catch (ArgumentException) { threw = true; }
+            Verify(threw, "text containing | is rejected");
+      hints:
+        - "`File.AppendAllText(path, $\"{date:yyyy-MM-dd}|{text}\\n\");`"
+        - "Read: split each line on `'|'` into 2 parts and use `DateOnly.TryParseExact(parts[0], \"yyyy-MM-dd\", out var d)`."
+      solution: |
+        public static class Journal
+        {
+            public static void AddEntry(string path, DateOnly date, string text)
+            {
+                if (string.IsNullOrWhiteSpace(text) || text.Contains('|')) throw new ArgumentException("Invalid entry text");
+                File.AppendAllText(path, $"{date.ToString("yyyy-MM-dd")}|{text}\n");
+            }
+
+            public static List<(DateOnly Date, string Text)> Read(string path)
+            {
+                var entries = new List<(DateOnly, string)>();
+                if (!File.Exists(path)) return entries;
+                foreach (string line in File.ReadAllLines(path))
+                {
+                    string[] parts = line.Split('|', 2);
+                    if (parts.Length == 2 && DateOnly.TryParseExact(parts[0], "yyyy-MM-dd", out var date))
+                        entries.Add((date, parts[1]));
+                }
+                return entries;
+            }
+
+            public static int CountBetween(string path, DateOnly from, DateOnly to) =>
+                Read(path).Count(e => e.Date >= from && e.Date <= to);
+        }
+      wrong:
+        - |
+          public static class Journal
+          {
+              public static void AddEntry(string path, DateOnly date, string text) { File.WriteAllText(path, $"{date:yyyy-MM-dd}|{text}\n"); }
+              public static List<(DateOnly Date, string Text)> Read(string path) { var e = new List<(DateOnly, string)>(); foreach (var l in File.ReadAllLines(path)) { var p = l.Split('|'); e.Add((DateOnly.Parse(p[0]), p[1])); } return e; }
+              public static int CountBetween(string path, DateOnly from, DateOnly to) => Read(path).Count(x => x.Date >= from && x.Date <= to);
+          }
+
+  - id: cs-json
+    kind: lesson
+    title: JSON with System.Text.Json
+    objective: Save and load objects as JSON.
+    minutes: 13
+    body: |
+      **JSON** is the standard text format for structured data. .NET's `System.Text.Json` turns objects into JSON (**serialise**) and back (**deserialise**):
+
+      ```csharp
+      using System.Text.Json;
+
+      public record Settings(string Theme, int FontSize, List<string> Recent);
+
+      var s = new Settings("dark", 14, new() { "a.txt" });
+      string json = JsonSerializer.Serialize(s);
+      // {"Theme":"dark","FontSize":14,"Recent":["a.txt"]}
+
+      Settings? back = JsonSerializer.Deserialize<Settings>(json);
+      ```
+
+      Options control the format:
+
+      ```csharp
+      var options = new JsonSerializerOptions {
+          WriteIndented = true,                                   // pretty-printed
+          PropertyNamingPolicy = JsonNamingPolicy.CamelCase,      // "fontSize" instead of "FontSize"
+      };
+      ```
+
+      Use the **same** options for reading and writing. Invalid JSON throws `JsonException`.
+    example:
+      code: |
+        using System.Text.Json;
+
+        var options = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        var team = new Team("Rockets", new List<Player> { new("Ada", 12), new("Bo", 7) });
+        string json = JsonSerializer.Serialize(team, options);
+        Console.WriteLine(json);
+
+        Team? loaded = JsonSerializer.Deserialize<Team>(json, options);
+        Console.WriteLine($"{loaded!.Name} has {loaded.Players.Count} players, top score {loaded.Players.Max(p => p.Score)}");
+
+        public record Player(string Name, int Score);
+        public record Team(string Name, List<Player> Players);
+    exercise:
+      prompt: |
+        Given `public record Contact(string Name, string Email, List<string> Tags);`, write a static class `ContactStore` with:
+
+        - `public static void Save(string path, List<Contact> contacts)` — writes **camelCase**, indented JSON
+        - `public static List<Contact> Load(string path)` — reads it back; returns an empty list if the file is missing **or** contains invalid JSON
+        - `public static List<string> EmailsTagged(string path, string tag)` — the emails of contacts with that tag, sorted
+      starter: |
+        using System.Text.Json;
+
+        public record Contact(string Name, string Email, List<string> Tags);
+
+        public static class ContactStore
+        {
+        }
+      checks:
+        - type: test
+          name: Round trip with camelCase
+          code: |
+            var list = new List<Contact> { new("Ada", "ada@x.org", new() { "work", "vip" }), new("Bo", "bo@y.org", new() { "family" }) };
+            ContactStore.Save("contacts.json", list);
+            string text = File.ReadAllText("contacts.json");
+            Verify(text.Contains("\"email\"") && !text.Contains("\"Email\""), "property names should be camelCase");
+            Verify(text.Contains("\n"), "the JSON should be indented");
+            var back = ContactStore.Load("contacts.json");
+            Verify(back.Count == 2 && back[0].Email == "ada@x.org" && back[0].Tags.SequenceEqual(new[] { "work", "vip" }), "loading gives the same contacts back");
+        - type: test
+          name: Errors and queries
+          code: |
+            Verify(ContactStore.Load("missing.json").Count == 0, "a missing file loads as an empty list");
+            File.WriteAllText("broken.json", "{ not json");
+            Verify(ContactStore.Load("broken.json").Count == 0, "invalid JSON loads as an empty list");
+            ContactStore.Save("c2.json", new() { new("Zed", "zed@z.org", new() { "vip" }), new("Ada", "ada@x.org", new() { "vip" }), new("Bo", "bo@b.org", new()) });
+            Verify(ContactStore.EmailsTagged("c2.json", "vip").SequenceEqual(new[] { "ada@x.org", "zed@z.org" }), "vip emails, sorted");
+      hints:
+        - "Keep one `static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };` and use it in both methods."
+        - "Load: `if (!File.Exists(path)) return new();` then `try { return JsonSerializer.Deserialize<List<Contact>>(File.ReadAllText(path), Options) ?? new(); } catch (JsonException) { return new(); }`"
+      solution: |
+        using System.Text.Json;
+
+        public record Contact(string Name, string Email, List<string> Tags);
+
+        public static class ContactStore
+        {
+            private static readonly JsonSerializerOptions Options = new()
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            };
+
+            public static void Save(string path, List<Contact> contacts) =>
+                File.WriteAllText(path, JsonSerializer.Serialize(contacts, Options));
+
+            public static List<Contact> Load(string path)
+            {
+                if (!File.Exists(path)) return new();
+                try
+                {
+                    return JsonSerializer.Deserialize<List<Contact>>(File.ReadAllText(path), Options) ?? new();
+                }
+                catch (JsonException)
+                {
+                    return new();
+                }
+            }
+
+            public static List<string> EmailsTagged(string path, string tag) =>
+                Load(path).Where(c => c.Tags.Contains(tag)).Select(c => c.Email).OrderBy(e => e).ToList();
+        }
+      wrong:
+        - |
+          using System.Text.Json;
+
+          public record Contact(string Name, string Email, List<string> Tags);
+          public static class ContactStore
+          {
+              public static void Save(string path, List<Contact> contacts) => File.WriteAllText(path, JsonSerializer.Serialize(contacts));
+              public static List<Contact> Load(string path) => File.Exists(path) ? JsonSerializer.Deserialize<List<Contact>>(File.ReadAllText(path)) ?? new() : new();
+              public static List<string> EmailsTagged(string path, string tag) => Load(path).Where(c => c.Tags.Contains(tag)).Select(c => c.Email).ToList();
+          }
+
+  - id: cs-debug-files
+    kind: debug
+    title: "Debug: the log analyser"
+    objective: Fix resource handling, parsing and exception-handling bugs.
+    minutes: 10
+    body: This program writes a small log file and then counts errors per hour. It crashes. Fix the three bugs so it prints the expected summary.
+    exercise:
+      prompt: |
+        Fix the program so it prints:
+
+        ```
+        09: 2 errors
+        10: 1 errors
+        Skipped: 1
+        ```
+      starter: |
+        File.WriteAllText("app.log", "09:15 ERROR disk full\n09:40 INFO started\n09:55 ERROR timeout\ngarbage\n10:05 ERROR timeout\n");
+
+        var perHour = new SortedDictionary<string, int>();
+        int skipped = 0;
+        var reader = new StreamReader("app.log");
+        string? line;
+        while ((line = reader.ReadLine()) != null)
+        {
+            string[] parts = line.Split(' ');
+            string hour = parts[0].Substring(0, 2);
+            string level = parts[1];
+            if (level == "ERROR") perHour[hour]++;
+        }
+        foreach (var (hour, count) in perHour) Console.WriteLine($"{hour}: {count} errors");
+        Console.WriteLine($"Skipped: {skipped}");
+      checks:
+        - { type: output, name: Correct summary, expect: "09: 2 errors\n10: 1 errors\nSkipped: 1" }
+        - { type: source, name: Disposes the reader, pattern: "using\\s+(var\\s+reader|\\(\\s*var\\s+reader)", message: "Open the StreamReader with using so the file is closed." }
+      hints:
+        - "`perHour[hour]++` throws when the key doesn't exist yet — use `perHour[hour] = perHour.GetValueOrDefault(hour) + 1;`"
+        - "\"bad line\" has no second part: check `parts.Length < 2` (and count it as skipped). Open the reader with `using var reader = ...`."
+      solution: |
+        File.WriteAllText("app.log", "09:15 ERROR disk full\n09:40 INFO started\n09:55 ERROR timeout\ngarbage\n10:05 ERROR timeout\n");
+
+        var perHour = new SortedDictionary<string, int>();
+        int skipped = 0;
+        using var reader = new StreamReader("app.log");
+        string? line;
+        while ((line = reader.ReadLine()) != null)
+        {
+            string[] parts = line.Split(' ');
+            if (parts.Length < 2 || parts[0].Length < 2)
+            {
+                skipped++;
+                continue;
+            }
+            string hour = parts[0].Substring(0, 2);
+            string level = parts[1];
+            if (level == "ERROR") perHour[hour] = perHour.GetValueOrDefault(hour) + 1;
+        }
+        foreach (var (hour, count) in perHour) Console.WriteLine($"{hour}: {count} errors");
+        Console.WriteLine($"Skipped: {skipped}");
+
+  - id: cs-quiz-files
+    kind: quiz
+    title: "Quiz: exceptions and files"
+    objective: Check your understanding of exceptions, files and JSON.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "When does a finally block run?"
+        choices: ["Only if no exception was thrown", "Only if an exception was caught", "Always, after the try (and any catch) finishes", "Never"]
+        answer: 2
+        explain: "finally is for cleanup that must always happen."
+      - q: "What does `using var reader = new StreamReader(path);` guarantee?"
+        choices: ["The file exists", "reader.Dispose() is called at the end of the scope, even after an exception", "The file is read twice", "The file is locked forever"]
+        answer: 1
+        explain: "using disposes IDisposable objects automatically."
+      - q: "Which exception should a method throw when an argument is invalid?"
+        choices: ["Exception", "ArgumentException (or a subclass)", "InvalidCastException", "NullReferenceException"]
+        answer: 1
+        explain: "ArgumentException, ArgumentNullException and ArgumentOutOfRangeException describe bad arguments."
+      - q: "What does `throw;` (on its own) do inside a catch block?"
+        choices: ["Throws a new empty exception", "Re-throws the caught exception, keeping its stack trace", "Ends the program", "Nothing"]
+        answer: 1
+        explain: "Prefer throw; over throw ex; to keep the original stack trace."
+      - q: "What does JsonNamingPolicy.CamelCase change?"
+        choices: ["Values are lower-cased", "Property names are written like fontSize instead of FontSize", "The JSON is indented", "Numbers become strings"]
+        answer: 1
+        explain: "It only affects property names."

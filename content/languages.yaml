@@ -133,22 +133,16 @@
 
 - id: csharp
   name: C#
-  status: development
-  runtime: null
-  editor: text
   color: "#178600"
   abbr: C#
   tagline: Desktop apps, games with Unity and web services
-  description: A modern, statically typed language from Microsoft. The course will use top-level programs and progress to classes, LINQ and async.
   goodFor: [games, apps]
-  plannedRuntime: .NET 8 SDK downloaded on first use from Microsoft's official dotnet-install distribution.
-  plannedOutline:
-    - { level: beginner, title: C# basics, topics: [top-level statements, var, string interpolation, Console.ReadLine, if/switch expressions] }
-    - { level: beginner, title: Methods and collections, topics: [methods, arrays, List<T>, foreach, Dictionary] }
-    - { level: intermediate, title: Classes and records, topics: [properties, constructors, inheritance, interfaces, records, nullable reference types] }
-    - { level: intermediate, title: LINQ, topics: [Where/Select/OrderBy, query syntax, grouping, deferred execution] }
-    - { level: advanced, title: Async and files, topics: [async/await, Task, File APIs, exceptions, unit testing with xUnit] }
-    - { level: advanced, title: "Project: expense tracker", topics: [JSON serialisation, separation of concerns] }
+  runtime: csharp
+  editor: csharp
+  courseId: csharp
+  status: full
+  runtimeNote: "Real .NET 10 SDK (C# compiler and runtime), downloaded once (~290 MB) the first time you run C# code"
+  description: "Modern C# on the real .NET SDK: types, methods, collections, classes, records and interfaces, LINQ, exceptions, files, JSON and async code — ending with complete applications."
 
 - id: go
   name: Go

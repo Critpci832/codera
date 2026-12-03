@@ -1,0 +1,287 @@
+id: cs-linq
+title: LINQ
+level: intermediate
+summary: Querying collections with Where, Select, OrderBy, aggregates, GroupBy, deferred execution and query syntax.
+lessons:
+  - id: cs-linq-basics
+    kind: lesson
+    title: Filtering, projecting and sorting
+    objective: Transform collections with Where, Select, OrderBy and friends.
+    minutes: 15
+    body: |
+      **LINQ** (Language Integrated Query) lets you query any collection with chained methods and **lambdas** (`x => x * 2` is a small inline function):
+
+      ```csharp
+      int[] numbers = { 5, 12, 8, 3, 20 };
+
+      var bigOnes = numbers.Where(n => n > 6);              // filter: 12, 8, 20
+      var doubled = numbers.Select(n => n * 2);             // transform each
+      var sorted  = numbers.OrderBy(n => n);                // ascending (OrderByDescending too)
+      var top2    = numbers.OrderByDescending(n => n).Take(2);
+      ```
+
+      With objects it reads almost like English:
+
+      ```csharp
+      var cheapNames = products
+          .Where(p => p.Price < 10)
+          .OrderBy(p => p.Name)
+          .Select(p => p.Name)
+          .ToList();
+      ```
+
+      - `ThenBy(...)` adds a secondary sort.
+      - `Skip(n)`, `Take(n)`, `Distinct()`, `Reverse()`.
+      - `First()` / `FirstOrDefault()`, `Single()`, `Any(predicate)`, `All(predicate)`, `Contains(x)`.
+
+      Most LINQ methods return a *query*, not a list. Call `.ToList()` or `.ToArray()` when you want the results stored.
+    example:
+      code: |
+        var people = new List<(string Name, int Age, string City)>
+        {
+            ("Ada", 36, "London"), ("Bo", 17, "Paris"), ("Cy", 52, "London"), ("Di", 24, "Rome"), ("Ed", 15, "Paris"),
+        };
+
+        var adultsByAge = people.Where(p => p.Age >= 18).OrderBy(p => p.Age).Select(p => $"{p.Name} ({p.Age})");
+        Console.WriteLine(string.Join(", ", adultsByAge));
+
+        Console.WriteLine(people.Any(p => p.City == "Rome"));
+        Console.WriteLine(people.All(p => p.Age > 10));
+        Console.WriteLine(people.OrderBy(p => p.City).ThenByDescending(p => p.Age).First().Name);
+        Console.WriteLine(string.Join(" ", people.Select(p => p.City).Distinct()));
+    exercise:
+      prompt: |
+        Given `public record Book(string Title, string Author, int Year, double Rating);`, write a static class `Library` with these **LINQ** methods:
+
+        - `public static List<string> TitlesBy(IEnumerable<Book> books, string author)` — titles by that author, sorted by year (oldest first)
+        - `public static List<Book> TopRated(IEnumerable<Book> books, int n)` — the `n` highest-rated books; equal ratings sorted by title A–Z
+        - `public static bool AnyBefore(IEnumerable<Book> books, int year)`
+        - `public static List<string> Authors(IEnumerable<Book> books)` — distinct authors in alphabetical order
+      starter: |
+        public record Book(string Title, string Author, int Year, double Rating);
+
+        public static class Library
+        {
+        }
+      checks:
+        - type: test
+          name: Queries
+          code: |
+            var books = new List<Book> {
+                new("Emma", "Austen", 1815, 4.1), new("Persuasion", "Austen", 1817, 4.3),
+                new("Dune", "Herbert", 1965, 4.5), new("Pride and Prejudice", "Austen", 1813, 4.5),
+                new("Neuromancer", "Gibson", 1984, 3.9),
+            };
+            Verify(Library.TitlesBy(books, "Austen").SequenceEqual(new[] { "Pride and Prejudice", "Emma", "Persuasion" }), "Austen's titles oldest first");
+            Verify(Library.TopRated(books, 2).Select(b => b.Title).SequenceEqual(new[] { "Dune", "Pride and Prejudice" }), "top 2: Dune then Pride and Prejudice (tie broken by title)");
+            Verify(Library.AnyBefore(books, 1814) && !Library.AnyBefore(books, 1800), "there is a book before 1814 but none before 1800");
+            Verify(Library.Authors(books).SequenceEqual(new[] { "Austen", "Gibson", "Herbert" }), "distinct authors sorted");
+        - { type: source, name: Uses LINQ, pattern: "\\.(Where|OrderBy|OrderByDescending)\\s*\\(", message: "Solve these with LINQ methods such as Where and OrderBy." }
+      hints:
+        - "`books.Where(b => b.Author == author).OrderBy(b => b.Year).Select(b => b.Title).ToList()`"
+        - "`books.OrderByDescending(b => b.Rating).ThenBy(b => b.Title).Take(n).ToList()`"
+      solution: |
+        public record Book(string Title, string Author, int Year, double Rating);
+
+        public static class Library
+        {
+            public static List<string> TitlesBy(IEnumerable<Book> books, string author) =>
+                books.Where(b => b.Author == author).OrderBy(b => b.Year).Select(b => b.Title).ToList();
+
+            public static List<Book> TopRated(IEnumerable<Book> books, int n) =>
+                books.OrderByDescending(b => b.Rating).ThenBy(b => b.Title).Take(n).ToList();
+
+            public static bool AnyBefore(IEnumerable<Book> books, int year) => books.Any(b => b.Year < year);
+
+            public static List<string> Authors(IEnumerable<Book> books) =>
+                books.Select(b => b.Author).Distinct().OrderBy(a => a).ToList();
+        }
+      wrong:
+        - |
+          public record Book(string Title, string Author, int Year, double Rating);
+          public static class Library
+          {
+              public static List<string> TitlesBy(IEnumerable<Book> books, string author) => books.Where(b => b.Author == author).Select(b => b.Title).ToList();
+              public static List<Book> TopRated(IEnumerable<Book> books, int n) => books.OrderByDescending(b => b.Rating).Take(n).ToList();
+              public static bool AnyBefore(IEnumerable<Book> books, int year) => books.Any(b => b.Year < year);
+              public static List<string> Authors(IEnumerable<Book> books) => books.Select(b => b.Author).Distinct().ToList();
+          }
+
+  - id: cs-linq-aggregate
+    kind: lesson
+    title: Aggregates and grouping
+    objective: Summarise data with Sum, Average, Count, Max and GroupBy.
+    minutes: 15
+    body: |
+      Aggregates reduce a sequence to one value:
+
+      ```csharp
+      orders.Count();                         // how many
+      orders.Count(o => o.Paid);              // how many match
+      orders.Sum(o => o.Total);
+      orders.Average(o => o.Total);           // throws on an empty sequence!
+      orders.Max(o => o.Total);
+      orders.MaxBy(o => o.Total);             // the ORDER with the biggest total
+      ```
+
+      **GroupBy** collects items that share a key. Each group has a `Key` and is itself a sequence:
+
+      ```csharp
+      var byCity = customers
+          .GroupBy(c => c.City)
+          .Select(g => new { City = g.Key, Count = g.Count(), Spend = g.Sum(c => c.Spend) })
+          .OrderByDescending(x => x.Spend);
+      ```
+
+      `ToDictionary(keySelector, valueSelector)` turns results into a dictionary for fast lookups.
+
+      LINQ also has a **query syntax** that some find more readable for complex queries — it compiles to the same method calls:
+
+      ```csharp
+      var names = from c in customers
+                  where c.Spend > 100
+                  orderby c.Name
+                  select c.Name;
+      ```
+    example:
+      code: |
+        var sales = new[]
+        {
+            (Region: "North", Product: "Tea", Amount: 120m),
+            (Region: "South", Product: "Tea", Amount: 80m),
+            (Region: "North", Product: "Coffee", Amount: 200m),
+            (Region: "South", Product: "Coffee", Amount: 50m),
+            (Region: "North", Product: "Tea", Amount: 30m),
+        };
+
+        foreach (var g in sales.GroupBy(s => s.Region).OrderBy(g => g.Key))
+            Console.WriteLine($"{g.Key}: {g.Count()} sales, total {g.Sum(s => s.Amount)}, best {g.MaxBy(s => s.Amount).Product}");
+
+        var byProduct = sales.GroupBy(s => s.Product).ToDictionary(g => g.Key, g => g.Sum(s => s.Amount));
+        Console.WriteLine($"Tea total: {byProduct["Tea"]}");
+
+        var bigOnes = from s in sales where s.Amount >= 100 orderby s.Amount descending select $"{s.Region}/{s.Product}";
+        Console.WriteLine(string.Join(", ", bigOnes));
+    exercise:
+      prompt: |
+        Given `public record Order(string Customer, string Category, decimal Total, bool Paid);`, write a static class `Reports` with:
+
+        - `public static decimal Unpaid(IEnumerable<Order> orders)` — total of unpaid orders
+        - `public static Dictionary<string, decimal> SpendByCustomer(IEnumerable<Order> orders)` — total per customer (paid and unpaid)
+        - `public static string BestCategory(IEnumerable<Order> orders)` — the category with the highest total; `""` if there are no orders
+        - `public static List<string> Summary(IEnumerable<Order> orders)` — one line per category, sorted by category name: `CATEGORY: COUNT orders, avg AVG` with the average to 2 decimals
+      starter: |
+        public record Order(string Customer, string Category, decimal Total, bool Paid);
+
+        public static class Reports
+        {
+        }
+      checks:
+        - type: test
+          name: Totals
+          code: |
+            var o = new List<Order> {
+                new("Ada", "books", 30m, true), new("Bo", "games", 60m, false),
+                new("Ada", "games", 20m, false), new("Cy", "books", 15m, true),
+            };
+            Verify(Reports.Unpaid(o) == 80m, "unpaid total is 60 + 20 = 80");
+            var spend = Reports.SpendByCustomer(o);
+            Verify(spend.Count == 3 && spend["Ada"] == 50m && spend["Bo"] == 60m, "Ada spent 50, Bo 60, Cy 15");
+            Verify(Reports.BestCategory(o) == "games" && Reports.BestCategory(new List<Order>()) == "", "games has the highest total; no orders gives \"\"");
+        - type: test
+          name: Summary
+          code: |
+            var o = new List<Order> {
+                new("Ada", "books", 30m, true), new("Bo", "games", 60m, false),
+                new("Ada", "games", 20m, false), new("Cy", "books", 15m, true),
+            };
+            var s = Reports.Summary(o);
+            Verify(s.Count == 2 && s[0] == "books: 2 orders, avg 22.50" && s[1] == "games: 2 orders, avg 40.00", "summary lines sorted by category");
+      hints:
+        - "`orders.GroupBy(o => o.Customer).ToDictionary(g => g.Key, g => g.Sum(o => o.Total))`"
+        - "BestCategory: `orders.GroupBy(o => o.Category).MaxBy(g => g.Sum(o => o.Total))?.Key ?? \"\"`"
+      solution: |
+        public record Order(string Customer, string Category, decimal Total, bool Paid);
+
+        public static class Reports
+        {
+            public static decimal Unpaid(IEnumerable<Order> orders) => orders.Where(o => !o.Paid).Sum(o => o.Total);
+
+            public static Dictionary<string, decimal> SpendByCustomer(IEnumerable<Order> orders) =>
+                orders.GroupBy(o => o.Customer).ToDictionary(g => g.Key, g => g.Sum(o => o.Total));
+
+            public static string BestCategory(IEnumerable<Order> orders) =>
+                orders.GroupBy(o => o.Category).MaxBy(g => g.Sum(o => o.Total))?.Key ?? "";
+
+            public static List<string> Summary(IEnumerable<Order> orders) =>
+                orders.GroupBy(o => o.Category)
+                      .OrderBy(g => g.Key)
+                      .Select(g => $"{g.Key}: {g.Count()} orders, avg {g.Average(o => o.Total):F2}")
+                      .ToList();
+        }
+      wrong:
+        - |
+          public record Order(string Customer, string Category, decimal Total, bool Paid);
+          public static class Reports
+          {
+              public static decimal Unpaid(IEnumerable<Order> orders) => orders.Where(o => o.Paid).Sum(o => o.Total);
+              public static Dictionary<string, decimal> SpendByCustomer(IEnumerable<Order> orders) => orders.GroupBy(o => o.Customer).ToDictionary(g => g.Key, g => g.Sum(o => o.Total));
+              public static string BestCategory(IEnumerable<Order> orders) => orders.MaxBy(o => o.Total)?.Category ?? "";
+              public static List<string> Summary(IEnumerable<Order> orders) => orders.GroupBy(o => o.Category).Select(g => $"{g.Key}: {g.Count()} orders, avg {g.Average(o => o.Total):F2}").ToList();
+          }
+
+  - id: cs-predict-linq
+    kind: predict
+    title: "Predict: deferred execution"
+    objective: Understand when LINQ queries actually run.
+    minutes: 7
+    body: LINQ queries are lazy — they run when you enumerate them, not when you write them. Predict the output.
+    predict:
+      code: |
+        var numbers = new List<int> { 1, 2, 3 };
+        var query = numbers.Where(n => n > 1);
+        var snapshot = query.ToList();
+        numbers.Add(4);
+        Console.WriteLine(string.Join(",", query));
+        Console.WriteLine(string.Join(",", snapshot));
+        Console.WriteLine(query.Count());
+
+        int calls = 0;
+        var squares = numbers.Select(n => { calls++; return n * n; });
+        Console.WriteLine(calls);
+        Console.WriteLine(squares.First());
+        Console.WriteLine(calls);
+      explain: |
+        - `query` hasn't run yet when 4 is added, so enumerating it later sees the new element: **2,3,4**.
+        - `ToList()` ran the query immediately, so `snapshot` is frozen: **2,3**.
+        - Counting runs the query again: **3**.
+        - Writing the `Select` runs nothing: **0** calls.
+        - `First()` only needs the first element: **1**, after exactly **1** call.
+
+  - id: cs-quiz-linq
+    kind: quiz
+    title: "Quiz: LINQ"
+    objective: Check your understanding of LINQ.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `Select` do?"
+        choices: ["Filters items", "Transforms each item into something else", "Sorts items", "Picks one item"]
+        answer: 1
+        explain: "Select projects; Where filters."
+      - q: "How do you sort by price, then by name for equal prices?"
+        choices: ["OrderBy(p => p.Price).OrderBy(p => p.Name)", "OrderBy(p => p.Price).ThenBy(p => p.Name)", "Sort(Price, Name)", "OrderBy(p => p.Price + p.Name)"]
+        answer: 1
+        explain: "A second OrderBy would replace the first ordering; ThenBy refines it."
+      - q: "What does `Average()` do on an empty sequence of decimals?"
+        choices: ["Returns 0", "Returns null", "Throws InvalidOperationException", "Returns NaN"]
+        answer: 2
+        explain: "Check for empty input first (or use DefaultIfEmpty)."
+      - q: "When does a LINQ query like `list.Where(x => x > 0)` actually run?"
+        choices: ["Immediately", "When it's enumerated (foreach, ToList, Count…)", "At compile time", "Never"]
+        answer: 1
+        explain: "That's deferred execution."
+      - q: "What is the difference between Max and MaxBy?"
+        choices: ["None", "Max returns the largest value; MaxBy returns the element with the largest key", "MaxBy is slower", "Max only works on ints"]
+        answer: 1
+        explain: "orders.Max(o => o.Total) is a decimal; orders.MaxBy(o => o.Total) is an Order."
