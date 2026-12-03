@@ -2,22 +2,227 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '../lib/store';
 import { api, type UpdateStatus } from '../api';
 import type { RuntimeStatus, Settings as S } from '../../shared/types';
-import { RuntimeProgressView, useRuntimeInstall } from '../components/RuntimeModal';
 import { DEFAULT_STATE } from '../../shared/types';
+import { RuntimeProgressView, useRuntimeInstall } from '../components/RuntimeModal';
+import { Editor } from '../components/Editor';
+import { LogoMark } from '../components/Logo';
+import { GOALS, LEVELS } from './Onboarding';
+import { completedCount, today } from '../lib/progress';
+import {
+  IconUser, IconPalette, IconCode, IconTarget, IconBox, IconShield, IconFolder, IconInfo, IconCheck,
+  IconDownload, IconUpload, IconReset, IconKeyboard, IconAward, IconCards, IconBulb, IconFlame,
+} from '../components/Icons';
+
+type SectionId = 'profile' | 'appearance' | 'editor' | 'learning' | 'runtimes' | 'licence' | 'data' | 'about';
+const SECTIONS: { id: SectionId; label: string; icon: React.ReactNode; desc: string }[] = [
+  { id: 'profile', label: 'Profile', icon: <IconUser size={17} />, desc: 'Your name, experience and goals' },
+  { id: 'appearance', label: 'Appearance', icon: <IconPalette size={17} />, desc: 'Theme and motion' },
+  { id: 'editor', label: 'Code editor', icon: <IconCode size={17} />, desc: 'Font size, wrapping and suggestions' },
+  { id: 'learning', label: 'Learning', icon: <IconTarget size={17} />, desc: 'Daily goal, review and help' },
+  { id: 'runtimes', label: 'Runtimes', icon: <IconBox size={17} />, desc: 'Compilers and interpreters' },
+  { id: 'licence', label: 'Licence', icon: <IconShield size={17} />, desc: 'Your purchase on this computer' },
+  { id: 'data', label: 'Your data', icon: <IconFolder size={17} />, desc: 'Backups and reset' },
+  { id: 'about', label: 'About', icon: <IconInfo size={17} />, desc: 'Version, updates and shortcuts' },
+];
 
 function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
   return <button className={`switch ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
 }
 
+function Row({ title, desc, children, icon }: { title: React.ReactNode; desc?: React.ReactNode; children?: React.ReactNode; icon?: React.ReactNode }) {
+  return (
+    <div className="setting">
+      <div className="setting-text">{icon && <span className="setting-ico">{icon}</span>}<div><b>{title}</b>{desc && <div className="muted small">{desc}</div>}</div></div>
+      {children && <div className="setting-control">{children}</div>}
+    </div>
+  );
+}
+
+export function Settings() {
+  const [section, setSection] = useState<SectionId>('profile');
+  const current = SECTIONS.find(s => s.id === section)!;
+  return (
+    <div className="page"><div className="page-inner" style={{ maxWidth: 1120 }}>
+      <div className="page-head"><div><div className="eyebrow">Preferences</div><h1>Settings</h1><p className="sub">Changes save automatically.</p></div></div>
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label="Settings sections">
+          {SECTIONS.map(s => (
+            <button key={s.id} className={`settings-tab ${section === s.id ? 'active' : ''}`} onClick={() => setSection(s.id)} aria-current={section === s.id ? 'page' : undefined}>
+              <span className="settings-tab-ico">{s.icon}</span>
+              <span className="settings-tab-text"><b>{s.label}</b><span>{s.desc}</span></span>
+            </button>
+          ))}
+        </nav>
+        <div className="settings-panel" key={section}>
+          <div className="settings-panel-head"><span className="settings-panel-ico">{current.icon}</span><div><h2>{current.label}</h2><div className="muted small">{current.desc}</div></div></div>
+          {section === 'profile' && <ProfileSection />}
+          {section === 'appearance' && <AppearanceSection />}
+          {section === 'editor' && <EditorSection />}
+          {section === 'learning' && <LearningSection />}
+          {section === 'runtimes' && <RuntimesSection />}
+          {section === 'licence' && <LicenseSection />}
+          {section === 'data' && <DataSection />}
+          {section === 'about' && <AboutSection />}
+        </div>
+      </div>
+    </div></div>
+  );
+}
+
+function useSettings() {
+  const app = useApp();
+  const set = (patch: Partial<S>) => app.update(st => ({ ...st, settings: { ...st.settings, ...patch } }));
+  return { s: app.state.settings, set, app };
+}
+
+// ---------------------------------------------------------------- profile
+function ProfileSection() {
+  const app = useApp();
+  const p = app.state.profile;
+  const setProfile = (patch: Partial<typeof p>) => app.update(st => ({ ...st, profile: { ...st.profile, ...patch } }));
+  const goals = p.goals ?? (p.goal ? [p.goal] : []);
+  const done = Object.values(app.state.courses).reduce((a, c) => a + completedCount(c), 0);
+  const since = Object.values(app.state.courses).map(c => c.startedAt).sort()[0];
+  const initials = (p.name || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+  return (
+    <>
+      <div className="profile-card">
+        <div className="avatar">{initials}</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <label className="field">
+            <span>Your name</span>
+            <input className="input" value={p.name ?? ''} maxLength={48} placeholder="Your name" onChange={e => setProfile({ name: e.target.value })} />
+          </label>
+          <div className="muted small" style={{ marginTop: 6 }}>Used in greetings and printed on new certificates.</div>
+        </div>
+        <div className="profile-stats">
+          <div><b>{done}</b><span>tasks done</span></div>
+          <div><b>{Object.keys(app.state.certificates).length}</b><span>certificates</span></div>
+          <div><b>{since ? new Date(since).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '–'}</b><span>learning since</span></div>
+        </div>
+      </div>
+
+      <h3 className="settings-sub">Experience</h3>
+      <div className="choice-cards">
+        {LEVELS.map(l => (
+          <button key={l.id} className={`choice-card ${p.experience === l.id ? 'on' : ''}`} onClick={() => setProfile({ experience: l.id as any })} aria-pressed={p.experience === l.id}>
+            <span className="tick">{p.experience === l.id && <IconCheck size={12} />}</span><b>{l.title}</b><span className="muted small">{l.desc}</span>
+          </button>
+        ))}
+      </div>
+
+      <h3 className="settings-sub">What you want to build</h3>
+      <div className="row wrap">
+        {GOALS.map(g => {
+          const on = goals.includes(g.id);
+          return <button key={g.id} className={`pill-btn ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => { const next = on ? goals.filter(x => x !== g.id) : [...goals, g.id]; setProfile({ goals: next, goal: next[0] }); }}>{on && <IconCheck size={13} />} {g.title}</button>;
+        })}
+      </div>
+
+      <div className="settings-callout" style={{ marginTop: 22 }}>
+        <IconBulb size={18} />
+        <div style={{ flex: 1 }}><b>Want a new recommendation?</b><div className="muted small">Answer the welcome questions again to get a course suggested for you.</div></div>
+        <button className="btn" onClick={() => app.update(st => ({ ...st, profile: { ...st.profile, onboarded: false } }))}>Retake the questions</button>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- appearance
+function ThemePreview({ theme }: { theme: 'dark' | 'light' }) {
+  return (
+    <div className={`theme-preview tp-${theme}`} aria-hidden="true">
+      <div className="tp-side"><i className="tp-logo" /><i /><i className="on" /><i /><i /></div>
+      <div className="tp-main"><i className="tp-h" /><div className="tp-hero" /><div className="tp-row"><i /><i /><i /></div></div>
+    </div>
+  );
+}
+
+function AppearanceSection() {
+  const { s, set } = useSettings();
+  return (
+    <>
+      <h3 className="settings-sub" style={{ marginTop: 0 }}>Theme</h3>
+      <div className="theme-cards">
+        {(['dark', 'light'] as const).map(t => (
+          <button key={t} className={`theme-card ${s.theme === t ? 'on' : ''}`} onClick={() => set({ theme: t })} aria-pressed={s.theme === t}>
+            <ThemePreview theme={t} />
+            <div className="row"><span className="tick">{s.theme === t && <IconCheck size={12} />}</span><b>{t === 'dark' ? 'Dark' : 'Light'}</b><span className="muted small">{t === 'dark' ? 'Easy on the eyes for long sessions' : 'Better in bright rooms'}</span></div>
+          </button>
+        ))}
+      </div>
+      <h3 className="settings-sub">Motion</h3>
+      <Row title="Reduce motion" desc="Turns off animations such as page transitions, confetti and moving backgrounds.">
+        <Switch on={s.reduceMotion} onChange={v => set({ reduceMotion: v })} label="Reduce motion" />
+      </Row>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- editor
+const SAMPLE = `# A quick preview of your editor
+def greet(name):
+    message = f"Hello, {name}! Welcome to CODERA — this line is long so you can see what word wrap does."
+    return message
+
+for learner in ["Ada", "Linus", "Grace"]:
+    print(greet(learner))
+`;
+
+function EditorSection() {
+  const { s, set, app } = useSettings();
+  return (
+    <>
+      <div className="editor-preview">
+        <div className="editor-preview-bar"><span className="dots"><i /><i /><i /></span><span className="mono small">preview.py</span><span className="muted small">{s.editorFontSize}px</span></div>
+        <div style={{ height: 230 }}><Editor value={SAMPLE} mode="python" theme={app.state.settings.theme} fontSize={s.editorFontSize} wordWrap={s.wordWrap} readOnly autocomplete={false} /></div>
+      </div>
+      <Row title="Font size" desc="Applies to every code editor in the app.">
+        <div className="row" style={{ gap: 10 }}>
+          <button className="btn sm" aria-label="Smaller" onClick={() => set({ editorFontSize: Math.max(11, s.editorFontSize - 1) })}>A−</button>
+          <input type="range" className="range" min={11} max={24} value={s.editorFontSize} onChange={e => set({ editorFontSize: Number(e.target.value) })} aria-label="Editor font size" style={{ ['--pct' as any]: `${((s.editorFontSize - 11) / 13) * 100}%` }} />
+          <button className="btn sm" aria-label="Larger" onClick={() => set({ editorFontSize: Math.min(24, s.editorFontSize + 1) })}>A+</button>
+        </div>
+      </Row>
+      <Row title="Word wrap" desc="Long lines wrap onto the next line instead of scrolling sideways."><Switch on={s.wordWrap} onChange={v => set({ wordWrap: v })} label="Word wrap" /></Row>
+      <Row title="Autocomplete suggestions" desc="Turn off if you’d rather type everything yourself while learning."><Switch on={s.autocomplete} onChange={v => set({ autocomplete: v })} label="Autocomplete" /></Row>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- learning
+function LearningSection() {
+  const { s, set, app } = useSettings();
+  const todayDone = app.state.activity[today()] ?? 0;
+  return (
+    <>
+      <Row icon={<IconFlame size={17} />} title="Daily goal" desc="Learning tasks per day: lessons, exercises, quizzes, project steps and review sessions.">
+        <div className="seg" role="group" aria-label="Daily goal">{[0, 1, 3, 5, 10].map(n => <button key={n} className={s.dailyGoal === n ? 'on' : ''} onClick={() => set({ dailyGoal: n })}>{n === 0 ? 'Off' : n}</button>)}</div>
+      </Row>
+      <Row icon={<IconCards size={17} />} title="Review session length" desc="How many questions each Review session asks.">
+        <div className="seg" role="group" aria-label="Review session length">{[5, 10, 20].map(n => <button key={n} className={s.reviewLength === n ? 'on' : ''} onClick={() => set({ reviewLength: n })}>{n}</button>)}</div>
+      </Row>
+      <Row icon={<IconBulb size={17} />} title="Open “Explain my error” automatically" desc="When your program fails, show the step-by-step explanation straight away instead of waiting for you to click.">
+        <Switch on={s.explainAuto} onChange={v => set({ explainAuto: v })} label="Explain errors automatically" />
+      </Row>
+      <Row icon={<IconAward size={17} />} title="Certificates" desc={`${Object.keys(app.state.certificates).length} earned. Finish every lesson in a course to earn its certificate.`}>
+        <button className="btn" onClick={() => app.go({ name: 'certificates' })}>View certificates</button>
+      </Row>
+      {s.dailyGoal > 0 && <div className="muted small" style={{ marginTop: 10 }}>Today: {Math.min(todayDone, s.dailyGoal)} of {s.dailyGoal} tasks.</div>}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- runtimes
 function RuntimeRow({ r, refresh }: { r: RuntimeStatus; refresh: () => void }) {
   const inst = useRuntimeInstall(r.id);
   return (
-    <div className="setting" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+    <div className="runtime-row">
       <div className="row">
-        <div style={{ flex: 1 }}>
-          <b>{r.name}</b> <span className={`chip ${r.installed ? 'full' : 'development'}`}>{r.installed ? 'Installed' : r.supported ? 'Not installed' : 'Not available for this system'}</span>
-          <div className="muted small">{r.kind === 'bundled' ? `Bundled — version ${r.version}` : `Version ${r.version} · ~${r.sizeMB} MB · ${r.source}`}</div>
-          {r.path && <div className="muted small mono" style={{ wordBreak: 'break-all' }}>{r.path}</div>}
+        <span className={`rt-dot ${r.installed ? 'on' : ''}`} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b>{r.name}</b> <span className={`chip ${r.installed ? 'full' : r.supported ? '' : 'development'}`}>{r.installed ? 'Installed' : r.supported ? 'Not installed' : 'Not available for this system'}</span>
+          <div className="muted small">{r.kind === 'bundled' ? `Built in · version ${r.version}` : `Version ${r.version} · about ${r.sizeMB} MB · ${r.source}`}</div>
         </div>
         {r.kind === 'download' && r.supported && (r.installed
           ? <button className="btn sm ghost danger" onClick={async () => { if (window.confirm(`Remove ${r.name}? You can download it again later.`)) { await api().removeRuntime(r.id); refresh(); } }}>Remove</button>
@@ -29,84 +234,27 @@ function RuntimeRow({ r, refresh }: { r: RuntimeStatus; refresh: () => void }) {
   );
 }
 
-export function Settings() {
-  const app = useApp();
-  const s = app.state.settings;
-  const set = (patch: Partial<S>) => app.update(st => ({ ...st, settings: { ...st.settings, ...patch } }));
-  const [rts, setRts] = useState<RuntimeStatus[]>([]);
-  const [info, setInfo] = useState<any>(null);
-  const [confirmAll, setConfirmAll] = useState(false);
-  const [upd, setUpd] = useState<UpdateStatus | null>(null);
-  useEffect(() => { api().updateStatus().then(setUpd); }, []);
+function RuntimesSection() {
+  const [rts, setRts] = useState<RuntimeStatus[] | null>(null);
   const refresh = () => api().runtimeStatus().then(setRts);
-  useEffect(() => { refresh(); api().info().then(setInfo); }, []);
+  useEffect(() => { refresh(); }, []);
+  const installed = rts?.filter(r => r.installed) ?? [];
+  const mb = installed.filter(r => r.kind === 'download').reduce((a, r) => a + (r.sizeMB ?? 0), 0);
   return (
-    <div className="page"><div className="page-inner" style={{ maxWidth: 1080 }}>
-      <div className="page-head"><div><div className="eyebrow">Preferences</div><h1>Settings</h1></div></div>
-      <div className="settings-layout">
-      <nav className="settings-nav" aria-label="Settings sections">
-        {[['s-app', 'Appearance'], ['s-learn', 'Learning'], ['s-rt', 'Runtimes'], ['s-data', 'Your data'], ['s-about', 'About & updates']].map(([id, label]) => (
-          <button key={id} className="nav-btn" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><span className="label">{label}</span></button>
-        ))}
-      </nav>
-      <div className="stagger">
-
-      <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-app">
-        <h2 id="s-app">Appearance</h2>
-        <div className="setting"><div><b>Theme</b><div className="muted small">Dark is easier on the eyes for long sessions; light is better in bright rooms.</div></div>
-          <div className="seg" role="group" aria-label="Theme">{(['dark', 'light'] as const).map(t => <button key={t} className={s.theme === t ? 'on' : ''} onClick={() => set({ theme: t })}>{t === 'dark' ? 'Dark' : 'Light'}</button>)}</div></div>
-        <div className="setting"><div><b>Editor font size</b><div className="muted small">Applies to every code editor in the app.</div></div>
-          <div className="row"><button className="btn sm" aria-label="Smaller" onClick={() => set({ editorFontSize: Math.max(11, s.editorFontSize - 1) })}>A−</button><b style={{ width: 40, textAlign: 'center' }}>{s.editorFontSize}px</b><button className="btn sm" aria-label="Larger" onClick={() => set({ editorFontSize: Math.min(24, s.editorFontSize + 1) })}>A+</button></div></div>
-        <div className="setting"><div><b>Word wrap in the editor</b></div><Switch on={s.wordWrap} onChange={v => set({ wordWrap: v })} label="Word wrap" /></div>
-        <div className="setting"><div><b>Autocomplete suggestions</b><div className="muted small">Turn off if you prefer to type everything yourself while learning.</div></div><Switch on={s.autocomplete} onChange={v => set({ autocomplete: v })} label="Autocomplete" /></div>
-        <div className="setting"><div><b>Reduce motion</b></div><Switch on={s.reduceMotion} onChange={v => set({ reduceMotion: v })} label="Reduce motion" /></div>
-      </section>
-
-      <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-learn">
-        <h2 id="s-learn">Learning</h2>
-        <div className="setting"><div><b>Daily goal</b><div className="muted small">Number of learning tasks (lessons, exercises, quizzes, project steps) per day.</div></div>
-          <div className="seg" role="group" aria-label="Daily goal">{[0, 1, 3, 5, 10].map(n => <button key={n} className={s.dailyGoal === n ? 'on' : ''} onClick={() => set({ dailyGoal: n })}>{n === 0 ? 'Off' : n}</button>)}</div></div>
-        <div className="setting"><div><b>Your name</b></div><input className="input" style={{ width: 220 }} value={app.state.profile.name ?? ''} onChange={e => app.update(st => ({ ...st, profile: { ...st.profile, name: e.target.value } }))} /></div>
-        <div className="setting"><div><b>Course recommendation</b><div className="muted small">Answer the welcome questions again.</div></div><button className="btn" onClick={() => app.update(st => ({ ...st, profile: { ...st.profile, onboarded: false } }))}>Retake onboarding</button></div>
-      </section>
-
-      <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-rt">
-        <h2 id="s-rt">Runtimes</h2>
-        <p className="muted small" style={{ marginTop: -6 }}>Only the tools for languages you use are downloaded. Downloads come from pinned, trusted sources and are verified with SHA-256 before use. Interrupted downloads resume automatically.</p>
-        {rts.map(r => <RuntimeRow key={r.id} r={r} refresh={refresh} />)}
-      </section>
-
-      <LicenseSection />
-
-      <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-data">
-        <h2 id="s-data">Your data</h2>
-        <div className="setting"><div><b>Data folder</b><div className="muted small mono" style={{ wordBreak: 'break-all' }}>{info?.userData}</div></div><button className="btn" onClick={() => api().openDataFolder()}>Open folder</button></div>
-        <div className="setting"><div><b>Reset all progress</b><div className="muted small">Clears every course's progress, saved code and achievements. Settings are kept.</div></div>
-          {!confirmAll ? <button className="btn danger" onClick={() => setConfirmAll(true)}>Reset everything…</button>
-            : <span className="row"><button className="btn danger" onClick={() => { app.update(st => ({ ...DEFAULT_STATE, settings: st.settings, profile: { ...st.profile } })); setConfirmAll(false); app.toast({ title: 'All progress was reset' }); }}>Yes, erase it</button><button className="btn ghost" onClick={() => setConfirmAll(false)}>Cancel</button></span>}
-        </div>
-      </section>
-
-      <section className="card" aria-labelledby="s-about">
-        <h2 id="s-about">About & updates</h2>
-        <div className="setting"><div><b>CODERA v{info?.version}</b><div className="muted small">Electron {info?.electron} · {info?.platform}-{info?.arch}</div></div><span className={`chip ${upd?.phase === 'up-to-date' ? 'full' : upd?.phase === 'offline' || upd?.phase === 'error' ? 'development' : ''}`}>{upd ? UPDATE_TEXT[upd.phase] ?? upd.phase : '…'}</span></div>
-        <div className="setting"><div><b>Automatic updates</b><div className="muted small">CODERA checks GitHub Releases every time it starts. New versions download, are verified (SHA-512) and install automatically before the app opens. Your progress, code and settings are kept.</div></div></div>
-        <div className="muted small">Course content: <span className="mono">{info?.contentDir}</span></div>
-        <div className="muted small" style={{ marginTop: 8 }}>Keyboard: Ctrl+Enter run · Ctrl+Shift+Enter check · Ctrl+F find in editor · Tab/Shift+Tab indent · Alt+← back</div>
-      </section>
+    <>
+      <div className="settings-summary">
+        <div><b>{installed.length}</b><span>of {rts?.length ?? '…'} installed</span></div>
+        <div><b>{mb ? `~${mb >= 1000 ? (mb / 1000).toFixed(1) + ' GB' : mb + ' MB'}` : '0 MB'}</b><span>downloaded</span></div>
+        <p className="muted small">CODERA only downloads the tools for languages you use. Downloads come from pinned, trusted sources and are checked with SHA-256 before use. Interrupted downloads pick up where they left off.</p>
       </div>
-      </div>
-    </div></div>
+      {rts === null ? <div className="skeleton" style={{ height: 160 }} /> : rts.map(r => <RuntimeRow key={r.id} r={r} refresh={refresh} />)}
+    </>
   );
 }
 
-const UPDATE_TEXT: Record<string, string> = {
-  'up-to-date': 'Up to date', 'just-updated': 'Just updated', skipped: 'Dev build: checks off', offline: 'Offline at launch',
-  error: 'Last check failed', checking: 'Checking…', downloading: 'Updating…', verifying: 'Updating…', installing: 'Updating…', restarting: 'Updating…',
-};
-
+// ---------------------------------------------------------------- licence
 function LicenseSection() {
-  const [lic, setLic] = useState<{ email: string; verifiedAt: string } | null>(null);
+  const [lic, setLic] = useState<{ email: string; verifiedAt: string } | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string>();
   useEffect(() => { api().licenseInfo().then(setLic); }, []);
@@ -115,20 +263,104 @@ function LicenseSection() {
     setBusy(true);
     const res = await api().deactivateLicense();
     setBusy(false);
-    if (res.ok) { setMsg('Deactivated. CODERA is closing — it will ask for your order ID next time it starts here.'); setLic(null); }
+    if (res.ok) { setMsg('Deactivated. CODERA is closing. It will ask for your order ID next time it starts here.'); setLic(null); }
     else setMsg(res.message || 'Couldn’t deactivate. Check your internet connection.');
   }
   return (
-    <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-licence">
-      <h2 id="s-licence">Licence</h2>
-      <div className="setting">
-        <div>
-          <b>{lic ? 'Activated on this computer' : 'Not activated'}</b>
-          <div className="muted small">{lic ? <>Licensed to {lic.email || 'your purchase'} · verified {new Date(lic.verifiedAt).toLocaleDateString()}</> : msg || 'Development build — no purchase check.'}</div>
+    <>
+      <div className={`licence-card ${lic ? 'ok' : ''}`}>
+        <span className="licence-seal">{lic ? <IconShield size={26} /> : <LogoMark size={26} />}</span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <b>{lic ? 'CODERA is activated on this computer' : lic === undefined ? 'Checking…' : 'Not activated'}</b>
+          <div className="muted small">{lic ? <>Licensed to <b>{lic.email || 'your purchase'}</b> · verified {new Date(lic.verifiedAt).toLocaleDateString()}</> : msg || 'Development build: no purchase check.'}</div>
         </div>
-        {lic && <button className="btn" disabled={busy} onClick={deactivate}>{busy ? <span className="spinner" /> : null} Move to another computer</button>}
+        {lic && <span className="chip full"><IconCheck size={12} /> Active</span>}
       </div>
+      <Row title="Move to another computer" desc="One purchase works on one computer at a time. Deactivate here first, then enter your order ID or email on the new computer.">
+        <button className="btn" disabled={busy || !lic} onClick={deactivate}>{busy ? <span className="spinner" /> : null} Deactivate this computer</button>
+      </Row>
       {lic && msg && <div className="muted small">{msg}</div>}
-    </section>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- data
+function DataSection() {
+  const app = useApp();
+  const [info, setInfo] = useState<any>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => { api().info().then(setInfo); }, []);
+  const backup = async () => {
+    setBusy('export');
+    try { const r = await api().exportState(); if (r.ok) app.toast({ title: 'Backup saved', body: r.path, kind: 'success' }); } finally { setBusy(null); }
+  };
+  const restore = async () => {
+    if (!window.confirm('Restore from a backup? Your current progress on this computer will be replaced by the backup.')) return;
+    setBusy('import');
+    try {
+      const r = await api().importState();
+      if (r.ok && r.state) { const st = r.state; app.update(() => st); app.toast({ title: 'Backup restored', body: 'Your progress, code and settings were loaded from the backup.', kind: 'success' }); }
+      else if (r.error) app.toast({ title: 'Couldn’t restore', body: r.error });
+    } finally { setBusy(null); }
+  };
+  return (
+    <>
+      <Row icon={<IconDownload size={17} />} title="Back up your progress" desc="Saves your progress, code, certificates and settings to a file. Use it to move to a new computer or keep a safe copy.">
+        <button className="btn primary" disabled={!!busy} onClick={backup}>{busy === 'export' ? <span className="spinner" /> : null} Save backup…</button>
+      </Row>
+      <Row icon={<IconUpload size={17} />} title="Restore from a backup" desc="Loads a backup file made with “Save backup”. It replaces the progress on this computer.">
+        <button className="btn" disabled={!!busy} onClick={restore}>{busy === 'import' ? <span className="spinner" /> : null} Restore…</button>
+      </Row>
+      <Row icon={<IconFolder size={17} />} title="Data folder" desc={<span className="mono" style={{ wordBreak: 'break-all' }}>{info?.userData}</span>}>
+        <button className="btn" onClick={() => api().openDataFolder()}>Open folder</button>
+      </Row>
+      <div className="danger-zone">
+        <div style={{ flex: 1 }}><b>Reset all progress</b><div className="muted small">Clears every course’s progress, saved code, review history, certificates and achievements. Your settings are kept. Make a backup first if you might want it back.</div></div>
+        {!confirmAll ? <button className="btn danger" onClick={() => setConfirmAll(true)}><IconReset size={15} /> Reset everything…</button>
+          : <span className="row"><button className="btn danger solid" onClick={() => { app.update(st => ({ ...structuredClone(DEFAULT_STATE), settings: st.settings, profile: { ...st.profile } })); setConfirmAll(false); app.toast({ title: 'All progress was reset' }); }}>Yes, erase it</button><button className="btn ghost" onClick={() => setConfirmAll(false)}>Cancel</button></span>}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- about
+const UPDATE_TEXT: Record<string, string> = {
+  'up-to-date': 'Up to date', 'just-updated': 'Just updated', skipped: 'Dev build: checks off', offline: 'Offline at launch',
+  error: 'Last check failed', checking: 'Checking…', downloading: 'Updating…', verifying: 'Updating…', installing: 'Updating…', restarting: 'Updating…',
+};
+const SHORTCUTS: [string[], string][] = [
+  [['Ctrl', 'Enter'], 'Run your code'],
+  [['Ctrl', 'Shift', 'Enter'], 'Check your solution'],
+  [['Ctrl', 'F'], 'Find in the editor'],
+  [['Tab'], 'Indent'],
+  [['Shift', 'Tab'], 'Un-indent'],
+  [['Alt', '←'], 'Go back'],
+  [['1–4'], 'Answer in Review'],
+  [['Enter'], 'Next question in Review'],
+];
+
+function AboutSection() {
+  const [info, setInfo] = useState<any>(null);
+  const [upd, setUpd] = useState<UpdateStatus | null>(null);
+  useEffect(() => { api().info().then(setInfo); api().updateStatus().then(setUpd); }, []);
+  const ok = upd?.phase === 'up-to-date' || upd?.phase === 'just-updated';
+  return (
+    <>
+      <div className="about-card">
+        <LogoMark size={52} />
+        <div style={{ flex: 1 }}>
+          <div className="about-name">CODERA <span className="muted">v{info?.version ?? '…'}</span></div>
+          <div className="muted small">Electron {info?.electron} · {info?.platform}-{info?.arch}</div>
+        </div>
+        <span className={`chip ${ok ? 'full' : upd?.phase === 'offline' || upd?.phase === 'error' ? 'development' : ''}`}>{upd ? UPDATE_TEXT[upd.phase] ?? upd.phase : '…'}</span>
+      </div>
+      <Row title="Automatic updates" desc="CODERA checks for a new version every time it starts. Updates download, are verified with SHA-512 and install before the app opens. Your progress, code and settings are kept." />
+      <h3 className="settings-sub"><IconKeyboard size={16} /> Keyboard shortcuts</h3>
+      <div className="shortcuts">
+        {SHORTCUTS.map(([keys, what]) => <div key={what}><span>{what}</span><span>{keys.map(k => <kbd key={k}>{k}</kbd>)}</span></div>)}
+      </div>
+      <div className="muted small" style={{ marginTop: 14 }}>Course content: <span className="mono">{info?.contentDir}</span></div>
+    </>
   );
 }

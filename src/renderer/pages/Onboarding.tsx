@@ -6,12 +6,12 @@ import { LangBadge, STATUS_LABEL } from '../components/LangDropdown';
 import { IconArrowRight, IconArrowLeft, IconCheck } from '../components/Icons';
 import { fmtMinutes } from '../lib/text';
 
-const LEVELS = [
+export const LEVELS = [
   { id: 'beginner', title: 'Complete beginner', desc: "I've never written code, or only copied a few lines." },
   { id: 'some', title: 'Some experience', desc: "I've written small programs and know what a variable or loop is." },
   { id: 'experienced', title: 'Experienced', desc: 'I code in another language and want to pick up a new one quickly.' },
 ] as const;
-const GOALS = [
+export const GOALS = [
   { id: 'web', title: 'Websites & web apps', desc: 'Pages, interactive sites, front-ends' },
   { id: 'data', title: 'Data & analysis', desc: 'Working with data, reports, databases' },
   { id: 'automation', title: 'Automate tasks', desc: 'Scripts that save time on repetitive work' },

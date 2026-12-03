@@ -47,6 +47,9 @@ export interface CoderaApi {
   removeRuntime(id: string): Promise<RuntimeStatus[]>;
   onRuntimeProgress(cb: (p: RuntimeProgress) => void): () => void;
   exportCourse(p: { courseTitle: string; files: Record<string, string> }): Promise<{ ok: boolean; path?: string }>;
+  exportCertificate(p: { svg: string; format: 'pdf' | 'png'; fileName: string }): Promise<{ ok: boolean; path?: string }>;
+  exportState(): Promise<{ ok: boolean; path?: string }>;
+  importState(): Promise<{ ok: boolean; state?: AppState; error?: string }>;
 }
 
 declare global { interface Window { codera: CoderaApi } }

@@ -8,6 +8,7 @@ import { evaluate, entryFor, solutionFiles, starterFiles } from '../lib/checker'
 import { api } from '../api';
 import { normalize } from '../lib/text';
 import { IconArrowLeft, IconArrowRight, IconBulb, IconCheck, IconTarget, IconX, IconFlask, IconPlay } from '../components/Icons';
+import { ExplainButton } from '../components/ExplainError';
 
 const KIND_LABEL: Record<string, string> = {
   lesson: 'Lesson', predict: 'Predict the output', debug: 'Debugging', complete: 'Code completion', challenge: 'Challenge',
@@ -143,7 +144,7 @@ function Teaching({ lesson, lang, onTryExample }: { lesson: Lesson; lang: Langua
   );
 }
 
-export function CheckResults({ report, error }: { report: CheckReport | null; error?: string | null }) {
+export function CheckResults({ report, error, files }: { report: CheckReport | null; error?: string | null; lang?: Language; files?: FileMap }) {
   if (error) return <div className="friendly"><b>Couldn't check your code</b><div>{error}</div></div>;
   if (!report) return <div className="muted">Press <b>Check</b> (Ctrl+Shift+Enter) to test your solution.</div>;
   return (
@@ -153,6 +154,7 @@ export function CheckResults({ report, error }: { report: CheckReport | null; er
           <b>{report.friendly?.title || 'Compile error'}{report.friendly?.line ? ` (line ${report.friendly.line})` : ''}</b>
           {report.friendly && <div>{report.friendly.explanation}</div>}
           <pre className="mono small" style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>{report.compileError}</pre>
+          <div style={{ marginTop: 8 }}><ExplainButton small input={{ friendly: report.friendly, raw: report.compileError, files, compile: true }} /></div>
         </div>
       )}
       {report.results.map((r, i) => (
@@ -167,6 +169,7 @@ export function CheckResults({ report, error }: { report: CheckReport | null; er
             )}
             {!r.passed && r.expected === undefined && r.actual && <details style={{ marginTop: 4 }}><summary className="muted small">What your program printed</summary><pre className="mono small" style={{ whiteSpace: 'pre-wrap' }}>{r.actual}</pre></details>}
             {!r.passed && r.error && <details style={{ marginTop: 4 }}><summary className="muted small">Original error message</summary><pre className="mono small" style={{ whiteSpace: 'pre-wrap' }}>{r.error}</pre></details>}
+            {!r.passed && (r.error || r.friendly) && !report.compileError && <div style={{ marginTop: 8 }}><ExplainButton small input={{ friendly: r.friendly, raw: r.error || '', files }} /></div>}
           </div>
         </div>
       ))}
@@ -302,7 +305,7 @@ function ExerciseLesson(p: InnerProps) {
                 <NextButton course={p.course} nav={p.nav} />
               </div>
             )}
-            <div style={{ marginTop: 14 }}><CheckResults report={e.report} error={e.error} /></div>
+            <div style={{ marginTop: 14 }}><CheckResults report={e.report} error={e.error} lang={p.lang} files={e.files} /></div>
             <Hints hints={ex.hints} used={lp?.hintsUsed ?? 0} lang={p.lang}
               onUse={() => app.patchLesson(p.course.id, p.lesson.id, { hintsUsed: (lp?.hintsUsed ?? 0) + 1 })}
               solution={solutionFiles(p.lang, ex)} solutionViewed={lp?.solutionViewed}
@@ -318,7 +321,7 @@ function ExerciseLesson(p: InnerProps) {
     ? <CodeWorkspace language={p.lang} files={e.files} onFiles={e.onFiles} entry={exEntry} onReset={e.reset} sqlSetup={ex.setup}
         sessionKey={`${p.course.id}:${p.lesson.id}`} showChecks={e.bump}
         errorLine={firstFail ? { line: firstFail.friendly!.line, file: firstFail.friendly!.file } : e.report?.friendly?.line ? { line: e.report.friendly.line, file: e.report.friendly.file } : null}
-        checksPanel={<CheckResults report={e.report} error={e.error} />}
+        checksPanel={<CheckResults report={e.report} error={e.error} lang={p.lang} files={e.files} />}
         toolbarExtra={<><span className="chip">Exercise</span><button className="btn sm ok" onClick={doCheck} disabled={e.checking}><IconCheck size={14} /> Check</button></>} />
     : <CodeWorkspace language={p.lang} files={exampleFiles} onFiles={setExampleFiles} entry={Object.keys(exampleFiles)[0]} sqlSetup={ex.setup}
         sessionKey={`${p.course.id}:${p.lesson.id}:example`}
@@ -510,7 +513,7 @@ function ProjectLesson(p: InnerProps) {
             <Markdown text={step.instructions} />
             <button className="btn ok" onClick={doCheck} disabled={e.checking}><IconCheck size={15} /> {e.checking ? 'Checking…' : 'Check this step'}</button>
             {allDone && <div className="success-banner" style={{ marginTop: 14 }}><Celebrate /><div style={{ flex: 1 }}><b>Project complete.</b> <span className="muted">Keep improving it — your files are saved.</span></div><NextButton course={p.course} nav={p.nav} /></div>}
-            <div style={{ marginTop: 14 }}><CheckResults report={e.report} error={e.error} /></div>
+            <div style={{ marginTop: 14 }}><CheckResults report={e.report} error={e.error} lang={p.lang} files={e.files} /></div>
             <Hints hints={step.hints} used={hintsUsed} lang={p.lang} onUse={() => { setHintsUsed(h => h + 1); app.patchLesson(p.course.id, p.lesson.id, { hintsUsed: (lp?.hintsUsed ?? 0) + 1 }); }}
               solution={step.solution} solutionViewed={showSol} onSolution={() => { setShowSol(true); app.patchLesson(p.course.id, p.lesson.id, { solutionViewed: true }); }} />
           </div>
@@ -520,7 +523,7 @@ function ProjectLesson(p: InnerProps) {
   );
   const right = <CodeWorkspace language={p.lang} files={e.files} onFiles={e.onFiles} entry={entryFor(p.lang, proj)} onReset={e.reset} resetLabel="Reset project files" sqlSetup={proj.setup}
     sessionKey={`${p.course.id}:${p.lesson.id}`} showChecks={e.bump} allowNewFiles={p.lang.runtime !== "sqljs"}
-    checksPanel={<CheckResults report={e.report} error={e.error} />}
+    checksPanel={<CheckResults report={e.report} error={e.error} lang={p.lang} files={e.files} />}
     toolbarExtra={<><span className="chip">Project</span><button className="btn sm ok" onClick={doCheck} disabled={e.checking}><IconCheck size={14} /> Check step</button></>} />;
   return <Layout left={left} right={right} />;
 }
@@ -594,14 +597,14 @@ function AssessmentTask({ p, task, ti, total, passed, setPhase, onPassed }: { p:
           <button className="btn ok" onClick={doCheck} disabled={e.checking}><IconCheck size={15} /> {e.checking ? 'Checking…' : 'Check'}</button>
           {passed.has(ti) && <div className="success-banner" style={{ marginTop: 12 }}><IconCheck size={18} /><div style={{ flex: 1 }}>Task passed.</div>{ti < total - 1 ? <button className="btn primary" onClick={() => setPhase(ti + 1)}>Next task <IconArrowRight size={15} /></button> : done ? <NextButton course={p.course} nav={p.nav} /> : null}</div>}
           {done && ti === total - 1 && <div className="success-banner" style={{ marginTop: 12 }}><b>🎓 Assessment passed. Congratulations!</b></div>}
-          <div style={{ marginTop: 14 }}><CheckResults report={e.report} error={e.error} /></div>
+          <div style={{ marginTop: 14 }}><CheckResults report={e.report} error={e.error} lang={p.lang} files={e.files} /></div>
           <Hints hints={task.hints} used={hints} lang={p.lang} onUse={() => setHints(h => h + 1)} solution={solutionFiles(p.lang, task)} solutionViewed={sol} onSolution={() => setSol(true)} />
         </div>
       </div>
     </>
   );
   const right = <CodeWorkspace language={p.lang} files={e.files} onFiles={e.onFiles} entry={entryFor(p.lang, task)} onReset={e.reset} sqlSetup={task.setup}
-    sessionKey={`${p.course.id}:${p.lesson.id}:t${ti}`} showChecks={e.bump} checksPanel={<CheckResults report={e.report} error={e.error} />}
+    sessionKey={`${p.course.id}:${p.lesson.id}:t${ti}`} showChecks={e.bump} checksPanel={<CheckResults report={e.report} error={e.error} lang={p.lang} files={e.files} />}
     toolbarExtra={<button className="btn sm ok" onClick={doCheck} disabled={e.checking}><IconCheck size={14} /> Check</button>} />;
   return <Layout left={left} right={right} />;
 }

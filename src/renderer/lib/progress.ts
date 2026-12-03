@@ -61,6 +61,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'polyglot', title: 'Polyglot', desc: 'Complete lessons in 2 different courses.', test: s => Object.values(s.courses).filter(c => completedCount(c) > 0).length >= 2 },
   { id: 'module', title: 'Module master', desc: 'Complete every lesson in a module.', test: (s, cat) => cat.courses.some(c => c.modules.some(m => m.lessonIds.every(id => s.courses[c.id]?.lessons[id]?.status === 'completed'))) },
   { id: 'graduate', title: 'Graduate', desc: 'Complete an entire course.', test: (s, cat) => cat.courses.some(c => completedCount(s.courses[c.id]) >= c.lessonCount) },
+  { id: 'certified', title: 'Certified', desc: 'Earn your first course certificate.', test: s => Object.keys(s.certificates ?? {}).length >= 1 },
+  { id: 'reviewer', title: 'Sharp memory', desc: 'Finish 5 review sessions.', test: s => (s.review?.sessions ?? 0) >= 5 },
+  { id: 'recall', title: 'Total recall', desc: 'Master 25 review questions.', test: s => Object.values(s.review?.cards ?? {}).filter(c => c.box >= 4).length >= 25 },
 ];
 
 export function newAchievements(s: AppState, cat: Catalog): string[] {

@@ -18,10 +18,12 @@ import { LangBadge } from './components/LangDropdown';
 import { TitleBar } from './components/TitleBar';
 import { UpdateScreen } from './components/UpdateScreen';
 import type { UpdateStatus } from './api';
-import { IconTrophy, IconCheck, IconBulb } from './components/Icons';
+import { IconTrophy, IconCheck, IconBulb, IconCards, IconAward } from './components/Icons';
+import { Review } from './pages/Review';
+import { Certificates } from './pages/Certificates';
 
 let appVersion = '';
-function routeKey(r: Route) { return r.name === 'lesson' ? `lesson:${r.courseId}:${r.lessonId}` : r.name === 'course' ? `course:${r.courseId}` : r.name === 'language' ? `lang:${r.langId}` : r.name; }
+function routeKey(r: Route) { if (r.name === 'certificates') return `certs:${r.courseId ?? ''}`; return r.name === 'lesson' ? `lesson:${r.courseId}:${r.lessonId}` : r.name === 'course' ? `course:${r.courseId}` : r.name === 'language' ? `lang:${r.langId}` : r.name; }
 
 function Shell() {
   const app = useApp();
@@ -38,7 +40,9 @@ function Shell() {
     { r: { name: 'home' }, label: 'Home', icon: <IconHome />, match: ['home'] },
     { r: { name: 'catalog' }, label: 'Courses', icon: <IconGrid />, match: ['catalog', 'language'] },
     { r: { name: 'playground' }, label: 'Playground', icon: <IconCode />, match: ['playground'] },
+    { r: { name: 'review' }, label: 'Review', icon: <IconCards />, match: ['review'] },
     { r: { name: 'progress' }, label: 'Progress', icon: <IconChart />, match: ['progress'] },
+    { r: { name: 'certificates' }, label: 'Certificates', icon: <IconAward />, match: ['certificates'] },
   ];
   const myCourses = app.catalog.courses.filter(c => app.state.courses[c.id]);
   return (
@@ -67,6 +71,8 @@ function Shell() {
         {r.name === 'lesson' && <LessonView key={r.lessonId} courseId={r.courseId} lessonId={r.lessonId} />}
         {r.name === 'progress' && <Progress />}
         {r.name === 'settings' && <Settings />}
+        {r.name === 'review' && <Review courseId={r.courseId} />}
+        {r.name === 'certificates' && <Certificates courseId={r.courseId} />}
         {r.name === 'playground' && <Playground language={r.language} />}
         </div>
       </main>

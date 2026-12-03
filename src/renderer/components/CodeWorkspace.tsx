@@ -7,6 +7,7 @@ import { buildPreview } from '../../shared/htmlcheck';
 import { explainSqlError, type ResultSet } from '../../shared/sqlcheck';
 import type { FileMap, FriendlyError, Language } from '../../shared/types';
 import { IconPlay, IconStop, IconReset, IconTerminal, IconEye, IconDb, IconPlus, IconX } from './Icons';
+import { ExplainButton } from './ExplainError';
 
 type Line = { stream: 'stdout' | 'stderr' | 'system' | 'stdin'; text: string };
 
@@ -61,6 +62,8 @@ export function CodeWorkspace(p: WorkspaceProps) {
   const [running, setRunning] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
   const [friendly, setFriendly] = useState<FriendlyError | null>(null);
+  const [failure, setFailure] = useState<{ key: number; compile: boolean } | null>(null);
+  const [jump, setJump] = useState<{ file?: string; line: number } | null>(null);
   const [tab, setTab] = useState<string>(runtime === 'browser' ? 'preview' : runtime === 'sqljs' ? 'results' : 'console');
   const [stdinText, setStdinText] = useState('');
   const [previewDoc, setPreviewDoc] = useState('');
@@ -93,6 +96,7 @@ export function CodeWorkspace(p: WorkspaceProps) {
           : x.compileError ? 'Fix the errors above, then run again.' : `Program finished in ${secs}s${x.code ? ` with exit code ${x.code}` : ''}.`;
       setLines(ls => [...ls, { stream: 'system', text: `\n${msg}\n` }]);
       setFriendly(x.friendly ?? null);
+      setFailure(!x.stopped && (x.compileError || (x.code !== 0 && x.code !== null) || x.friendly) ? { key: Date.now(), compile: !!x.compileError } : null);
       p.onRan?.();
     });
     return () => { offData(); offExit(); };
@@ -120,7 +124,7 @@ export function CodeWorkspace(p: WorkspaceProps) {
 
   const run = useCallback(async () => {
     if (running) return;
-    setFriendly(null);
+    setFriendly(null); setFailure(null); setJump(null);
     if (runtime === 'browser') {
       setLines([]);
       setPreviewDoc(buildPreview(p.files, p.entry || 'index.html') + `<!-- ${Date.now()} -->`);
@@ -139,6 +143,7 @@ export function CodeWorkspace(p: WorkspaceProps) {
         setLines([{ stream: 'stderr', text: r.error + '\n' }]);
         const fe = explainSqlError(r.error || '');
         setFriendly(fe ? { ...fe } : null);
+        setFailure({ key: Date.now(), compile: false });
         if (r.timedOut) sqlCall({ op: 'open', key: sqlSessionKey, setup: p.sqlSetup || '' }).then(x => x.schema && setSchema(x.schema));
       }
       p.onRan?.();
@@ -184,7 +189,9 @@ export function CodeWorkspace(p: WorkspaceProps) {
     const f = { ...p.files }; delete f[n]; p.onFiles(f);
   };
 
-  const errLine = p.errorLine && (!p.errorLine.file || p.errorLine.file === active || (p.errorLine.file.replace(/\.js$/, '.ts') === active)) ? p.errorLine.line ?? null : (friendly?.line && (!friendly.file || friendly.file === active) ? friendly.line : null);
+  const errLine = jump && (!jump.file || jump.file === active) ? jump.line : p.errorLine && (!p.errorLine.file || p.errorLine.file === active || (p.errorLine.file.replace(/\.js$/, '.ts') === active)) ? p.errorLine.line ?? null : (friendly?.line && (!friendly.file || friendly.file === active) ? friendly.line : null);
+  const rawError = lines.filter(l => l.stream === 'stderr').map(l => l.text).join('') || lines.filter(l => l.stream === 'stdout').map(l => l.text).join('').slice(-4000);
+  const goToLine = (file: string | undefined, line: number) => { const f = file && file in p.files ? file : active; setActive(f); setJump({ file: f, line }); };
   const mode = modeForFile(active || '', p.language.editor);
 
   const bottomTabs = useMemo(() => {
@@ -241,7 +248,7 @@ export function CodeWorkspace(p: WorkspaceProps) {
             {bottomTabs.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>{t.icon} {t.label}</button>)}
           </div>
           <div className="spacer" />
-          {tab === 'console' && <button className="btn sm ghost" onClick={() => { setLines([]); setFriendly(null); }}>Clear</button>}
+          {tab === 'console' && <button className="btn sm ghost" onClick={() => { setLines([]); setFriendly(null); setFailure(null); }}>Clear</button>}
         </div>
         {tab === 'preview' && runtime === 'browser' && (
           <iframe className="preview-frame" title="Live preview" sandbox="allow-scripts allow-modals allow-forms" srcDoc={previewDoc} />
@@ -258,7 +265,16 @@ export function CodeWorkspace(p: WorkspaceProps) {
             <div className="console" ref={consoleRef} role="log" aria-live="polite">
               {lines.length === 0 && <span className="system">{runtime === 'browser' ? 'console.log() output from your page appears here.' : runtime === 'sqljs' ? 'Errors and messages appear here.' : 'Press Run (Ctrl+Enter) to execute your code. Output appears here.'}</span>}
               {lines.map((l, i) => <span key={i} className={l.stream}>{l.text}</span>)}
-              {friendly && <div className="friendly" style={{ marginTop: 10, fontFamily: 'Inter, sans-serif', whiteSpace: 'normal' }}><b>{friendly.title}{friendly.line ? ` (line ${friendly.line})` : ''}</b><div>{friendly.explanation}</div>{friendly.suggestion && <div style={{ marginTop: 4 }}>💡 {friendly.suggestion}</div>}<div className="muted small" style={{ marginTop: 4 }}>The original error message is shown above.</div></div>}
+              {(friendly || failure) && (
+                <div className="friendly explain-inline" style={{ marginTop: 10, fontFamily: 'Inter, sans-serif', whiteSpace: 'normal' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <b>{friendly?.title ?? (failure?.compile ? 'Your code didn’t compile' : 'Your program stopped with an error')}{friendly?.line ? ` (line ${friendly.line})` : ''}</b>
+                    {friendly && <div>{friendly.explanation}</div>}
+                  </div>
+                  <ExplainButton key={failure?.key ?? 0} small autoOpen={!!failure && s.explainAuto} onGoToLine={goToLine}
+                    input={{ friendly, raw: rawError, files: p.files, compile: failure?.compile }} />
+                </div>
+              )}
             </div>
             {runtime !== 'sqljs' && runtime !== 'browser' && (
               <form className="console-input" onSubmit={(e) => { e.preventDefault(); sendInput(); }}>

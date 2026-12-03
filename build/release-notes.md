@@ -1,3 +1,11 @@
+## CODERA 1.4.0
+
+- **Explain my error:** when your code fails, one click opens a step-by-step explanation: what went wrong, the exact line, a fix checklist, and which part of the error message matters.
+- **Review mode:** quick quizzes built from lessons you've finished (quiz questions, key terms and common mistakes). Questions you get right come back later; ones you miss come back sooner.
+- **Certificates:** finish a course to earn a certificate with your name, the course and a certificate ID. Save it as an A4 PDF or an image.
+- **New Settings page:** organised into sections, with a profile, theme previews, a live editor preview, and backup and restore for your progress.
+- New achievements: Certified, Sharp memory and Total recall.
+
 ## CODERA 1.3.1
 
 - Updated the "Buy CODERA" link on the verification screen.

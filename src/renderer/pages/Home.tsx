@@ -1,3 +1,4 @@
+import { ReviewNudge } from './Review';
 import React from 'react';
 import { useApp } from '../lib/store';
 import { courseStats, nextLesson, streak, today, ACHIEVEMENTS, dayKey } from '../lib/progress';
@@ -94,6 +95,8 @@ export function Home() {
         <div className="card stat-card"><span className="stat-ico"><IconCode /></span><div className="stat"><b>{checks}</b><span>code checks run</span></div></div>
         <div className="card stat-card"><span className="stat-ico cyan"><IconTrophy /></span><div className="stat"><b>{achieved}/{ACHIEVEMENTS.length}</b><span>achievements</span></div></div>
       </div>
+
+      <ReviewNudge />
 
       <div className="grid cols-2">
         <div className="card">

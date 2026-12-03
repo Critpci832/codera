@@ -40,7 +40,7 @@ export class StateStore {
   }
 }
 
-function merge(raw: any): AppState {
+export function merge(raw: any): AppState {
   const d = structuredClone(DEFAULT_STATE);
   return {
     ...d, ...raw,
@@ -50,6 +50,8 @@ function merge(raw: any): AppState {
     activity: raw?.activity ?? {},
     achievements: raw?.achievements ?? {},
     playground: raw?.playground ?? {},
+    certificates: raw?.certificates ?? {},
+    review: { ...d.review, ...(raw?.review ?? {}), cards: raw?.review?.cards ?? {} },
     version: 1,
   };
 }

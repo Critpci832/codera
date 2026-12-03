@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { zipSync, strToU8 } from 'fflate';
 import { ContentStore } from './content';
-import { StateStore } from './store';
+import { StateStore, merge as mergeState } from './store';
 import { startRun, runChecks, RuntimeMissingError, type EngineConfig } from './runner/engine';
 import { killAll, sweepOldWorkspaces } from './runner/process';
 import { RuntimeManager, setBundledToolsDir, type Fetcher } from './runtimes/manager';
@@ -169,6 +169,58 @@ function registerIpc() {
   ipcMain.on('runtime:cancel', (_e, id: string) => runtimes.cancel(id));
   ipcMain.handle('runtime:remove', async (_e, id: string) => { await runtimes.remove(id); return runtimes.status(); });
 
+  ipcMain.handle('cert:export', async (_e, p: { svg: string; format: 'pdf' | 'png'; fileName: string }) => {
+    const ext = p.format === 'pdf' ? 'pdf' : 'png';
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Save your certificate',
+      defaultPath: path.join(app.getPath('documents'), `${String(p.fileName).replace(/[^\w -]/g, '').slice(0, 80) || 'CODERA certificate'}.${ext}`),
+      filters: [p.format === 'pdf' ? { name: 'PDF document', extensions: ['pdf'] } : { name: 'PNG image', extensions: ['png'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false };
+    const scale = p.format === 'png' ? 1.5 : 1;
+    const w = Math.round(1600 * scale), h = Math.round(1131 * scale);
+    // The certificate is static SVG: render it in a hidden window with scripts switched off.
+    const doc = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4 landscape;margin:0}html,body{margin:0;padding:0;background:#fff}svg{display:block;width:${p.format === 'pdf' ? '297mm' : w + 'px'};height:${p.format === 'pdf' ? '210mm' : h + 'px'}}</style></head><body>${String(p.svg)}</body></html>`;
+    const off = new BrowserWindow({ show: false, width: w, height: h, useContentSize: true, webPreferences: { javascript: false, sandbox: true } });
+    try {
+      await off.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(doc));
+      await new Promise(r => setTimeout(r, 250));
+      if (p.format === 'pdf') {
+        const pdf = await off.webContents.printToPDF({ pageSize: 'A4', landscape: true, printBackground: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } });
+        fs.writeFileSync(res.filePath, pdf);
+      } else {
+        const img = await off.webContents.capturePage({ x: 0, y: 0, width: w, height: h });
+        fs.writeFileSync(res.filePath, img.toPNG());
+      }
+    } finally { off.destroy(); }
+    shell.showItemInFolder(res.filePath);
+    return { ok: true, path: res.filePath };
+  });
+  ipcMain.handle('state:export', async () => {
+    store.flush();
+    const stamp = new Date().toISOString().slice(0, 10);
+    const res = await dialog.showSaveDialog(win!, {
+      title: 'Back up your progress',
+      defaultPath: path.join(app.getPath('documents'), `CODERA backup ${stamp}.json`),
+      filters: [{ name: 'CODERA backup', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePath) return { ok: false };
+    fs.writeFileSync(res.filePath, JSON.stringify({ codera: 'backup', version: app.getVersion(), exportedAt: new Date().toISOString(), state: store.get() }, null, 2));
+    shell.showItemInFolder(res.filePath);
+    return { ok: true, path: res.filePath };
+  });
+  ipcMain.handle('state:import', async () => {
+    const res = await dialog.showOpenDialog(win!, { title: 'Restore a CODERA backup', properties: ['openFile'], filters: [{ name: 'CODERA backup', extensions: ['json'] }] });
+    if (res.canceled || !res.filePaths[0]) return { ok: false };
+    try {
+      const raw = JSON.parse(fs.readFileSync(res.filePaths[0], 'utf8'));
+      const st = raw?.codera === 'backup' ? raw.state : raw;
+      if (!st || typeof st !== 'object' || typeof st.courses !== 'object' || typeof st.settings !== 'object') return { ok: false, error: 'That file isn’t a CODERA backup.' };
+      const merged = mergeState(st);
+      store.set(merged); store.flush();
+      return { ok: true, state: merged };
+    } catch { return { ok: false, error: 'That file couldn’t be read. Choose a backup made from Settings → Your data.' }; }
+  });
   ipcMain.handle('export:course', async (_e, payload: { courseTitle: string; files: Record<string, string> }) => {
     const res = await dialog.showSaveDialog(win!, {
       title: 'Export your projects',

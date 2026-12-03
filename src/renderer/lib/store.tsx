@@ -2,13 +2,16 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { api } from '../api';
 import type { AppState, Catalog, Course, Language, LessonProgress } from '../../shared/types';
 import { ACHIEVEMENTS, newAchievements, setKindLookup, today } from './progress';
+import { issueCertificates } from './certificate';
 
 export type Route =
   | { name: 'home' } | { name: 'catalog' } | { name: 'progress' } | { name: 'settings' }
   | { name: 'course'; courseId: string }
   | { name: 'language'; langId: string }
   | { name: 'lesson'; courseId: string; lessonId: string }
-  | { name: 'playground'; language?: string };
+  | { name: 'playground'; language?: string }
+  | { name: 'review'; courseId?: string }
+  | { name: 'certificates'; courseId?: string };
 
 interface Toast { id: number; title: string; body?: string; kind?: 'achievement' | 'info' | 'success' }
 
@@ -81,6 +84,12 @@ export function AppProvider({ initial, catalog, children }: { initial: AppState;
       return c?.modules.flatMap(m => m.lessons).find(l => l.id === lid)?.kind;
     });
     for (const id of Object.keys(initial.courses)) getCourse(id).catch(() => {});
+    // Courses finished before certificates existed get theirs now.
+    setState(s => {
+      const next = issueCertificates(s, catalog).state;
+      const unlocked = newAchievements(next, catalog);
+      return unlocked.length ? { ...next, achievements: { ...next.achievements, ...Object.fromEntries(unlocked.map(id => [id, new Date().toISOString()])) } } : next;
+    });
   }, []);
 
   const update = useCallback((fn: (s: AppState) => AppState) => setState(s => fn(s)), []);
@@ -116,6 +125,12 @@ export function AppProvider({ initial, catalog, children }: { initial: AppState;
         courses: { ...s.courses, [courseId]: { ...cp, lastLessonId: lessonId, lessons: { ...cp.lessons, [lessonId]: { ...lp, ...patch, status: 'completed', completedAt: lp.completedAt ?? new Date().toISOString() } } } },
         activity: first ? { ...s.activity, [today()]: (s.activity[today()] || 0) + 1 } : s.activity,
       };
+      const certs = issueCertificates(next, catalog);
+      next = certs.state;
+      for (const cid of certs.issued) {
+        const title = catalog.courses.find(c => c.id === cid)?.title ?? 'the course';
+        setTimeout(() => toast({ title: 'Certificate earned!', body: `You completed ${title}. Find your certificate under Certificates.`, kind: 'achievement' }), 400);
+      }
       const unlocked = newAchievements(next, catalog);
       if (unlocked.length) {
         const ach = { ...next.achievements };
