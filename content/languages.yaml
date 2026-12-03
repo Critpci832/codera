@@ -207,22 +207,16 @@
 
 - id: dart
   name: Dart
-  status: development
   color: "#00B4AB"
   abbr: Dt
   tagline: The language behind Flutter apps
-  description: A client-optimised language with sound null safety. The course will prepare learners for Flutter without requiring it.
   goodFor: [apps]
-  plannedRuntime: Dart SDK zip from the official dart.dev archive, verified by SHA-256.
-  plannedOutline:
-    - { level: beginner, title: Dart basics, topics: [main, var/final/const, strings, lists, maps, control flow] }
-    - { level: intermediate, title: Functions and null safety, topics: [arrow functions, optional parameters, nullable types, late] }
-    - { level: intermediate, title: Classes, topics: [constructors, named constructors, mixins, abstract classes] }
-    - { level: advanced, title: Async Dart, topics: [Future, async/await, Stream] }
-    - { level: advanced, title: "Project: inventory manager", topics: [JSON, testing with package:test] }
   runtime: dart
   editor: dart
   courseId: dart
+  status: full
+  runtimeNote: Real Dart SDK (Dart 3.14), downloaded once (~200 MB) the first time you run Dart code
+  description: "Dart 3 from the ground up: sound null safety, collections, functions, classes and mixins, async/await and streams, files and JSON — the language behind Flutter, run on the real Dart SDK."
 
 - id: lua
   name: Lua
