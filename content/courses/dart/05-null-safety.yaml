@@ -1,0 +1,305 @@
+id: dart-null-safety
+title: Null safety
+level: intermediate
+summary: Nullable and non-nullable types, ?. ?? ??= and !, type promotion, and late variables.
+lessons:
+  - id: dart-nullable
+    kind: lesson
+    title: Nullable types
+    objective: Work safely with values that might be null.
+    minutes: 15
+    body: |
+      Dart has **sound null safety**: a variable of type `String` can *never* hold `null`. If something might be missing, its type ends with `?`:
+
+      ```dart
+      String name = 'Ada';      // never null
+      String? nickname;         // may be null (starts as null)
+      ```
+
+      The compiler won't let you use a `String?` as if it were a `String` until you've handled the null case. Your tools:
+
+      ```dart
+      nickname?.length          // ?.  — null if nickname is null, instead of crashing
+      nickname ?? 'none'        // ??  — use a fallback for null
+      nickname ??= 'anon';      // ??= — assign only if currently null
+      nickname!.length          // !   — "I promise it's not null" (throws if you're wrong)
+      ```
+
+      **Type promotion**: after a null check, Dart knows a local variable isn't null:
+
+      ```dart
+      String? input = readName();
+      if (input == null) return;
+      print(input.toUpperCase());   // input is a String here
+      ```
+
+      Avoid `!` unless you're truly certain — every `!` is a potential crash. Promotion and `??` are almost always better.
+    example:
+      code: |
+        String? findPhone(Map<String, String> book, String name) => book[name];
+
+        void main() {
+          final book = {'ada': '555-0101'};
+          for (final who in ['ada', 'bo']) {
+            final phone = findPhone(book, who);
+            print('$who: ${phone ?? 'unknown'} (length ${phone?.length ?? 0})');
+            if (phone != null) {
+              print('  dialling ${phone.replaceAll('-', '')}');
+            }
+          }
+
+          int? retries;
+          retries ??= 3;
+          print('retries: $retries');
+        }
+    terms:
+      - { term: "String?", meaning: "A String that may also be null." }
+      - { term: type promotion, meaning: "After a check like x != null, Dart treats x as non-nullable." }
+    mistakes:
+      - { mistake: "Sprinkling ! to silence errors", fix: "Each ! can throw at run time. Check for null, use ??, or restructure the code instead." }
+      - { mistake: "Expecting promotion on a class field", fix: "Only local variables (and private final fields) promote. Copy the field to a local first: final v = field; if (v != null) ..." }
+    exercise:
+      prompt: |
+        Given:
+
+        ```dart
+        class User {
+          final String name;
+          final String? email;
+          final int? age;
+          User(this.name, {this.email, this.age});
+        }
+        ```
+
+        write:
+
+        - `String contactLine(User u)` — `NAME <EMAIL>` or `NAME (no email)`
+        - `String emailDomain(User u)` — the part after `@`, or `'none'` if there's no email (use `?.` and `??`)
+        - `int totalAge(List<User> users)` — sum of the known ages (skip nulls)
+        - `User? oldest(List<User> users)` — the user with the greatest known age, or `null` if no ages are known
+      starter: |
+        class User {
+          final String name;
+          final String? email;
+          final int? age;
+          User(this.name, {this.email, this.age});
+        }
+
+        void main() {
+        }
+      checks:
+        - type: test
+          name: contactLine and emailDomain
+          code: |
+            final a = User('Ada', email: 'ada@lovelace.org', age: 36);
+            final b = User('Bo');
+            verify(contactLine(a) == 'Ada <ada@lovelace.org>' && contactLine(b) == 'Bo (no email)', 'contact lines');
+            verify(emailDomain(a) == 'lovelace.org' && emailDomain(b) == 'none', 'email domains');
+        - type: test
+          name: totalAge and oldest
+          code: |
+            final users = [User('Ada', age: 36), User('Bo'), User('Cy', age: 52)];
+            verify(totalAge(users) == 88, 'known ages add up to 88');
+            verify(oldest(users)?.name == 'Cy', 'Cy is the oldest');
+            verify(oldest([User('X'), User('Y')]) == null && oldest([]) == null, 'no known ages gives null');
+      hints:
+        - "emailDomain: `u.email?.split('@').last ?? 'none'`"
+        - "totalAge: `users.map((u) => u.age).whereType<int>().fold(0, (a, b) => a + b)` — `whereType<int>()` drops the nulls."
+      solution: |
+        class User {
+          final String name;
+          final String? email;
+          final int? age;
+          User(this.name, {this.email, this.age});
+        }
+
+        String contactLine(User u) {
+          final email = u.email;
+          return email == null ? '${u.name} (no email)' : '${u.name} <$email>';
+        }
+
+        String emailDomain(User u) => u.email?.split('@').last ?? 'none';
+
+        int totalAge(List<User> users) => users.map((u) => u.age).whereType<int>().fold(0, (a, b) => a + b);
+
+        User? oldest(List<User> users) {
+          User? best;
+          for (final u in users) {
+            final age = u.age;
+            if (age == null) continue;
+            final bestAge = best?.age;
+            if (bestAge == null || age > bestAge) best = u;
+          }
+          return best;
+        }
+
+        void main() {
+        }
+      wrong:
+        - |
+          class User {
+            final String name;
+            final String? email;
+            final int? age;
+            User(this.name, {this.email, this.age});
+          }
+          String contactLine(User u) => '${u.name} <${u.email}>';
+          String emailDomain(User u) => u.email?.split('@').last ?? 'none';
+          int totalAge(List<User> users) => users.fold(0, (a, u) => a + (u.age ?? 0));
+          User? oldest(List<User> users) => users.isEmpty ? null : users.first;
+          void main() {}
+
+  - id: dart-late
+    kind: lesson
+    title: late, required and defaults
+    objective: Choose between nullable fields, required parameters, defaults and late.
+    minutes: 12
+    body: |
+      Non-nullable variables must be initialised before use. When a value genuinely isn't available at declaration time, there are several honest options:
+
+      1. **Give it a default** — `int retries = 3;`
+      2. **Require it** — `Order({required this.id})`
+      3. **Make it nullable** — `DateTime? shippedAt;` if "not yet" is a real state
+      4. **`late`** — "I promise to assign this before reading it":
+
+      ```dart
+      late final String config;      // assigned exactly once, later
+      config = loadConfig();
+      ```
+
+      Reading a `late` variable before it's assigned throws a `LateInitializationError`. `late` with an initialiser makes it **lazy** — computed on first use:
+
+      ```dart
+      late final report = buildExpensiveReport();   // only runs if report is used
+      ```
+
+      Rule of thumb: prefer defaults, `required` and nullable types; use `late` when the value always exists but can't be computed in the constructor (common in Flutter's `initState`).
+    example:
+      code: |
+        int expensiveCalls = 0;
+        int compute() {
+          expensiveCalls++;
+          return 42;
+        }
+
+        class Report {
+          late final int answer = compute();   // lazy
+          late final String title;              // set later
+        }
+
+        void main() {
+          final r = Report();
+          print('calls before use: $expensiveCalls');
+          print('answer: ${r.answer}, ${r.answer}');
+          print('calls after use: $expensiveCalls');
+          r.title = 'Quarterly';
+          print(r.title);
+          try {
+            r.title = 'Again';
+          } on Error catch (e) {
+            print('second assignment failed: ${e.runtimeType}');
+          }
+        }
+    exercise:
+      prompt: |
+        Write a class `Order` with:
+
+        - `final String id` — required named constructor parameter
+        - `final List<String> items` — named parameter, defaults to an empty list (use `const []` as the default and copy it into a new list in an initialiser list: `items = [...items]` won't work directly — name the parameter `initialItems`)
+        - `DateTime? shippedAt` — null until shipped
+        - `void ship(DateTime when)` — sets `shippedAt`; throws `StateError('already shipped')` if it's already set
+        - `String get status` — `'pending'` or `'shipped on YYYY-MM-DD'` (use `toIso8601String().substring(0, 10)`)
+        - `late final int itemCount = items.length;` — computed lazily on first use
+
+        The constructor signature is `Order({required this.id, List<String> initialItems = const []}) : items = [...initialItems];`
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: Construction and status
+          code: |
+            final o = Order(id: 'A1', initialItems: ['pen', 'pad']);
+            verify(o.id == 'A1' && o.items.length == 2 && o.shippedAt == null, 'new orders are unshipped');
+            verify(o.status == 'pending', 'status is pending before shipping');
+            o.items.add('ink');
+            verify(o.itemCount == 3, 'itemCount is computed when first used');
+            verify(Order(id: 'B2').items.isEmpty, 'items default to an empty list');
+        - type: test
+          name: Shipping
+          code: |
+            final o = Order(id: 'C3');
+            o.ship(DateTime(2024, 3, 9));
+            verify(o.status == 'shipped on 2024-03-09', 'got: ${o.status}');
+            var threw = false;
+            try {
+              o.ship(DateTime(2024, 3, 10));
+            } on StateError {
+              threw = true;
+            }
+            verify(threw, 'shipping twice throws StateError');
+      hints:
+        - "`String get status { final s = shippedAt; return s == null ? 'pending' : 'shipped on ${s.toIso8601String().substring(0, 10)}'; }`"
+        - "ship: `if (shippedAt != null) throw StateError('already shipped'); shippedAt = when;`"
+      solution: |
+        class Order {
+          final String id;
+          final List<String> items;
+          DateTime? shippedAt;
+          late final int itemCount = items.length;
+
+          Order({required this.id, List<String> initialItems = const []}) : items = [...initialItems];
+
+          void ship(DateTime when) {
+            if (shippedAt != null) throw StateError('already shipped');
+            shippedAt = when;
+          }
+
+          String get status {
+            final s = shippedAt;
+            return s == null ? 'pending' : 'shipped on ${s.toIso8601String().substring(0, 10)}';
+          }
+        }
+
+        void main() {
+        }
+      wrong:
+        - |
+          class Order {
+            final String id;
+            final List<String> items;
+            DateTime? shippedAt;
+            final int itemCount;
+            Order({required this.id, List<String> initialItems = const []}) : items = initialItems, itemCount = initialItems.length;
+            void ship(DateTime when) { shippedAt = when; }
+            String get status => shippedAt == null ? 'pending' : 'shipped on ${shippedAt!.toIso8601String().substring(0, 10)}';
+          }
+          void main() {}
+
+  - id: dart-quiz-null
+    kind: quiz
+    title: "Quiz: null safety"
+    objective: Check your understanding of null safety.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Can a variable of type `int` hold null?"
+        choices: ["Yes", "No — only int? can", "Only if it's late", "Only in lists"]
+        answer: 1
+        explain: "Non-nullable types never hold null."
+      - q: "What does `name?.length` evaluate to when name is null?"
+        choices: ["0", "null", "It throws", "-1"]
+        answer: 1
+        explain: "?. short-circuits to null."
+      - q: "What does `x ??= 5` do?"
+        choices: ["Always sets x to 5", "Sets x to 5 only if x is null", "Compares x to 5", "Throws if x is null"]
+        answer: 1
+        explain: "It's a null-aware assignment."
+      - q: "What happens when you read a late variable before assigning it?"
+        choices: ["It's null", "It's 0", "A LateInitializationError is thrown", "Compile error"]
+        answer: 2
+        explain: "late defers the check to run time."
+      - q: "Why is `!` risky?"
+        choices: ["It's slow", "It throws at run time if the value is actually null", "It changes the value", "It's deprecated"]
+        answer: 1
+        explain: "Prefer checks, ?? and promotion."

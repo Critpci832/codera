@@ -1,0 +1,274 @@
+id: dart-files-json
+title: Files and JSON
+level: advanced
+summary: Reading and writing files with dart:io, and converting data to and from JSON with dart:convert.
+lessons:
+  - id: dart-files
+    kind: lesson
+    title: Reading and writing files
+    objective: Use File from dart:io to save and load text.
+    minutes: 13
+    body: |
+      ```dart
+      import 'dart:io';
+
+      final file = File('notes.txt');
+      await file.writeAsString('first line\n');
+      await file.writeAsString('second line\n', mode: FileMode.append);
+      final text = await file.readAsString();
+      final lines = await file.readAsLines();
+      final exists = await file.exists();
+      ```
+
+      Every method has a synchronous twin (`writeAsStringSync`, `readAsLinesSync`…). In command-line tools sync is fine; in apps, prefer the async versions so the UI never freezes.
+
+      Reading a missing file throws a `PathNotFoundException` (a `FileSystemException`) — check `exists()` first or catch it.
+
+      In CODERA your program runs in its own temporary folder, so it can create files freely.
+    example:
+      code: |
+        import 'dart:io';
+
+        Future<void> main() async {
+          final log = File('visits.log');
+          await log.writeAsString('2024-01-01 ada\n');
+          await log.writeAsString('2024-01-02 bo\n', mode: FileMode.append);
+          await log.writeAsString('2024-01-02 ada\n', mode: FileMode.append);
+
+          final lines = await log.readAsLines();
+          final visitors = lines.map((l) => l.split(' ')[1]).toSet();
+          print('${lines.length} visits by ${visitors.length} people: ${visitors.join(', ')}');
+
+          try {
+            await File('missing.txt').readAsString();
+          } on FileSystemException catch (e) {
+            print('could not read ${e.path}');
+          }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `Future<void> appendNote(String path, String note)` — appends `note` and a newline; throws `ArgumentError` if the note is blank
+        - `Future<List<String>> readNotes(String path)` — the non-empty lines, or an empty list if the file doesn't exist
+        - `Future<int> countMatching(String path, String word)` — how many notes contain `word`, ignoring case
+      starter: |
+        import 'dart:io';
+
+        void main() {
+        }
+      checks:
+        - type: test
+          name: Append and read
+          code: |
+            final f = File('notes_test.txt');
+            if (await f.exists()) await f.delete();
+            await appendNote('notes_test.txt', 'Buy milk');
+            await appendNote('notes_test.txt', 'Call MUM about milk');
+            final text = await f.readAsString();
+            verify(text == 'Buy milk\nCall MUM about milk\n', 'the file should contain both notes, each on its own line');
+            verify((await readNotes('notes_test.txt')).length == 2, 'readNotes returns 2 notes');
+            verify(await countMatching('notes_test.txt', 'MILK') == 2, 'matching ignores case');
+        - type: test
+          name: Missing files and blank notes
+          code: |
+            verify((await readNotes('nope.txt')).isEmpty, 'a missing file gives an empty list');
+            var threw = false;
+            try { await appendNote('x.txt', '   '); } on ArgumentError { threw = true; }
+            verify(threw, 'a blank note throws ArgumentError');
+      hints:
+        - "`await File(path).writeAsString('$note\\n', mode: FileMode.append);`"
+        - "readNotes: `if (!await file.exists()) return [];` then `(await file.readAsLines()).where((l) => l.trim().isNotEmpty).toList()`."
+      solution: |
+        import 'dart:io';
+
+        Future<void> appendNote(String path, String note) async {
+          if (note.trim().isEmpty) throw ArgumentError('note is blank');
+          await File(path).writeAsString('$note\n', mode: FileMode.append);
+        }
+
+        Future<List<String>> readNotes(String path) async {
+          final file = File(path);
+          if (!await file.exists()) return [];
+          return (await file.readAsLines()).where((l) => l.trim().isNotEmpty).toList();
+        }
+
+        Future<int> countMatching(String path, String word) async {
+          final w = word.toLowerCase();
+          return (await readNotes(path)).where((n) => n.toLowerCase().contains(w)).length;
+        }
+
+        void main() {
+        }
+      wrong:
+        - |
+          import 'dart:io';
+          Future<void> appendNote(String path, String note) async { await File(path).writeAsString('$note\n'); }
+          Future<List<String>> readNotes(String path) async => File(path).readAsLines();
+          Future<int> countMatching(String path, String word) async => (await readNotes(path)).where((n) => n.contains(word)).length;
+          void main() {}
+
+  - id: dart-json
+    kind: lesson
+    title: JSON
+    objective: Convert objects to and from JSON with toJson and fromJson.
+    minutes: 15
+    body: |
+      `dart:convert` turns Dart maps and lists into JSON text and back:
+
+      ```dart
+      import 'dart:convert';
+
+      final text = jsonEncode({'name': 'Ada', 'langs': ['Dart', 'C']});
+      final data = jsonDecode(text) as Map<String, dynamic>;
+      ```
+
+      `jsonDecode` returns `dynamic` data (maps, lists, strings, numbers, bools, null). The Dart convention is to give your classes a `toJson()` method and a `fromJson` factory constructor:
+
+      ```dart
+      class Todo {
+        final String title;
+        final bool done;
+        Todo(this.title, {this.done = false});
+
+        Map<String, dynamic> toJson() => {'title': title, 'done': done};
+
+        factory Todo.fromJson(Map<String, dynamic> json) =>
+            Todo(json['title'] as String, done: json['done'] as bool? ?? false);
+      }
+      ```
+
+      `jsonEncode` calls `toJson()` automatically on objects. Pretty-print with `JsonEncoder.withIndent('  ').convert(data)`.
+
+      Patterns make validating decoded JSON pleasant:
+
+      ```dart
+      if (data case {'title': String t, 'done': bool d}) { ... }
+      ```
+
+      Invalid JSON throws a `FormatException`.
+    example:
+      code: |
+        import 'dart:convert';
+
+        class Player {
+          final String name;
+          final int score;
+          Player(this.name, this.score);
+          Map<String, dynamic> toJson() => {'name': name, 'score': score};
+          factory Player.fromJson(Map<String, dynamic> j) => Player(j['name'] as String, j['score'] as int);
+        }
+
+        void main() {
+          final team = [Player('Ada', 12), Player('Bo', 7)];
+          final text = jsonEncode(team);
+          print(text);
+          final back = (jsonDecode(text) as List).map((e) => Player.fromJson(e as Map<String, dynamic>)).toList();
+          print('${back.length} players, top: ${back.reduce((a, b) => a.score >= b.score ? a : b).name}');
+          print(const JsonEncoder.withIndent('  ').convert({'ok': true, 'count': 2}));
+          try {
+            jsonDecode('{oops');
+          } on FormatException {
+            print('invalid JSON');
+          }
+        }
+    exercise:
+      prompt: |
+        Write a class `Contact` with `final String name`, `final String email`, `final List<String> tags`, a constructor `Contact(this.name, this.email, [this.tags = const []])`, `toJson()` and a `factory Contact.fromJson(Map<String, dynamic> json)` (tags missing from the JSON → empty list). Then:
+
+        - `String encodeContacts(List<Contact> contacts)` — a JSON array
+        - `List<Contact> decodeContacts(String text)` — returns an empty list for invalid JSON
+        - `List<String> emailsTagged(String text, String tag)` — sorted emails of contacts with the tag
+      starter: |
+        import 'dart:convert';
+
+        void main() {
+        }
+      checks:
+        - type: test
+          name: Round trip
+          code: |
+            final text = encodeContacts([Contact('Ada', 'ada@x.org', ['vip', 'work']), Contact('Bo', 'bo@y.org')]);
+            verify(text.contains('"email":"ada@x.org"'), 'the JSON should contain the email field');
+            final back = decodeContacts(text);
+            verify(back.length == 2 && back[0].tags.join(',') == 'vip,work' && back[1].tags.isEmpty, 'decoding gives the contacts back');
+        - type: test
+          name: Missing tags, invalid JSON and queries
+          code: |
+            verify(decodeContacts('[{"name":"Cy","email":"cy@z.org"}]').single.tags.isEmpty, 'missing tags become an empty list');
+            verify(decodeContacts('not json').isEmpty, 'invalid JSON gives an empty list');
+            final text = encodeContacts([Contact('Z', 'z@z.org', ['vip']), Contact('A', 'a@a.org', ['vip']), Contact('B', 'b@b.org')]);
+            verify(emailsTagged(text, 'vip').join(',') == 'a@a.org,z@z.org', 'vip emails, sorted');
+      hints:
+        - "fromJson: `Contact(json['name'] as String, json['email'] as String, (json['tags'] as List?)?.cast<String>() ?? [])`"
+        - "decode: `try { return (jsonDecode(text) as List).map((e) => Contact.fromJson(e as Map<String, dynamic>)).toList(); } on FormatException { return []; }`"
+      solution: |
+        import 'dart:convert';
+
+        class Contact {
+          final String name;
+          final String email;
+          final List<String> tags;
+          Contact(this.name, this.email, [this.tags = const []]);
+
+          Map<String, dynamic> toJson() => {'name': name, 'email': email, 'tags': tags};
+
+          factory Contact.fromJson(Map<String, dynamic> json) => Contact(
+                json['name'] as String,
+                json['email'] as String,
+                (json['tags'] as List?)?.cast<String>() ?? [],
+              );
+        }
+
+        String encodeContacts(List<Contact> contacts) => jsonEncode(contacts);
+
+        List<Contact> decodeContacts(String text) {
+          try {
+            return (jsonDecode(text) as List).map((e) => Contact.fromJson(e as Map<String, dynamic>)).toList();
+          } on FormatException {
+            return [];
+          }
+        }
+
+        List<String> emailsTagged(String text, String tag) =>
+            decodeContacts(text).where((c) => c.tags.contains(tag)).map((c) => c.email).toList()..sort();
+
+        void main() {
+        }
+      wrong:
+        - |
+          import 'dart:convert';
+          class Contact {
+            final String name; final String email; final List<String> tags;
+            Contact(this.name, this.email, [this.tags = const []]);
+            Map<String, dynamic> toJson() => {'name': name, 'email': email, 'tags': tags};
+            factory Contact.fromJson(Map<String, dynamic> j) => Contact(j['name'], j['email'], (j['tags'] as List).cast<String>());
+          }
+          String encodeContacts(List<Contact> c) => jsonEncode(c);
+          List<Contact> decodeContacts(String text) => (jsonDecode(text) as List).map((e) => Contact.fromJson(e)).toList();
+          List<String> emailsTagged(String text, String tag) => decodeContacts(text).where((c) => c.tags.contains(tag)).map((c) => c.email).toList();
+          void main() {}
+
+  - id: dart-quiz-files
+    kind: quiz
+    title: "Quiz: files and JSON"
+    objective: Check your understanding of files and JSON.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How do you add to the end of a file without erasing it?"
+        choices: ["writeAsString(text)", "writeAsString(text, mode: FileMode.append)", "appendFile(text)", "File.add(text)"]
+        answer: 1
+        explain: "FileMode.append keeps the existing contents."
+      - q: "What does jsonDecode return?"
+        choices: ["Your class", "dynamic data: maps, lists, strings, numbers, bools or null", "A String", "Always a Map"]
+        answer: 1
+        explain: "Convert it into typed objects with fromJson."
+      - q: "What does jsonEncode do with an object that has toJson()?"
+        choices: ["Throws", "Calls toJson() and encodes the result", "Encodes its fields automatically", "Returns null"]
+        answer: 1
+        explain: "That's the convention the encoder relies on."
+      - q: "What does invalid JSON throw?"
+        choices: ["JsonError", "FormatException", "StateError", "Nothing"]
+        answer: 1
+        explain: "Catch FormatException when decoding untrusted text."

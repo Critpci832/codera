@@ -1,0 +1,488 @@
+id: dart-functions
+title: Functions
+level: beginner
+summary: Function declarations, arrow syntax, positional, optional and named parameters, first-class functions, closures and recursion.
+lessons:
+  - id: dart-function-basics
+    kind: lesson
+    title: Writing functions
+    objective: Declare functions with typed parameters and return values, including arrow functions.
+    minutes: 13
+    body: |
+      ```dart
+      double area(double width, double height) {
+        return width * height;
+      }
+
+      int square(int x) => x * x;        // arrow syntax for a single expression
+
+      void greet(String name) {          // void: returns nothing
+        print('Hi, $name!');
+      }
+      ```
+
+      - The return type comes first; parameter types are written before names.
+      - Functions can be declared at the top level, outside `main`, in any order.
+      - Function names use lowerCamelCase.
+
+      **Optional positional** parameters go in `[ ]` and need a default (or a nullable type):
+
+      ```dart
+      String pad(String s, [int width = 10, String fill = ' ']) => s.padLeft(width, fill);
+      pad('7');            // width 10
+      pad('7', 3, '0');    // '007'
+      ```
+    example:
+      code: |
+        double celsiusToFahrenheit(double c) => c * 9 / 5 + 32;
+
+        String repeatWord(String word, [int times = 2, String separator = ' ']) {
+          return List.filled(times, word).join(separator);
+        }
+
+        void main() {
+          print(celsiusToFahrenheit(100));
+          print(repeatWord('hey'));
+          print(repeatWord('go', 3, '-'));
+        }
+    exercise:
+      prompt: |
+        Write these top-level functions:
+
+        - `bool isPrime(int n)` — true for primes (numbers > 1 divisible only by 1 and themselves)
+        - `int sumOfDigits(int n)` — sum of the digits of `n` (use the absolute value for negatives)
+        - `String shout(String text, [int exclamations = 1])` — upper-cases `text` and adds that many `!`
+      starter: |
+        void main() {
+          print(isPrime(13));
+        }
+      checks:
+        - type: test
+          name: isPrime
+          code: |
+            verify(isPrime(2) && isPrime(13) && isPrime(97), '2, 13 and 97 are prime');
+            verify(!isPrime(1) && !isPrime(0) && !isPrime(-7) && !isPrime(91), '1, 0, -7 and 91 are not prime');
+        - type: test
+          name: sumOfDigits and shout
+          code: |
+            verify(sumOfDigits(4096) == 19 && sumOfDigits(-123) == 6 && sumOfDigits(0) == 0, 'sumOfDigits(4096) is 19 and sumOfDigits(-123) is 6');
+            verify(shout('hi') == 'HI!' && shout('stop', 3) == 'STOP!!!', 'shout adds one ! by default, or the number given');
+      hints:
+        - "isPrime: return false for n < 2, then test divisors `d` while `d * d <= n`."
+        - "sumOfDigits: `n = n.abs();` then loop `while (n > 0) { sum += n % 10; n ~/= 10; }`. shout: `text.toUpperCase() + '!' * exclamations`."
+      solution: |
+        bool isPrime(int n) {
+          if (n < 2) return false;
+          for (var d = 2; d * d <= n; d++) {
+            if (n % d == 0) return false;
+          }
+          return true;
+        }
+
+        int sumOfDigits(int n) {
+          n = n.abs();
+          var sum = 0;
+          while (n > 0) {
+            sum += n % 10;
+            n ~/= 10;
+          }
+          return sum;
+        }
+
+        String shout(String text, [int exclamations = 1]) => text.toUpperCase() + '!' * exclamations;
+
+        void main() {
+          print(isPrime(13));
+        }
+      wrong:
+        - |
+          bool isPrime(int n) {
+            for (var d = 2; d < n; d++) {
+              if (n % d == 0) return false;
+            }
+            return true;
+          }
+          int sumOfDigits(int n) { var s = 0; while (n > 0) { s += n % 10; n ~/= 10; } return s; }
+          String shout(String text, [int exclamations = 1]) => text.toUpperCase() + '!' * exclamations;
+          void main() {}
+
+  - id: dart-named-params
+    kind: lesson
+    title: Named parameters
+    objective: Use named and required parameters for clear function calls.
+    minutes: 12
+    body: |
+      **Named parameters** go in `{ }` and are passed by name, in any order. They're everywhere in Flutter:
+
+      ```dart
+      String formatPrice(double amount, {String currency = 'EUR', int decimals = 2}) =>
+          '${amount.toStringAsFixed(decimals)} $currency';
+
+      formatPrice(9.5);                                  // 9.50 EUR
+      formatPrice(9.5, currency: 'GBP');                 // 9.50 GBP
+      formatPrice(9.5, decimals: 0, currency: 'JPY');    // 10 JPY
+      ```
+
+      Named parameters are optional unless marked **`required`**:
+
+      ```dart
+      void createUser({required String name, required String email, bool admin = false}) { ... }
+
+      createUser(name: 'Ada', email: 'ada@example.com');
+      ```
+
+      A named parameter without a default and not `required` must have a nullable type (`String? nickname`).
+
+      Use named parameters when a function takes several values that are easy to mix up — `resize(800, 600)` is ambiguous; `resize(width: 800, height: 600)` isn't.
+    example:
+      code: |
+        String describe(String name, {required int age, String? city, bool student = false}) {
+          final parts = ['$name ($age)'];
+          if (city != null) parts.add('from $city');
+          if (student) parts.add('student');
+          return parts.join(', ');
+        }
+
+        void main() {
+          print(describe('Ada', age: 36));
+          print(describe('Bo', city: 'Rome', age: 19, student: true));
+        }
+    exercise:
+      prompt: |
+        Write `String buildUrl({required String host, String path = '/', int? port, bool secure = true, Map<String, String> query = const {}})` that builds a URL:
+
+        - scheme `https` when `secure`, otherwise `http`
+        - `:PORT` after the host only if `port` is given
+        - the path (add a leading `/` if it's missing)
+        - `?key=value&key2=value2` if `query` isn't empty, in the map's order
+
+        Examples:
+
+        - `buildUrl(host: 'example.com')` → `https://example.com/`
+        - `buildUrl(host: 'localhost', port: 8080, secure: false, path: 'api/items', query: {'page': '2', 'sort': 'name'})` → `http://localhost:8080/api/items?page=2&sort=name`
+      starter: |
+        void main() {
+          print(buildUrl(host: 'example.com'));
+        }
+      checks:
+        - type: test
+          name: Defaults
+          code: |
+            verify(buildUrl(host: 'example.com') == 'https://example.com/', 'defaults give https://example.com/');
+        - type: test
+          name: Every option
+          code: |
+            final url = buildUrl(host: 'localhost', port: 8080, secure: false, path: 'api/items', query: {'page': '2', 'sort': 'name'});
+            verify(url == 'http://localhost:8080/api/items?page=2&sort=name', 'got: $url');
+            verify(buildUrl(host: 'a.io', path: '/x') == 'https://a.io/x', 'a path that already starts with / is kept as is');
+      hints:
+        - "Build it piece by piece: `final buffer = StringBuffer(secure ? 'https://' : 'http://')..write(host);`"
+        - "Query: `query.entries.map((e) => '${e.key}=${e.value}').join('&')`."
+      solution: |
+        String buildUrl({required String host, String path = '/', int? port, bool secure = true, Map<String, String> query = const {}}) {
+          final scheme = secure ? 'https' : 'http';
+          final portPart = port == null ? '' : ':$port';
+          final fullPath = path.startsWith('/') ? path : '/$path';
+          final queryPart = query.isEmpty ? '' : '?${query.entries.map((e) => '${e.key}=${e.value}').join('&')}';
+          return '$scheme://$host$portPart$fullPath$queryPart';
+        }
+
+        void main() {
+          print(buildUrl(host: 'example.com'));
+        }
+      wrong:
+        - |
+          String buildUrl({required String host, String path = '/', int? port, bool secure = true, Map<String, String> query = const {}}) {
+            final scheme = secure ? 'https' : 'http';
+            return '$scheme://$host:$port$path';
+          }
+          void main() {}
+
+  - id: dart-closures
+    kind: lesson
+    title: Functions as values and closures
+    objective: Pass functions around, use anonymous functions and understand closures.
+    minutes: 14
+    body: |
+      Functions are **objects**: you can store them in variables, pass them to other functions and return them.
+
+      ```dart
+      int applyTwice(int Function(int) f, int x) => f(f(x));
+
+      final add3 = (int x) => x + 3;    // an anonymous function
+      print(applyTwice(add3, 10));      // 16
+      ```
+
+      The type of a function is written like `int Function(int)` or `bool Function(String)`.
+
+      A **closure** is a function that remembers variables from where it was created:
+
+      ```dart
+      Function makeCounter() {
+        var count = 0;
+        return () => ++count;
+      }
+      ```
+
+      Better with a precise type:
+
+      ```dart
+      int Function() makeCounter() {
+        var count = 0;
+        return () => ++count;   // each counter has its own count
+      }
+
+      final next = makeCounter();
+      next(); next();           // 1, then 2
+      ```
+
+      Collection methods take functions: `numbers.where((n) => n.isEven)`, `names.map((n) => n.toUpperCase())`.
+    example:
+      code: |
+        int Function(int) multiplier(int factor) => (int x) => x * factor;
+
+        void main() {
+          final twice = multiplier(2);
+          final triple = multiplier(3);
+          print('${twice(5)} ${triple(5)}');
+
+          final ops = <String, int Function(int, int)>{
+            'add': (a, b) => a + b,
+            'max': (a, b) => a > b ? a : b,
+          };
+          ops.forEach((name, op) => print('$name(4, 9) = ${op(4, 9)}'));
+
+          final scores = [70, 95, 82, 40];
+          final passed = scores.where((s) => s >= 50).map((s) => 'pass($s)').toList();
+          print(passed);
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `int Function(int) compose(int Function(int) f, int Function(int) g)` — returns a function applying `f` then `g`
+        - `int Function() makeCounter({int start = 0, int step = 1})` — each call returns the next value: `start`, `start + step`, `start + 2*step`, …
+        - `List<T> applyAll<T>(List<T> items, T Function(T) transform)` — a new list with `transform` applied to each item
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: compose
+          code: |
+            final addThenDouble = compose((x) => x + 1, (x) => x * 2);
+            verify(addThenDouble(5) == 12, 'compose(f, g) applies f first: (5 + 1) * 2 = 12');
+        - type: test
+          name: makeCounter
+          code: |
+            final a = makeCounter();
+            final b = makeCounter(start: 10, step: 5);
+            final values = [a(), a(), b(), a(), b()];
+            verify(values.join(',') == '0,1,10,2,15', 'expected 0,1,10,2,15 but got ${values.join(',')}');
+        - type: test
+          name: applyAll
+          code: |
+            verify(applyAll([1, 2, 3], (int x) => x * x).join(',') == '1,4,9', 'squares');
+            verify(applyAll(['a', 'b'], (String s) => s.toUpperCase()).join() == 'AB', 'works for strings');
+      hints:
+        - "compose: `return (x) => g(f(x));`"
+        - "makeCounter: keep `var next = start;` and return `() { final current = next; next += step; return current; }`."
+      solution: |
+        int Function(int) compose(int Function(int) f, int Function(int) g) => (x) => g(f(x));
+
+        int Function() makeCounter({int start = 0, int step = 1}) {
+          var next = start;
+          return () {
+            final current = next;
+            next += step;
+            return current;
+          };
+        }
+
+        List<T> applyAll<T>(List<T> items, T Function(T) transform) => [for (final item in items) transform(item)];
+
+        void main() {
+        }
+      wrong:
+        - |
+          int Function(int) compose(int Function(int) f, int Function(int) g) => (x) => f(g(x));
+          int Function() makeCounter({int start = 0, int step = 1}) => () => start;
+          List<T> applyAll<T>(List<T> items, T Function(T) transform) => items;
+          void main() {}
+
+  - id: dart-recursion
+    kind: lesson
+    title: Recursion
+    objective: Solve problems with functions that call themselves.
+    minutes: 12
+    body: |
+      A **recursive** function solves a problem by calling itself on a smaller part of it. It needs a **base case** that stops the recursion:
+
+      ```dart
+      int factorial(int n) => n <= 1 ? 1 : n * factorial(n - 1);
+      ```
+
+      Recursion is natural for nested structures — like a list that contains lists:
+
+      ```dart
+      int deepSum(List<Object> items) {
+        var total = 0;
+        for (final item in items) {
+          if (item is int) total += item;
+          if (item is List<Object>) total += deepSum(item);
+        }
+        return total;
+      }
+      ```
+
+      `item is int` tests the type at run time — and inside that `if`, Dart treats `item` as an `int` automatically (**type promotion**).
+    example:
+      code: |
+        String reverse(String s) => s.isEmpty ? '' : reverse(s.substring(1)) + s[0];
+
+        int countDown(int n) {
+          if (n == 0) {
+            print('Go!');
+            return 0;
+          }
+          print(n);
+          return countDown(n - 1);
+        }
+
+        void main() {
+          print(reverse('recursion'));
+          countDown(3);
+        }
+    exercise:
+      prompt: |
+        Write **recursively** (no loops):
+
+        - `int power(int base, int exponent)` — exponent ≥ 0
+        - `bool isPalindrome(String s)` — compare first and last characters, then recurse on the middle
+        - `int flattenSum(List<Object> items)` — sums all ints in a list that may contain nested lists, at any depth: `[1, [2, [3, 4]], 5]` → `15`
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: power and isPalindrome
+          code: |
+            verify(power(2, 10) == 1024 && power(5, 0) == 1, 'power(2, 10) is 1024 and power(5, 0) is 1');
+            verify(isPalindrome('racecar') && isPalindrome('') && isPalindrome('a'), 'racecar, the empty string and a are palindromes');
+            verify(!isPalindrome('dart'), 'dart is not a palindrome');
+        - type: test
+          name: flattenSum
+          code: |
+            verify(flattenSum([1, [2, [3, 4]], 5]) == 15, '[1, [2, [3, 4]], 5] sums to 15');
+            verify(flattenSum([]) == 0 && flattenSum([[[]], 7]) == 7, 'empty lists contribute nothing');
+        - { type: source, name: No loops in power or isPalindrome, pattern: "(power|isPalindrome)\\([^)]*\\)[^{]*\\{[^}]*\\b(for|while)\\b", absent: true, message: "Use recursion for power and isPalindrome." }
+      hints:
+        - "power: `exponent == 0 ? 1 : base * power(base, exponent - 1)`"
+        - "isPalindrome: `if (s.length < 2) return true; return s[0] == s[s.length - 1] && isPalindrome(s.substring(1, s.length - 1));`"
+      solution: |
+        int power(int base, int exponent) => exponent == 0 ? 1 : base * power(base, exponent - 1);
+
+        bool isPalindrome(String s) {
+          if (s.length < 2) return true;
+          return s[0] == s[s.length - 1] && isPalindrome(s.substring(1, s.length - 1));
+        }
+
+        int flattenSum(List<Object> items) {
+          var total = 0;
+          for (final item in items) {
+            if (item is int) {
+              total += item;
+            } else if (item is List<Object>) {
+              total += flattenSum(item);
+            }
+          }
+          return total;
+        }
+
+        void main() {
+        }
+      wrong:
+        - |
+          int power(int base, int exponent) => exponent == 1 ? base : base * power(base, exponent - 1);
+          bool isPalindrome(String s) => s.length < 2 || (s[0] == s[s.length - 1] && isPalindrome(s.substring(1, s.length - 1)));
+          int flattenSum(List<Object> items) { var t = 0; for (final i in items) { if (i is int) t += i; } return t; }
+          void main() {}
+
+  - id: dart-debug-functions
+    kind: debug
+    title: "Debug: the discount function"
+    objective: Fix parameter and return mistakes in functions.
+    minutes: 9
+    body: The discount calculator doesn't compile, and even after that it gives the wrong totals. Fix the three bugs.
+    exercise:
+      prompt: |
+        Fix the program so it prints:
+
+        ```
+        100.00 -> 90.00
+        100.00 -> 75.00
+        40.00 -> 40.00
+        ```
+
+        Members get 10% off by default; a coupon can set a bigger percentage; orders under 50 get no discount at all.
+      starter: |
+        double discounted(double price, {int percent = 10, bool member}) {
+          if (price < 50 || !member) price;
+          return price - price * percent ~/ 100;
+        }
+
+        void main() {
+          for (final (price, pct) in [(100.0, 10), (100.0, 25), (40.0, 10)]) {
+            final result = discounted(price, member: true, percent: pct);
+            print('${price.toStringAsFixed(2)} -> ${result.toStringAsFixed(2)}');
+          }
+        }
+      checks:
+        - { type: output, name: Correct discounts, expect: "100.00 -> 90.00\n100.00 -> 75.00\n40.00 -> 40.00" }
+        - type: test
+          name: Non-members pay full price
+          code: |
+            verify(discounted(100, member: false) == 100, 'non-members get no discount');
+      hints:
+        - "A non-nullable named parameter needs a default or `required`: `bool member = false`."
+        - "`if (...) price;` does nothing — it should `return price;`. And `~/` is integer division; use `/` for the percentage."
+      solution: |
+        double discounted(double price, {int percent = 10, bool member = false}) {
+          if (price < 50 || !member) return price;
+          return price - price * percent / 100;
+        }
+
+        void main() {
+          for (final (price, pct) in [(100.0, 10), (100.0, 25), (40.0, 10)]) {
+            final result = discounted(price, member: true, percent: pct);
+            print('${price.toStringAsFixed(2)} -> ${result.toStringAsFixed(2)}');
+          }
+        }
+
+  - id: dart-quiz-functions
+    kind: quiz
+    title: "Quiz: functions"
+    objective: Check your understanding of Dart functions.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How do you declare optional named parameters?"
+        choices: ["In [ ]", "In { }", "With the optional keyword", "With ?"]
+        answer: 1
+        explain: "{ } for named, [ ] for optional positional."
+      - q: "What does `required` mean on a named parameter?"
+        choices: ["It must be passed by the caller", "It must be non-null at runtime only", "It's the first parameter", "It has a default"]
+        answer: 0
+        explain: "The compiler makes callers supply it."
+      - q: "What is the type of `(String s) => s.length`?"
+        choices: ["int", "String", "int Function(String)", "Function<int>"]
+        answer: 2
+        explain: "It's a function taking a String and returning an int."
+      - q: "What is a closure?"
+        choices: ["A function with no parameters", "A function that remembers variables from the scope where it was created", "A function that closes files", "A private function"]
+        answer: 1
+        explain: "Each closure keeps its own captured variables alive."
+      - q: "What does `=>` mean in `int square(int x) => x * x;`?"
+        choices: ["Greater than or equal", "Shorthand for { return x * x; }", "A pointer", "A lambda type"]
+        answer: 1
+        explain: "Arrow syntax returns a single expression."

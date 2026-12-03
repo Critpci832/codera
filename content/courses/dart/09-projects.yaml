@@ -1,0 +1,686 @@
+id: dart-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete programs — an inventory manager with JSON storage and a quiz engine with sealed question types — and a final assessment.
+lessons:
+  - id: dart-project-inventory
+    kind: project
+    title: "Project: inventory manager"
+    objective: Build a layered program with classes, validation, collection queries, JSON and a command loop.
+    minutes: 75
+    project:
+      entry: main.dart
+      brief: |
+        You'll build an inventory manager for a small shop:
+
+        - `inventory.dart` — the `Item` class and the `Inventory` that manages items (no printing in here)
+        - `main.dart` — reads commands and prints results
+
+        `main.dart` imports `inventory.dart` with `import 'inventory.dart';`.
+      files:
+        inventory.dart: |
+          import 'dart:convert';
+
+          // Milestones 1 and 2
+        main.dart: |
+          import 'dart:io';
+          import 'inventory.dart';
+
+          void main() {
+            // Milestone 3
+          }
+      steps:
+        - title: Items and stock
+          instructions: |
+            In `inventory.dart` write:
+
+            - `class Item` with `final String sku`, `final String name`, `double price`, `int quantity`; constructor `Item(this.sku, this.name, this.price, [this.quantity = 0])`; getter `double get value => price * quantity`
+            - `class Inventory` with:
+              - `void add(Item item)` — throws `ArgumentError` if the SKU already exists, the price is negative or the quantity is negative
+              - `Item? find(String sku)`
+              - `void restock(String sku, int amount)` and `void sell(String sku, int amount)` — throw `StateError('unknown sku')` for unknown SKUs, `ArgumentError` for amounts ≤ 0, and `sell` throws `StateError('not enough stock')` if there isn't enough
+              - `List<Item> get items` — all items in the order added
+          checks:
+            - type: test
+              name: Adding and finding
+              code: |
+                final inv = Inventory();
+                inv.add(Item('P1', 'Pen', 1.5, 10));
+                inv.add(Item('N1', 'Notebook', 4.0));
+                verify(inv.items.length == 2 && inv.find('P1')?.name == 'Pen' && inv.find('X') == null, 'items are stored and found by SKU');
+                verify(inv.find('P1')!.value == 15.0, 'value is price x quantity');
+                var dup = false, neg = false;
+                try { inv.add(Item('P1', 'Other', 1)); } on ArgumentError { dup = true; }
+                try { inv.add(Item('Z', 'Bad', -1)); } on ArgumentError { neg = true; }
+                verify(dup && neg, 'duplicate SKUs and negative prices are rejected');
+            - type: test
+              name: Restocking and selling
+              code: |
+                final inv = Inventory()..add(Item('P1', 'Pen', 1.5, 10));
+                inv.restock('P1', 5);
+                inv.sell('P1', 12);
+                verify(inv.find('P1')!.quantity == 3, '10 + 5 - 12 = 3');
+                var tooMany = false, unknown = false, zero = false;
+                try { inv.sell('P1', 4); } on StateError { tooMany = true; }
+                try { inv.restock('Q', 1); } on StateError { unknown = true; }
+                try { inv.sell('P1', 0); } on ArgumentError { zero = true; }
+                verify(tooMany && unknown && zero && inv.find('P1')!.quantity == 3, 'invalid operations throw and change nothing');
+          hints:
+            - "Store items in a `final _items = <String, Item>{};` — Dart maps keep insertion order, so `_items.values.toList()` gives the order added."
+            - "Write a private helper `Item _require(String sku)` that throws `StateError('unknown sku')` when missing."
+          solution:
+            inventory.dart: |
+              import 'dart:convert';
+
+              class Item {
+                final String sku;
+                final String name;
+                double price;
+                int quantity;
+                Item(this.sku, this.name, this.price, [this.quantity = 0]);
+                double get value => price * quantity;
+              }
+
+              class Inventory {
+                final _items = <String, Item>{};
+
+                List<Item> get items => _items.values.toList();
+
+                void add(Item item) {
+                  if (_items.containsKey(item.sku)) throw ArgumentError('duplicate sku ${item.sku}');
+                  if (item.price < 0 || item.quantity < 0) throw ArgumentError('negative price or quantity');
+                  _items[item.sku] = item;
+                }
+
+                Item? find(String sku) => _items[sku];
+
+                Item _require(String sku) {
+                  final item = _items[sku];
+                  if (item == null) throw StateError('unknown sku');
+                  return item;
+                }
+
+                void restock(String sku, int amount) {
+                  final item = _require(sku);
+                  if (amount <= 0) throw ArgumentError('amount must be positive');
+                  item.quantity += amount;
+                }
+
+                void sell(String sku, int amount) {
+                  final item = _require(sku);
+                  if (amount <= 0) throw ArgumentError('amount must be positive');
+                  if (amount > item.quantity) throw StateError('not enough stock');
+                  item.quantity -= amount;
+                }
+              }
+        - title: Reports and JSON
+          instructions: |
+            Add to `Inventory`:
+
+            - `double get totalValue` — sum of every item's value
+            - `List<Item> lowStock(int threshold)` — items with quantity below the threshold, sorted by quantity then SKU
+            - `String toJson()` — a JSON array of `{"sku", "name", "price", "quantity"}` objects
+            - `static Inventory fromJson(String text)` — rebuilds an inventory (prices may be ints in JSON — convert with `(json['price'] as num).toDouble()`)
+          checks:
+            - type: test
+              name: Reports
+              code: |
+                final inv = Inventory()
+                  ..add(Item('A', 'Apple', 0.5, 40))
+                  ..add(Item('B', 'Bread', 2.0, 3))
+                  ..add(Item('C', 'Cheese', 6.0, 1))
+                  ..add(Item('D', 'Dates', 3.0, 3));
+                verify(inv.totalValue == 41.0, 'total value is 20 + 6 + 6 + 9 = 41, got ${inv.totalValue}');
+                verify(inv.lowStock(5).map((i) => i.sku).join(',') == 'C,B,D', 'low stock sorted by quantity then SKU');
+            - type: test
+              name: JSON round trip
+              code: |
+                final inv = Inventory()..add(Item('A', 'Apple', 0.5, 40))..add(Item('B', 'Bread', 2, 3));
+                final back = Inventory.fromJson(inv.toJson());
+                verify(back.items.length == 2 && back.find('B')!.price == 2.0 && back.find('A')!.quantity == 40, 'the inventory survives a JSON round trip');
+          hints:
+            - "toJson: `jsonEncode([for (final i in items) {'sku': i.sku, 'name': i.name, 'price': i.price, 'quantity': i.quantity}])`"
+            - "lowStock: `items.where((i) => i.quantity < threshold).toList()..sort((a, b) => a.quantity != b.quantity ? a.quantity.compareTo(b.quantity) : a.sku.compareTo(b.sku))`"
+          solution:
+            inventory.dart: |
+              import 'dart:convert';
+
+              class Item {
+                final String sku;
+                final String name;
+                double price;
+                int quantity;
+                Item(this.sku, this.name, this.price, [this.quantity = 0]);
+                double get value => price * quantity;
+              }
+
+              class Inventory {
+                final _items = <String, Item>{};
+
+                List<Item> get items => _items.values.toList();
+
+                void add(Item item) {
+                  if (_items.containsKey(item.sku)) throw ArgumentError('duplicate sku ${item.sku}');
+                  if (item.price < 0 || item.quantity < 0) throw ArgumentError('negative price or quantity');
+                  _items[item.sku] = item;
+                }
+
+                Item? find(String sku) => _items[sku];
+
+                Item _require(String sku) {
+                  final item = _items[sku];
+                  if (item == null) throw StateError('unknown sku');
+                  return item;
+                }
+
+                void restock(String sku, int amount) {
+                  final item = _require(sku);
+                  if (amount <= 0) throw ArgumentError('amount must be positive');
+                  item.quantity += amount;
+                }
+
+                void sell(String sku, int amount) {
+                  final item = _require(sku);
+                  if (amount <= 0) throw ArgumentError('amount must be positive');
+                  if (amount > item.quantity) throw StateError('not enough stock');
+                  item.quantity -= amount;
+                }
+
+                double get totalValue => _items.values.fold(0.0, (sum, i) => sum + i.value);
+
+                List<Item> lowStock(int threshold) => items.where((i) => i.quantity < threshold).toList()
+                  ..sort((a, b) => a.quantity != b.quantity ? a.quantity.compareTo(b.quantity) : a.sku.compareTo(b.sku));
+
+                String toJson() => jsonEncode([
+                      for (final i in items) {'sku': i.sku, 'name': i.name, 'price': i.price, 'quantity': i.quantity}
+                    ]);
+
+                static Inventory fromJson(String text) {
+                  final inv = Inventory();
+                  for (final raw in jsonDecode(text) as List) {
+                    final j = raw as Map<String, dynamic>;
+                    inv.add(Item(j['sku'] as String, j['name'] as String, (j['price'] as num).toDouble(), j['quantity'] as int));
+                  }
+                  return inv;
+                }
+              }
+        - title: The command loop
+          instructions: |
+            Write `main.dart`. Read commands from standard input until it ends:
+
+            | Command | Output |
+            |---|---|
+            | `add SKU PRICE QTY NAME...` | `added SKU` |
+            | `sell SKU N` / `restock SKU N` | `SKU now QTY` |
+            | `value` | `total value: X` (2 decimals) |
+            | `low N` | `low: SKU1, SKU2` or `low: none` |
+
+            The name is the rest of the line. On any `ArgumentError` or `StateError` print `error: ` followed by its message (`e.message`); for unparsable numbers or unknown commands print `error: bad command`.
+          checks:
+            - type: output
+              name: A session
+              stdin: "add P1 1.50 10 Blue pen\nadd N1 4 2 Spiral notebook\nsell P1 4\nsell N1 5\nrestock N1 1\nvalue\nlow 5\nadd P1 1 1 Duplicate\nfly away\n"
+              expect: "added P1\nadded N1\nP1 now 6\nerror: not enough stock\nN1 now 3\ntotal value: 21.00\nlow: N1\nerror: duplicate sku P1\nerror: bad command"
+          hints:
+            - "`final parts = line.split(' ');` For add, the name is `parts.sublist(4).join(' ')`; parse with `double.tryParse` / `int.tryParse` and treat null as a bad command."
+            - "Catch both error types: `on ArgumentError catch (e) { print('error: ${e.message}'); } on StateError catch (e) { print('error: ${e.message}'); }`"
+          solution:
+            main.dart: |
+              import 'dart:io';
+              import 'inventory.dart';
+
+              void main() {
+                final inv = Inventory();
+                String? line;
+                while ((line = stdin.readLineSync()) != null) {
+                  final parts = line!.trim().split(' ');
+                  try {
+                    switch (parts) {
+                      case ['add', final sku, final priceText, final qtyText, ...final nameParts] when nameParts.isNotEmpty:
+                        final price = double.tryParse(priceText);
+                        final qty = int.tryParse(qtyText);
+                        if (price == null || qty == null) {
+                          print('error: bad command');
+                          continue;
+                        }
+                        inv.add(Item(sku, nameParts.join(' '), price, qty));
+                        print('added $sku');
+                      case [final cmd && ('sell' || 'restock'), final sku, final nText]:
+                        final n = int.tryParse(nText);
+                        if (n == null) {
+                          print('error: bad command');
+                          continue;
+                        }
+                        if (cmd == 'sell') {
+                          inv.sell(sku, n);
+                        } else {
+                          inv.restock(sku, n);
+                        }
+                        print('$sku now ${inv.find(sku)!.quantity}');
+                      case ['value']:
+                        print('total value: ${inv.totalValue.toStringAsFixed(2)}');
+                      case ['low', final nText] when int.tryParse(nText) != null:
+                        final low = inv.lowStock(int.parse(nText));
+                        print('low: ${low.isEmpty ? 'none' : low.map((i) => i.sku).join(', ')}');
+                      default:
+                        print('error: bad command');
+                    }
+                  } on ArgumentError catch (e) {
+                    print('error: ${e.message}');
+                  } on StateError catch (e) {
+                    print('error: ${e.message}');
+                  }
+                }
+              }
+
+  - id: dart-project-quiz
+    kind: project
+    title: "Project: quiz engine"
+    objective: Model question types with a sealed class hierarchy and score answers with exhaustive pattern matching.
+    minutes: 70
+    project:
+      entry: main.dart
+      brief: |
+        You'll build the engine behind a quiz app. Questions come in three kinds — multiple choice, true/false and numeric answers with a tolerance — modelled as a **sealed** class so every `switch` over them must handle all three.
+
+        - `quiz.dart` — question types, checking answers and scoring
+        - `main.dart` — runs a quiz from standard input
+      files:
+        quiz.dart: |
+          // Milestones 1 and 2
+        main.dart: |
+          import 'dart:io';
+          import 'quiz.dart';
+
+          void main() {
+            // Milestone 3
+          }
+      steps:
+        - title: Question types
+          instructions: |
+            In `quiz.dart` write:
+
+            ```dart
+            sealed class Question {
+              final String prompt;
+              final int points;
+              Question(this.prompt, {this.points = 1});
+            }
+            class MultipleChoice extends Question { final List<String> options; final int correct; ... }
+            class TrueFalse extends Question { final bool answer; ... }
+            class Numeric extends Question { final double answer; final double tolerance; ... }
+            ```
+
+            Constructors: `MultipleChoice(super.prompt, this.options, this.correct, {super.points})`, `TrueFalse(super.prompt, this.answer, {super.points})` and `Numeric(super.prompt, this.answer, {this.tolerance = 0, super.points})`.
+
+            Then `bool isCorrect(Question q, String response)` using an **exhaustive switch** over `q`:
+
+            - MultipleChoice: the response is the option's **letter** (`a`, `b`, `c`… case-insensitive)
+            - TrueFalse: `true`/`t`/`yes` or `false`/`f`/`no` (case-insensitive); anything else is wrong
+            - Numeric: the response parses as a number within `tolerance` of the answer
+          checks:
+            - type: test
+              name: isCorrect
+              code: |
+                final mc = MultipleChoice('Capital of France?', ['Rome', 'Paris', 'Oslo'], 1);
+                verify(isCorrect(mc, 'b') && isCorrect(mc, 'B') && !isCorrect(mc, 'a') && !isCorrect(mc, 'z'), 'multiple choice answers by letter');
+                final tf = TrueFalse('Dart is compiled?', true);
+                verify(isCorrect(tf, 'yes') && isCorrect(tf, 'T') && !isCorrect(tf, 'no') && !isCorrect(tf, 'maybe'), 'true/false words');
+                final n = Numeric('Pi to 2 dp?', 3.14, tolerance: 0.005);
+                verify(isCorrect(n, '3.14') && isCorrect(n, ' 3.144 ') && !isCorrect(n, '3.2') && !isCorrect(n, 'pi'), 'numeric answers within tolerance');
+                verify(mc.points == 1 && Numeric('x', 1, points: 3).points == 3, 'points default to 1');
+          hints:
+            - "MultipleChoice: `final index = response.trim().toLowerCase().codeUnitAt(0) - 'a'.codeUnitAt(0);` — check the response isn't empty first."
+            - "`bool isCorrect(Question q, String response) => switch (q) { MultipleChoice() => ..., TrueFalse(:final answer) => ..., Numeric(:final answer, :final tolerance) => ... };`"
+          solution:
+            quiz.dart: |
+              sealed class Question {
+                final String prompt;
+                final int points;
+                Question(this.prompt, {this.points = 1});
+              }
+
+              class MultipleChoice extends Question {
+                final List<String> options;
+                final int correct;
+                MultipleChoice(super.prompt, this.options, this.correct, {super.points});
+              }
+
+              class TrueFalse extends Question {
+                final bool answer;
+                TrueFalse(super.prompt, this.answer, {super.points});
+              }
+
+              class Numeric extends Question {
+                final double answer;
+                final double tolerance;
+                Numeric(super.prompt, this.answer, {this.tolerance = 0, super.points});
+              }
+
+              bool? _parseBool(String s) => switch (s.trim().toLowerCase()) {
+                    'true' || 't' || 'yes' => true,
+                    'false' || 'f' || 'no' => false,
+                    _ => null,
+                  };
+
+              bool isCorrect(Question q, String response) {
+                final r = response.trim().toLowerCase();
+                return switch (q) {
+                  MultipleChoice(:final correct) => r.length == 1 && r.codeUnitAt(0) - 'a'.codeUnitAt(0) == correct,
+                  TrueFalse(:final answer) => _parseBool(r) == answer,
+                  Numeric(:final answer, :final tolerance) => switch (double.tryParse(r)) {
+                      final double v => (v - answer).abs() <= tolerance,
+                      null => false,
+                    },
+                };
+              }
+        - title: Scoring
+          instructions: |
+            Add to `quiz.dart`:
+
+            - `String render(Question q)` — the text shown to the player, using an exhaustive switch:
+              - MultipleChoice: the prompt, then one line per option like `  a) Rome`
+              - TrueFalse: `PROMPT (true/false)`
+              - Numeric: `PROMPT (number)`
+            - `class Result { final int score; final int maxScore; final List<int> wrong; ... double get percent; }` — `wrong` holds the indexes of questions answered wrongly; `percent` is `score / maxScore * 100` (0 if maxScore is 0)
+            - `Result grade(List<Question> questions, List<String> responses)` — missing responses count as wrong
+          checks:
+            - type: test
+              name: render
+              code: |
+                verify(render(MultipleChoice('Pick one', ['x', 'y'], 0)) == 'Pick one\n  a) x\n  b) y', 'multiple choice rendering');
+                verify(render(TrueFalse('Sky is blue', true)) == 'Sky is blue (true/false)', 'true/false rendering');
+                verify(render(Numeric('2+2', 4)) == '2+2 (number)', 'numeric rendering');
+            - type: test
+              name: grade
+              code: |
+                final qs = <Question>[TrueFalse('a', true), Numeric('b', 10, points: 3), MultipleChoice('c', ['x', 'y'], 1, points: 2)];
+                final r = grade(qs, ['yes', '9']);
+                verify(r.score == 1 && r.maxScore == 6, 'only the first is right: 1 of 6');
+                verify(r.wrong.join(',') == '1,2', 'questions 1 and 2 were wrong (2 was unanswered)');
+                verify((r.percent - 16.67).abs() < 0.01, 'percent is about 16.67');
+                verify(grade([], []).percent == 0, 'an empty quiz is 0 percent');
+          hints:
+            - "render MultipleChoice: build lines with `String.fromCharCode('a'.codeUnitAt(0) + i)` for the letters, then `join('\\n')`."
+            - "grade: loop over indexes; `final ok = i < responses.length && isCorrect(qs[i], responses[i]);`"
+          solution:
+            quiz.dart: |
+              sealed class Question {
+                final String prompt;
+                final int points;
+                Question(this.prompt, {this.points = 1});
+              }
+
+              class MultipleChoice extends Question {
+                final List<String> options;
+                final int correct;
+                MultipleChoice(super.prompt, this.options, this.correct, {super.points});
+              }
+
+              class TrueFalse extends Question {
+                final bool answer;
+                TrueFalse(super.prompt, this.answer, {super.points});
+              }
+
+              class Numeric extends Question {
+                final double answer;
+                final double tolerance;
+                Numeric(super.prompt, this.answer, {this.tolerance = 0, super.points});
+              }
+
+              bool? _parseBool(String s) => switch (s.trim().toLowerCase()) {
+                    'true' || 't' || 'yes' => true,
+                    'false' || 'f' || 'no' => false,
+                    _ => null,
+                  };
+
+              bool isCorrect(Question q, String response) {
+                final r = response.trim().toLowerCase();
+                return switch (q) {
+                  MultipleChoice(:final correct) => r.length == 1 && r.codeUnitAt(0) - 'a'.codeUnitAt(0) == correct,
+                  TrueFalse(:final answer) => _parseBool(r) == answer,
+                  Numeric(:final answer, :final tolerance) => switch (double.tryParse(r)) {
+                      final double v => (v - answer).abs() <= tolerance,
+                      null => false,
+                    },
+                };
+              }
+
+              String render(Question q) => switch (q) {
+                    MultipleChoice(:final prompt, :final options) => [
+                        prompt,
+                        for (var i = 0; i < options.length; i++) '  ${String.fromCharCode('a'.codeUnitAt(0) + i)}) ${options[i]}',
+                      ].join('\n'),
+                    TrueFalse(:final prompt) => '$prompt (true/false)',
+                    Numeric(:final prompt) => '$prompt (number)',
+                  };
+
+              class Result {
+                final int score;
+                final int maxScore;
+                final List<int> wrong;
+                Result(this.score, this.maxScore, this.wrong);
+                double get percent => maxScore == 0 ? 0 : score / maxScore * 100;
+              }
+
+              Result grade(List<Question> questions, List<String> responses) {
+                var score = 0, max = 0;
+                final wrong = <int>[];
+                for (var i = 0; i < questions.length; i++) {
+                  final q = questions[i];
+                  max += q.points;
+                  if (i < responses.length && isCorrect(q, responses[i])) {
+                    score += q.points;
+                  } else {
+                    wrong.add(i);
+                  }
+                }
+                return Result(score, max, wrong);
+              }
+        - title: Playing a quiz
+          instructions: |
+            Write `main.dart` to run this quiz, reading one answer per line from standard input:
+
+            1. `MultipleChoice('Which company created Dart?', ['Apple', 'Google', 'Microsoft'], 1)`
+            2. `TrueFalse('Dart supports null safety.', true)`
+            3. `Numeric('How many bits in a byte?', 8, points: 2)`
+
+            For each question print the rendered question, then `> correct` or `> wrong` after reading the answer. Finish with `Score: S/MAX (P%)` where P has no decimals (`toStringAsFixed(0)`). If input ends early, stop asking and grade what you have.
+          checks:
+            - type: output
+              name: Two right, one wrong
+              stdin: "b\nno\n8\n"
+              expect: "Which company created Dart?\n  a) Apple\n  b) Google\n  c) Microsoft\n> correct\nDart supports null safety. (true/false)\n> wrong\nHow many bits in a byte? (number)\n> correct\nScore: 3/4 (75%)"
+            - type: output
+              name: Input ends early
+              stdin: "b\n"
+              expect: "Which company created Dart?\n  a) Apple\n  b) Google\n  c) Microsoft\n> correct\nDart supports null safety. (true/false)\nScore: 1/4 (25%)"
+          hints:
+            - "Collect responses in a list as you go; when `stdin.readLineSync()` returns null, `break`."
+            - "At the end: `final r = grade(questions, responses); print('Score: ${r.score}/${r.maxScore} (${r.percent.toStringAsFixed(0)}%)');`"
+          solution:
+            main.dart: |
+              import 'dart:io';
+              import 'quiz.dart';
+
+              void main() {
+                final questions = <Question>[
+                  MultipleChoice('Which company created Dart?', ['Apple', 'Google', 'Microsoft'], 1),
+                  TrueFalse('Dart supports null safety.', true),
+                  Numeric('How many bits in a byte?', 8, points: 2),
+                ];
+                final responses = <String>[];
+                for (final q in questions) {
+                  print(render(q));
+                  final answer = stdin.readLineSync();
+                  if (answer == null) break;
+                  responses.add(answer);
+                  print(isCorrect(q, answer) ? '> correct' : '> wrong');
+                }
+                final r = grade(questions, responses);
+                print('Score: ${r.score}/${r.maxScore} (${r.percent.toStringAsFixed(0)}%)');
+              }
+
+  - id: dart-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 40
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "Which declaration can never be reassigned and must be known at compile time?"
+        choices: ["var", "final", "const", "late"]
+        answer: 2
+        explain: "const is a compile-time constant; final is set once at run time."
+      - q: "What is the result type of `5 / 2` in Dart?"
+        choices: ["int", "double", "num", "String"]
+        answer: 1
+        explain: "/ always returns a double; use ~/ for integer division."
+      - q: "What does `user?.name ?? 'guest'` give when user is null?"
+        choices: ["null", "It throws", "'guest'", "''"]
+        answer: 2
+        explain: "?. yields null, then ?? supplies the fallback."
+      - q: "Which keyword adds a mixin's members to a class?"
+        choices: ["extends", "implements", "with", "mixin"]
+        answer: 2
+        explain: "class A extends B with M."
+      - q: "What does `await Future.wait([a(), b()])` do?"
+        choices: ["Runs a then b", "Waits for both futures, which run concurrently", "Returns the first result", "Cancels both"]
+        answer: 1
+        explain: "Both are started before waiting."
+      - q: "Why doesn't a switch over a sealed class need a default case?"
+        choices: ["Sealed classes can't be switched on", "The compiler knows every subtype and checks they're all handled", "Defaults are deprecated", "It always needs one"]
+        answer: 1
+        explain: "That's exhaustiveness checking."
+      - q: "How do you emit values from an async* function?"
+        choices: ["return", "yield", "emit", "add"]
+        answer: 1
+        explain: "yield sends values to the stream's listeners."
+      - q: "What does `[for (final x in xs) if (x > 0) x * 2]` build?"
+        choices: ["A map", "A list of doubled positive values", "A set", "A compile error"]
+        answer: 1
+        explain: "Collection for and if work inside list literals."
+    tasks:
+      - title: Word frequencies
+        prompt: |
+          Write `List<(String, int)> topWords(String text, int n)` — lower-cased words (runs of letters a–z; use `RegExp(r'[a-z]+')` on the lower-cased text), counted, and the `n` most frequent returned as records `(word, count)`, highest first, ties alphabetical.
+        starter: |
+          void main() {
+          }
+        checks:
+          - type: test
+            name: topWords
+            code: |
+              final r = topWords('The cat and THE dog. The cat!', 3);
+              verify(r.length == 3 && r[0] == ('the', 3) && r[1] == ('cat', 2) && r[2] == ('and', 1), 'got $r');
+              verify(topWords('', 5).isEmpty, 'empty text gives no words');
+        hints:
+          - "Count into a map with `RegExp(r'[a-z]+').allMatches(text.toLowerCase())` and `m.group(0)!`."
+          - "Sort `counts.entries.toList()` by count descending, then key ascending, then map to records `(e.key, e.value)`."
+        solution: |
+          List<(String, int)> topWords(String text, int n) {
+            final counts = <String, int>{};
+            for (final m in RegExp(r'[a-z]+').allMatches(text.toLowerCase())) {
+              final w = m.group(0)!;
+              counts[w] = (counts[w] ?? 0) + 1;
+            }
+            final entries = counts.entries.toList()
+              ..sort((a, b) => b.value != a.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key));
+            return [for (final e in entries.take(n)) (e.key, e.value)];
+          }
+
+          void main() {
+          }
+      - title: Shopping cart
+        prompt: |
+          Write a class `Cart` with:
+
+          - `void add(String item, double price, [int qty = 1])` — adding an existing item increases its quantity (keeping the first price); throws `ArgumentError` if qty < 1 or price < 0
+          - `int get count` — the total number of units
+          - `double total({double discountPercent = 0})` — rounded to 2 decimals
+          - `Map<String, int> get quantities` — an unmodifiable map of item → quantity
+        starter: |
+          void main() {
+          }
+        checks:
+          - type: test
+            name: Cart behaviour
+            code: |
+              final c = Cart()..add('pen', 1.2, 3)..add('pad', 4.5)..add('pen', 9.99, 2);
+              verify(c.count == 7 && c.quantities['pen'] == 5, 'pen quantity grows to 5; 7 units in total');
+              verify(c.total() == 10.5 && c.total(discountPercent: 10) == 9.45, 'totals: 10.50, and 9.45 with 10% off');
+              var threw = false;
+              try { c.add('x', 1, 0); } on ArgumentError { threw = true; }
+              verify(threw, 'a zero quantity throws');
+              var unmodifiable = false;
+              try { c.quantities['hack'] = 1; } on UnsupportedError { unmodifiable = true; }
+              verify(unmodifiable, 'quantities cannot be modified from outside');
+        hints:
+          - "Keep two maps: `_prices` and `_qty`. `_prices.putIfAbsent(item, () => price);`"
+          - "Round with `double.parse(x.toStringAsFixed(2))`; return `Map.unmodifiable(_qty)`."
+        solution: |
+          class Cart {
+            final _prices = <String, double>{};
+            final _qty = <String, int>{};
+
+            void add(String item, double price, [int qty = 1]) {
+              if (qty < 1 || price < 0) throw ArgumentError('invalid quantity or price');
+              _prices.putIfAbsent(item, () => price);
+              _qty[item] = (_qty[item] ?? 0) + qty;
+            }
+
+            int get count => _qty.values.fold(0, (a, b) => a + b);
+
+            double total({double discountPercent = 0}) {
+              var sum = 0.0;
+              _qty.forEach((item, q) => sum += _prices[item]! * q);
+              return double.parse((sum * (1 - discountPercent / 100)).toStringAsFixed(2));
+            }
+
+            Map<String, int> get quantities => Map.unmodifiable(_qty);
+          }
+
+          void main() {
+          }
+      - title: Async retry
+        prompt: |
+          Write `Future<T> retry<T>(Future<T> Function() action, {int attempts = 3})` — calls `action`; if it throws, tries again, up to `attempts` times in total. Returns the first successful result; if every attempt fails, rethrows the **last** error.
+        starter: |
+          void main() {
+          }
+        checks:
+          - type: test
+            name: retry
+            code: |
+              var calls = 0;
+              final v = await retry(() async {
+                calls++;
+                if (calls < 3) throw StateError('fail $calls');
+                return 'ok';
+              });
+              verify(v == 'ok' && calls == 3, 'succeeds on the third attempt');
+              calls = 0;
+              Object? caught;
+              try {
+                await retry(() async { calls++; throw StateError('fail $calls'); }, attempts: 2);
+              } catch (e) {
+                caught = e;
+              }
+              verify(calls == 2 && caught is StateError && (caught as StateError).message == 'fail 2', 'after 2 failed attempts the last error is rethrown');
+        hints:
+          - "Loop `for (var i = 1; ; i++) { try { return await action(); } catch (e) { if (i >= attempts) rethrow; } }`"
+          - "`rethrow` keeps the original error and its stack trace."
+        solution: |
+          Future<T> retry<T>(Future<T> Function() action, {int attempts = 3}) async {
+            for (var i = 1;; i++) {
+              try {
+                return await action();
+              } catch (_) {
+                if (i >= attempts) rethrow;
+              }
+            }
+          }
+
+          void main() {
+          }

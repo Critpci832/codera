@@ -1,0 +1,21 @@
+id: dart
+language: dart
+title: Dart Programming
+description: Learn Dart, the language behind Flutter — sound null safety, functions and closures, collections, classes, mixins, enums, records and patterns, async code with Futures and Streams, and JSON — on the real Dart SDK.
+outcomes:
+  - Write clear, null-safe Dart programs
+  - Use functions, closures and Dart's rich collection operations
+  - Model data with classes, mixins, enums, records and patterns
+  - Write asynchronous code with Future, async/await and Streams
+  - Read and write files and JSON
+  - Build complete programs such as an inventory manager and a quiz game — a solid base for Flutter
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-functions.yaml
+  - 04-collections.yaml
+  - 05-null-safety.yaml
+  - 06-classes.yaml
+  - 07-async.yaml
+  - 08-files-json.yaml
+  - 09-projects.yaml

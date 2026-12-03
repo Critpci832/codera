@@ -1,0 +1,409 @@
+id: dart-collections
+title: Collections
+level: intermediate
+summary: List, Set and Map, collection literals with if, for and spread, and the iterable methods map, where, fold, any and every.
+lessons:
+  - id: dart-lists
+    kind: lesson
+    title: Lists
+    objective: Create, change and loop over lists.
+    minutes: 14
+    body: |
+      A `List` is an ordered collection, indexed from 0:
+
+      ```dart
+      final fruits = ['apple', 'banana'];      // List<String>
+      fruits.add('cherry');
+      fruits.insert(0, 'kiwi');
+      fruits.remove('banana');                 // by value
+      fruits.removeAt(0);                      // by index
+      print(fruits.length);                    // 2
+      print(fruits.first);                     // apple
+      print(fruits.last);
+      print(fruits.contains('cherry'));        // true
+      print(fruits.indexOf('cherry'));         // 1
+      fruits.sort();
+      ```
+
+      `final` stops the *variable* from being reassigned, but the list itself can still change. A `const` list can't change at all.
+
+      **Collection literals** can contain `if`, `for` and the spread operator `...`:
+
+      ```dart
+      final base = [1, 2];
+      final more = [...base, 3, if (includeFour) 4, for (var i = 5; i <= 6; i++) i];
+      ```
+
+      Sublists: `list.sublist(1, 3)`, `list.take(2)`, `list.skip(1)`, `list.reversed`.
+    example:
+      code: |
+        void main() {
+          final scores = [72, 95, 64, 88];
+          scores.add(79);
+          scores.sort((a, b) => b.compareTo(a));        // descending
+          print('Top 3: ${scores.take(3).toList()}');
+
+          final bonus = true;
+          final all = [0, ...scores, if (bonus) 100];
+          print(all);
+
+          final squares = [for (var i = 1; i <= 5; i++) i * i];
+          print(squares);
+          print('Sum: ${squares.reduce((a, b) => a + b)}');
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `List<int> runningTotals(List<int> values)` — `[3, 1, 4]` → `[3, 4, 8]`
+        - `List<T> chunk<T>(List<T> items, int size)` — splits into lists of at most `size`: `chunk([1,2,3,4,5], 2)` → `[[1,2],[3,4],[5]]`
+        - `List<int> mergeSorted(List<int> a, List<int> b)` — both lists are sorted; return all elements sorted, by walking both lists (don't just concatenate and sort)
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: runningTotals and chunk
+          code: |
+            verify(runningTotals([3, 1, 4]).join(',') == '3,4,8', '[3, 1, 4] -> [3, 4, 8]');
+            verify(runningTotals([]).isEmpty, 'an empty list gives an empty list');
+            verify(chunk([1, 2, 3, 4, 5], 2).toString() == '[[1, 2], [3, 4], [5]]', 'chunk by 2');
+            verify(chunk(['a'], 3).toString() == '[[a]]', 'a short list gives one chunk');
+        - type: test
+          name: mergeSorted
+          code: |
+            verify(mergeSorted([1, 4, 9], [2, 3, 10]).join(',') == '1,2,3,4,9,10', 'merged result');
+            verify(mergeSorted([], [5, 6]).join(',') == '5,6', 'merging with an empty list');
+      hints:
+        - "chunk: `for (var i = 0; i < items.length; i += size) result.add(items.sublist(i, (i + size).clamp(0, items.length)));` — or use `min` from dart:math."
+        - "mergeSorted: two indexes `i` and `j`; while both are in range, add the smaller and advance it; then add what's left with `addAll(a.sublist(i))`."
+      solution: |
+        List<int> runningTotals(List<int> values) {
+          var sum = 0;
+          return [for (final v in values) sum += v];
+        }
+
+        List<T> chunk<T>(List<T> items, int size) {
+          final result = <List<T>>[];
+          for (var i = 0; i < items.length; i += size) {
+            final end = i + size < items.length ? i + size : items.length;
+            result.add(items.sublist(i, end));
+          }
+          return result;
+        }
+
+        List<int> mergeSorted(List<int> a, List<int> b) {
+          final out = <int>[];
+          var i = 0, j = 0;
+          while (i < a.length && j < b.length) {
+            if (a[i] <= b[j]) {
+              out.add(a[i++]);
+            } else {
+              out.add(b[j++]);
+            }
+          }
+          out
+            ..addAll(a.sublist(i))
+            ..addAll(b.sublist(j));
+          return out;
+        }
+
+        void main() {
+        }
+      wrong:
+        - |
+          List<int> runningTotals(List<int> values) => values;
+          List<T> chunk<T>(List<T> items, int size) => [items];
+          List<int> mergeSorted(List<int> a, List<int> b) => [...a, ...b];
+          void main() {}
+
+  - id: dart-maps-sets
+    kind: lesson
+    title: Maps and Sets
+    objective: Store key–value pairs in maps and unique values in sets.
+    minutes: 14
+    body: |
+      A **Map** connects keys to values:
+
+      ```dart
+      final stock = <String, int>{'apples': 12, 'pears': 4};
+      stock['kiwis'] = 7;                    // add or overwrite
+      print(stock['apples']);                // 12
+      print(stock['plums']);                 // null — missing keys give null
+      stock.update('pears', (v) => v + 1);
+      stock.remove('kiwis');
+      print(stock.containsKey('pears'));
+      for (final entry in stock.entries) {
+        print('${entry.key}: ${entry.value}');
+      }
+      ```
+
+      Because a lookup can be `null`, `stock['apples']` has type `int?`. Counting is a classic pattern:
+
+      ```dart
+      counts[word] = (counts[word] ?? 0) + 1;
+      ```
+
+      A **Set** holds unique values, with fast `contains`:
+
+      ```dart
+      final seen = <String>{};
+      seen.add('a');
+      seen.add('a');              // ignored
+      print(seen.length);         // 1
+      final common = {1, 2, 3}.intersection({2, 3, 4});   // {2, 3}
+      ```
+
+      Map literals use `{key: value}`, set literals use `{value}`; an empty `{}` is a Map, so write `<String>{}` for an empty set.
+    example:
+      code: |
+        void main() {
+          const text = 'the quick brown fox jumps over the lazy dog the end';
+          final counts = <String, int>{};
+          for (final word in text.split(' ')) {
+            counts[word] = (counts[word] ?? 0) + 1;
+          }
+          final keys = counts.keys.toList()..sort();
+          for (final k in keys) {
+            if (counts[k]! > 1) print('$k: ${counts[k]}');
+          }
+
+          final letters = text.replaceAll(' ', '').split('').toSet();
+          print('${letters.length} different letters');
+          print({'a', 'b', 'c'}.difference({'b'}));
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `Map<String, int> wordCounts(String text)` — counts lower-cased words; words are separated by spaces, and leading/trailing punctuation `.,!?` is removed; empty words are skipped
+        - `Map<String, List<String>> groupByInitial(List<String> words)` — groups words by their first letter (upper-cased), keeping the original order; empty words are skipped
+        - `Set<String> commonInterests(Map<String, Set<String>> people)` — interests shared by **everyone** (empty set if there are no people)
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: wordCounts
+          code: |
+            final c = wordCounts('The cat. The DOG, the cat!');
+            verify(c['the'] == 3 && c['cat'] == 2 && c['dog'] == 1 && c.length == 3, 'the x3, cat x2, dog x1');
+        - type: test
+          name: groupByInitial
+          code: |
+            final g = groupByInitial(['apple', 'Avocado', '', 'banana', 'blueberry', 'cherry']);
+            verify(g['A']?.join(',') == 'apple,Avocado' && g['B']?.join(',') == 'banana,blueberry' && g.length == 3, 'grouped by upper-case initial, in order');
+        - type: test
+          name: commonInterests
+          code: |
+            final c = commonInterests({'ada': {'chess', 'code', 'tea'}, 'bo': {'code', 'tea'}, 'cy': {'tea', 'code', 'golf'}});
+            verify(c.length == 2 && c.containsAll({'code', 'tea'}), 'everyone shares code and tea');
+            verify(commonInterests({}).isEmpty, 'no people means no common interests');
+      hints:
+        - "Strip punctuation with a RegExp: `word.replaceAll(RegExp(r'^[.,!?]+|[.,!?]+$'), '')`."
+        - "commonInterests: start from the first person's set and `intersection` it with each other set: `people.values.reduce((a, b) => a.intersection(b))`."
+      solution: |
+        Map<String, int> wordCounts(String text) {
+          final counts = <String, int>{};
+          for (final raw in text.toLowerCase().split(' ')) {
+            final word = raw.replaceAll(RegExp(r'^[.,!?]+|[.,!?]+$'), '');
+            if (word.isEmpty) continue;
+            counts[word] = (counts[word] ?? 0) + 1;
+          }
+          return counts;
+        }
+
+        Map<String, List<String>> groupByInitial(List<String> words) {
+          final groups = <String, List<String>>{};
+          for (final w in words) {
+            if (w.isEmpty) continue;
+            groups.putIfAbsent(w[0].toUpperCase(), () => []).add(w);
+          }
+          return groups;
+        }
+
+        Set<String> commonInterests(Map<String, Set<String>> people) {
+          if (people.isEmpty) return {};
+          return people.values.reduce((a, b) => a.intersection(b));
+        }
+
+        void main() {
+        }
+      wrong:
+        - |
+          Map<String, int> wordCounts(String text) { final c = <String, int>{}; for (final w in text.split(' ')) { c[w] = (c[w] ?? 0) + 1; } return c; }
+          Map<String, List<String>> groupByInitial(List<String> words) { final g = <String, List<String>>{}; for (final w in words) { if (w.isEmpty) continue; g.putIfAbsent(w[0], () => []).add(w); } return g; }
+          Set<String> commonInterests(Map<String, Set<String>> people) => people.isEmpty ? {} : people.values.expand((s) => s).toSet();
+          void main() {}
+
+  - id: dart-iterables
+    kind: lesson
+    title: Transforming collections
+    objective: Use map, where, fold, any, every, expand and sorting with comparators.
+    minutes: 15
+    body: |
+      Lists, sets and map views are **iterables**, with powerful methods that take functions:
+
+      ```dart
+      final prices = [4.5, 12.0, 7.25, 30.0];
+
+      prices.where((p) => p > 5);                 // filter
+      prices.map((p) => p * 1.2);                 // transform each
+      prices.fold<double>(0, (sum, p) => sum + p);// combine into one value
+      prices.any((p) => p > 25);                  // true if at least one matches
+      prices.every((p) => p > 0);                 // true if all match
+      prices.firstWhere((p) => p > 10, orElse: () => -1);
+      [[1, 2], [3]].expand((l) => l);             // flatten: 1, 2, 3
+      ```
+
+      `map` and `where` are **lazy** — they return an `Iterable` that computes values when you loop over it. Call `.toList()` or `.toSet()` to get a concrete collection.
+
+      Sorting with a comparator (negative, zero or positive):
+
+      ```dart
+      people.sort((a, b) => a.age.compareTo(b.age));            // by age
+      people.sort((a, b) => b.score.compareTo(a.score));        // by score, descending
+      ```
+
+      Chains read like a description of what you want:
+
+      ```dart
+      final names = users.where((u) => u.active).map((u) => u.name).toList()..sort();
+      ```
+    example:
+      code: |
+        void main() {
+          final orders = [
+            (customer: 'ada', total: 30.0, paid: true),
+            (customer: 'bo', total: 75.5, paid: false),
+            (customer: 'ada', total: 12.0, paid: false),
+            (customer: 'cy', total: 99.0, paid: true),
+          ];
+
+          final unpaid = orders.where((o) => !o.paid).toList();
+          final owed = unpaid.fold<double>(0, (sum, o) => sum + o.total);
+          print('${unpaid.length} unpaid orders, owed ${owed.toStringAsFixed(2)}');
+          print('Any over 90? ${orders.any((o) => o.total > 90)}');
+
+          final byTotal = [...orders]..sort((a, b) => b.total.compareTo(a.total));
+          print(byTotal.map((o) => '${o.customer}:${o.total}').join(' '));
+          print(orders.map((o) => o.customer).toSet());
+        }
+    exercise:
+      prompt: |
+        Using iterable methods (not hand-written loops), write:
+
+        - `double averageOf(List<num> values)` — 0 for an empty list
+        - `List<String> topScorers(Map<String, int> scores, int n)` — the names of the `n` highest scores, highest first; ties alphabetical
+        - `bool allUnique(List<Object> items)`
+        - `Map<bool, List<int>> partitionEven(List<int> numbers)` — `{true: [evens...], false: [odds...]}` in their original order
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: averageOf and allUnique
+          code: |
+            verify(averageOf([2, 4, 9]) == 5 && averageOf([]) == 0, 'average of 2, 4, 9 is 5; empty is 0');
+            verify(allUnique([1, 2, 3]) && !allUnique(['a', 'b', 'a']), 'allUnique detects repeats');
+        - type: test
+          name: topScorers
+          code: |
+            final top = topScorers({'zoe': 80, 'al': 95, 'bea': 80, 'cy': 60}, 3);
+            verify(top.join(',') == 'al,bea,zoe', 'expected al, bea, zoe but got ${top.join(',')}');
+        - type: test
+          name: partitionEven
+          code: |
+            final p = partitionEven([1, 2, 3, 4, 6, 7]);
+            verify(p[true]!.join(',') == '2,4,6' && p[false]!.join(',') == '1,3,7', 'evens and odds in order');
+      hints:
+        - "averageOf: `values.isEmpty ? 0 : values.fold<num>(0, (a, b) => a + b) / values.length`. allUnique: compare `items.toSet().length` with `items.length`."
+        - "topScorers: `final entries = scores.entries.toList()..sort((a, b) => b.value != a.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key));` then `entries.take(n).map((e) => e.key).toList()`."
+      solution: |
+        double averageOf(List<num> values) =>
+            values.isEmpty ? 0 : values.fold<num>(0, (a, b) => a + b) / values.length;
+
+        List<String> topScorers(Map<String, int> scores, int n) {
+          final entries = scores.entries.toList()
+            ..sort((a, b) => b.value != a.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key));
+          return entries.take(n).map((e) => e.key).toList();
+        }
+
+        bool allUnique(List<Object> items) => items.toSet().length == items.length;
+
+        Map<bool, List<int>> partitionEven(List<int> numbers) => {
+              true: numbers.where((n) => n.isEven).toList(),
+              false: numbers.where((n) => n.isOdd).toList(),
+            };
+
+        void main() {
+        }
+      wrong:
+        - |
+          double averageOf(List<num> values) => values.fold<num>(0, (a, b) => a + b) / values.length;
+          List<String> topScorers(Map<String, int> scores, int n) { final e = scores.entries.toList()..sort((a, b) => b.value.compareTo(a.value)); return e.take(n).map((x) => x.key).toList(); }
+          bool allUnique(List<Object> items) => items.toSet().length == items.length;
+          Map<bool, List<int>> partitionEven(List<int> numbers) => {true: numbers.where((n) => n.isEven).toList(), false: numbers.where((n) => n.isOdd).toList()};
+          void main() {}
+
+  - id: dart-predict-collections
+    kind: predict
+    title: "Predict: collections"
+    objective: Trace list, set and map operations.
+    minutes: 6
+    body: Predict each line of output.
+    predict:
+      code: |
+        void main() {
+          final a = [3, 1, 2];
+          final b = a;
+          b.add(4);
+          print(a.length);
+
+          final c = [...a]..sort();
+          print('$a $c');
+
+          final m = {'x': 1};
+          m['y'] = (m['y'] ?? 10) + 1;
+          print(m);
+
+          final s = {1, 2, 3};
+          print(s.add(2));
+          print([1, 2, 3, 4].where((n) => n.isEven).map((n) => n * 10).toList());
+          print([1, 2, 3].fold<int>(100, (acc, n) => acc - n));
+        }
+      explain: |
+        - `b` is the same list as `a`, so adding through `b` changes `a`: length **4**.
+        - `[...a]` copies, so sorting `c` leaves `a` alone: **[3, 1, 2, 4] [1, 2, 3, 4]**.
+        - `m['y']` is missing, so `?? 10` gives 10, plus 1: **{x: 1, y: 11}**.
+        - Adding a value that's already in a set returns **false**.
+        - Evens 2 and 4, times 10: **[20, 40]**.
+        - fold starts at 100 and subtracts each element: **94**.
+
+  - id: dart-quiz-collections
+    kind: quiz
+    title: "Quiz: collections"
+    objective: Check your understanding of Dart collections.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What is the type of `map['missing']` for a `Map<String, int>`?"
+        choices: ["int", "int?", "String", "It throws"]
+        answer: 1
+        explain: "Lookups return null for missing keys."
+      - q: "What does `{}` create on its own?"
+        choices: ["An empty Set", "An empty Map", "An empty List", "A compile error"]
+        answer: 1
+        explain: "Write <String>{} for an empty set."
+      - q: "What does `[...a, ...b]` do?"
+        choices: ["Nests the lists", "Creates a new list with the elements of a then b", "Compares them", "Sorts them"]
+        answer: 1
+        explain: "The spread operator inserts all elements."
+      - q: "Why call `.toList()` after `.where(...)`?"
+        choices: ["where returns a lazy Iterable", "It's required for printing", "It sorts the results", "It removes duplicates"]
+        answer: 0
+        explain: "Iterables are computed when iterated; toList stores the results."
+      - q: "What does `final list = [1, 2]; list.add(3);` do?"
+        choices: ["Compile error — the list is final", "Adds 3 — final stops reassignment, not modification", "Throws at run time", "Creates a new list"]
+        answer: 1
+        explain: "Use const (or List.unmodifiable) for an unchangeable list."

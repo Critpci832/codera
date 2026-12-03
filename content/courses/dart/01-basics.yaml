@@ -1,0 +1,473 @@
+id: dart-basics
+title: Dart basics
+level: beginner
+summary: main and print, variables with var, final and const, numbers, strings and interpolation, and reading input.
+lessons:
+  - id: dart-hello
+    kind: lesson
+    title: Hello, Dart
+    objective: Write and run a Dart program with main and print.
+    minutes: 9
+    body: |
+      Dart is a modern language from Google. It's best known as the language of **Flutter**, which builds apps for phones, desktop and the web from one codebase — but it's a great general-purpose language too. CODERA runs your code on the real **Dart SDK**.
+
+      Every Dart program starts in a function called `main`:
+
+      ```dart
+      void main() {
+        print('Hello, world!');
+      }
+      ```
+
+      - `void` means `main` doesn't return a value.
+      - `print(...)` writes a line of output.
+      - Strings can use single `'...'` or double `"..."` quotes — Dart style prefers single quotes.
+      - Statements end with a semicolon.
+      - Dart code is usually indented with **2 spaces**.
+    example:
+      code: |
+        void main() {
+          // Comments start with //
+          print('Hello, world!');
+          print('Dart powers Flutter apps.');
+          print(6 * 7);
+        }
+    terms:
+      - { term: main, meaning: "The function where every Dart program starts." }
+      - { term: print, meaning: "Writes a value followed by a newline." }
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from Dart!
+        3 x 4 = 12
+        Let's build something.
+        ```
+
+        Let Dart calculate the `12`.
+      starter: |
+        void main() {
+
+        }
+      checks:
+        - { type: output, name: Prints the three lines, expect: "Hello from Dart!\n3 x 4 = 12\nLet's build something." }
+        - { type: source, name: Calculates 3 * 4, pattern: "3\\s*\\*\\s*4", message: "Let Dart work out 3 * 4 rather than typing 12." }
+      hints:
+        - "Use one `print(...)` per line."
+        - "Interpolation puts an expression inside a string: `print('3 x 4 = ${3 * 4}');` — and use double quotes (or `\\'`) for the line containing an apostrophe."
+      solution: |
+        void main() {
+          print('Hello from Dart!');
+          print('3 x 4 = ${3 * 4}');
+          print("Let's build something.");
+        }
+      wrong:
+        - |
+          void main() {
+            print('Hello from Dart!');
+            print('3 x 4 = 12');
+            print("Let's build something.");
+          }
+
+  - id: dart-variables
+    kind: lesson
+    title: var, final and const
+    objective: Declare variables and choose between var, final and const.
+    minutes: 13
+    body: |
+      Dart is **statically typed**, but it can usually infer types for you:
+
+      ```dart
+      var city = 'Oslo';        // inferred as String
+      int population = 709000;  // or state the type explicitly
+      double area = 454.0;
+      bool isCapital = true;
+      ```
+
+      Choose how a variable can change:
+
+      - `var` (or a type) — can be reassigned.
+      - `final` — assigned **once**, at run time: `final now = DateTime.now();`
+      - `const` — a **compile-time constant**: `const maxPlayers = 4;`
+
+      Good Dart style: use `final` for anything that doesn't need to change (which is most things), `const` for fixed values known in advance, and `var` only when the variable really changes.
+
+      A variable's type never changes: after `var city = 'Oslo';`, `city = 3;` is a compile error.
+
+      Names use **lowerCamelCase**: `totalPrice`, `isReady`.
+    example:
+      code: |
+        const vatRate = 0.25;
+        void main() {
+          final item = 'Headphones';
+          var price = 80.0;
+          price = price * (1 + vatRate);
+          final inStock = 12;
+          print('$item cost $price with VAT');
+          print('In stock: $inStock');
+          print(price.runtimeType);
+        }
+    mistakes:
+      - { mistake: "Reassigning a final variable", fix: "final variables can be set only once. Use var if it must change." }
+      - { mistake: "Using const for a value computed at run time", fix: "const needs a value known when compiling. Use final for things like DateTime.now()." }
+    exercise:
+      prompt: |
+        Inside `main`, declare:
+
+        - a `const` called `taxRate` with the value `0.2`
+        - a `final` called `product` set to `'Keyboard'`
+        - a `var` called `quantity` set to `2`, then increase it by `3`
+        - a `final` called `unitPrice` set to `45.0`
+
+        Print:
+
+        ```
+        Keyboard x 5
+        Total with tax: 270.0
+        ```
+      starter: |
+        void main() {
+
+        }
+      checks:
+        - { type: output, name: Prints the order, expect: "Keyboard x 5\nTotal with tax: 270.0" }
+        - { type: source, name: Uses const for the tax rate, pattern: "const\\s+(double\\s+)?taxRate\\s*=", message: "Declare taxRate with const." }
+        - { type: source, name: Uses final for the product, pattern: "final\\s+(String\\s+)?product\\s*=", message: "Declare product with final." }
+        - { type: source, name: Uses var for the quantity, pattern: "var\\s+quantity\\s*=", message: "Declare quantity with var because it changes." }
+      hints:
+        - "`quantity += 3;` increases it."
+        - "Total with tax: `unitPrice * quantity * (1 + taxRate)` — printed with interpolation `${...}`."
+      solution: |
+        void main() {
+          const taxRate = 0.2;
+          final product = 'Keyboard';
+          var quantity = 2;
+          quantity += 3;
+          final unitPrice = 45.0;
+          print('$product x $quantity');
+          print('Total with tax: ${unitPrice * quantity * (1 + taxRate)}');
+        }
+      wrong:
+        - |
+          void main() {
+            const taxRate = 0.2;
+            final product = 'Keyboard';
+            var quantity = 2;
+            final unitPrice = 45.0;
+            print('$product x $quantity');
+            print('Total with tax: ${unitPrice * quantity * (1 + taxRate)}');
+          }
+
+  - id: dart-numbers-strings
+    kind: lesson
+    title: Numbers and strings
+    objective: Calculate with int and double and work with strings.
+    minutes: 15
+    body: |
+      Dart has `int` (whole numbers) and `double` (fractional numbers); both are `num`s.
+
+      ```dart
+      print(7 / 2);     // 3.5 — / always gives a double
+      print(7 ~/ 2);    // 3   — ~/ is integer division
+      print(7 % 2);     // 1   — remainder
+      print(2.5.round());          // 3
+      print(3.14159.toStringAsFixed(2));   // '3.14'
+      ```
+
+      Strings:
+
+      ```dart
+      final name = 'Ada Lovelace';
+      print(name.length);            // 12
+      print(name.toUpperCase());
+      print(name.contains('Love'));  // true
+      print(name.split(' '));        // [Ada, Lovelace]
+      print(name.substring(0, 3));   // Ada
+      print(name[0]);                // A
+      ```
+
+      **Interpolation**: `'$name'` for a variable, `'${expression}'` for anything else: `'${name.length} letters'`.
+
+      Converting: `int.parse('42')`, `double.parse('3.5')`, `42.toString()`. `int.tryParse('abc')` returns `null` instead of throwing.
+
+      Strings are **immutable**; methods like `toUpperCase()` return new strings.
+    example:
+      code: |
+        void main() {
+          final seconds = 3725;
+          final hours = seconds ~/ 3600;
+          final minutes = seconds % 3600 ~/ 60;
+          print('${hours}h ${minutes}m ${seconds % 60}s');
+
+          final price = 19.999;
+          print('Price: ${price.toStringAsFixed(2)}');
+          print(10 / 4);
+
+          final title = 'the dart programming language';
+          final words = title.split(' ');
+          print('${words.length} words, longest: ${words.reduce((a, b) => a.length >= b.length ? a : b)}');
+          print(title.replaceAll(' ', '-'));
+          print(int.tryParse('12a') ?? 'not a number');
+        }
+    exercise:
+      prompt: |
+        Complete `main` so that, for `final fullName = '  grace brewster hopper ';`, it prints:
+
+        ```
+        Name: Grace Brewster Hopper
+        Initials: G.B.H.
+        Letters: 19
+        Average word length: 6.33
+        ```
+
+        Trim the name, capitalise each word, count letters (not spaces) and show the average word length with 2 decimals.
+      starter: |
+        void main() {
+          final fullName = '  grace brewster hopper ';
+
+        }
+      checks:
+        - { type: output, name: Prints the summary, expect: "Name: Grace Brewster Hopper\nInitials: G.B.H.\nLetters: 19\nAverage word length: 6.33" }
+      hints:
+        - "`final words = fullName.trim().split(' ');` then capitalise with `w[0].toUpperCase() + w.substring(1)`."
+        - "Letters: add up `w.length` for each word. Average: `(letters / words.length).toStringAsFixed(2)`."
+      solution: |
+        void main() {
+          final fullName = '  grace brewster hopper ';
+          final words = fullName.trim().split(' ');
+          final capitalised = [for (final w in words) w[0].toUpperCase() + w.substring(1)];
+          final initials = [for (final w in capitalised) '${w[0]}.'].join();
+          var letters = 0;
+          for (final w in words) {
+            letters += w.length;
+          }
+          print('Name: ${capitalised.join(' ')}');
+          print('Initials: $initials');
+          print('Letters: $letters');
+          print('Average word length: ${(letters / words.length).toStringAsFixed(2)}');
+        }
+      wrong:
+        - |
+          void main() {
+            final fullName = '  grace brewster hopper ';
+            final words = fullName.trim().split(' ');
+            print('Name: ${words.join(' ')}');
+            print('Initials: G.B.H.');
+            print('Letters: ${fullName.length}');
+            print('Average word length: ${fullName.length ~/ words.length}');
+          }
+
+  - id: dart-input
+    kind: lesson
+    title: Reading input
+    objective: Read lines with stdin.readLineSync and convert them safely.
+    minutes: 13
+    body: |
+      To read input, import `dart:io` and use `stdin.readLineSync()`:
+
+      ```dart
+      import 'dart:io';
+
+      void main() {
+        stdout.write('Your name: ');            // like print, but no newline
+        final name = stdin.readLineSync() ?? '';
+        print('Hello, $name!');
+      }
+      ```
+
+      `readLineSync()` returns a `String?` — it's `null` when the input has ended. The `??` operator supplies a default for `null`. (You'll learn all about `?` types in the null-safety module.)
+
+      Input is always text. Convert with `int.tryParse`, which returns `null` for invalid text:
+
+      ```dart
+      final age = int.tryParse(stdin.readLineSync() ?? '');
+      if (age == null) {
+        print('Please enter a whole number');
+      } else {
+        print('Next year: ${age + 1}');
+      }
+      ```
+
+      When you press **Run**, type into the input box under the console.
+    example:
+      code: |
+        import 'dart:io';
+
+        void main() {
+          stdout.write('Distance in km: ');
+          final km = double.tryParse(stdin.readLineSync() ?? '');
+          if (km == null) {
+            print('That is not a number.');
+          } else {
+            print('$km km is ${(km * 0.621371).toStringAsFixed(2)} miles');
+          }
+        }
+      stdin: "10\n"
+    exercise:
+      prompt: |
+        Read two whole numbers (one per line, no prompts). Print their sum and the result of integer division and remainder:
+
+        ```
+        17 + 5 = 22
+        17 ~/ 5 = 3 remainder 2
+        ```
+
+        If the second number is 0, print `Cannot divide by zero` instead of the second line. If either line isn't a whole number, print only `Invalid input`.
+      starter: |
+        import 'dart:io';
+
+        void main() {
+
+        }
+      checks:
+        - { type: output, name: "17 and 5", stdin: "17\n5\n", expect: "17 + 5 = 22\n17 ~/ 5 = 3 remainder 2" }
+        - { type: output, name: "Divide by zero", stdin: "4\n0\n", expect: "4 + 0 = 4\nCannot divide by zero" }
+        - { type: output, name: "Invalid", stdin: "4\nfive\n", expect: "Invalid input" }
+      hints:
+        - "`final a = int.tryParse(stdin.readLineSync() ?? '');` and the same for `b`. Check `if (a == null || b == null)` first."
+        - "Inside the else, Dart knows a and b aren't null, so `a + b` works."
+      solution: |
+        import 'dart:io';
+
+        void main() {
+          final a = int.tryParse(stdin.readLineSync() ?? '');
+          final b = int.tryParse(stdin.readLineSync() ?? '');
+          if (a == null || b == null) {
+            print('Invalid input');
+            return;
+          }
+          print('$a + $b = ${a + b}');
+          if (b == 0) {
+            print('Cannot divide by zero');
+          } else {
+            print('$a ~/ $b = ${a ~/ b} remainder ${a % b}');
+          }
+        }
+      wrong:
+        - |
+          import 'dart:io';
+
+          void main() {
+            final a = int.parse(stdin.readLineSync() ?? '0');
+            final b = int.parse(stdin.readLineSync() ?? '0');
+            print('$a + $b = ${a + b}');
+            print('$a ~/ $b = ${a ~/ b} remainder ${a % b}');
+          }
+
+  - id: dart-predict-basics
+    kind: predict
+    title: "Predict: numbers and strings"
+    objective: Trace Dart's number operators and string methods.
+    minutes: 6
+    body: Predict every line before running.
+    predict:
+      code: |
+        void main() {
+          print(9 / 2);
+          print(9 ~/ 2);
+          print(-9 ~/ 2);
+          print(9 % 4);
+          print(2 + 3 * 4);
+          print('ab' * 3);
+          print('Dart'.toLowerCase().contains('art'));
+          print('${1 + 1}' + '1');
+          print((2.5).round() + (3.5).round());
+        }
+      explain: |
+        - `/` always gives a double: **4.5**. `~/` is integer division: **4**; for negatives it truncates towards zero: **-4**.
+        - `9 % 4` is **1**; multiplication first: **14**.
+        - Strings can be repeated with `*`: **ababab**.
+        - `'dart'.contains('art')` is **true**.
+        - `'${1 + 1}'` is `'2'`, joined with `'1'`: **21**.
+        - `round()` rounds halves away from zero: 3 + 4 = **7**.
+
+  - id: dart-receipt
+    kind: challenge
+    title: "Challenge: tip calculator"
+    objective: Combine input, parsing, arithmetic and formatting.
+    minutes: 12
+    body: Validate the input before calculating, and format money with toStringAsFixed.
+    exercise:
+      prompt: |
+        Read a bill amount (may have decimals), a tip percentage (whole number) and the number of people (whole number), one per line. Print:
+
+        ```
+        Tip: 9.00
+        Total: 69.00
+        Each: 23.00
+        ```
+
+        for `60`, `15`, `3`. If any value is invalid (not a number, a negative bill or tip, or fewer than 1 person), print only `Invalid input`.
+      starter: |
+        import 'dart:io';
+
+        void main() {
+
+        }
+      checks:
+        - { type: output, name: "60, 15%, 3 people", stdin: "60\n15\n3\n", expect: "Tip: 9.00\nTotal: 69.00\nEach: 23.00" }
+        - { type: output, name: "84.5, 10%, 2 people", stdin: "84.5\n10\n2\n", expect: "Tip: 8.45\nTotal: 92.95\nEach: 46.48" }
+        - { type: output, name: "Zero people", stdin: "50\n10\n0\n", expect: "Invalid input" }
+        - { type: output, name: "Bad number", stdin: "fifty\n10\n2\n", expect: "Invalid input" }
+      hints:
+        - "Parse with `double.tryParse` and `int.tryParse`, then check for null and the ranges in one `if`."
+        - "`final tip = bill * percent / 100;` and print with `.toStringAsFixed(2)`."
+      solution: |
+        import 'dart:io';
+
+        void main() {
+          final bill = double.tryParse(stdin.readLineSync() ?? '');
+          final percent = int.tryParse(stdin.readLineSync() ?? '');
+          final people = int.tryParse(stdin.readLineSync() ?? '');
+          if (bill == null || percent == null || people == null || bill < 0 || percent < 0 || people < 1) {
+            print('Invalid input');
+            return;
+          }
+          final tip = bill * percent / 100;
+          final total = bill + tip;
+          print('Tip: ${tip.toStringAsFixed(2)}');
+          print('Total: ${total.toStringAsFixed(2)}');
+          print('Each: ${(total / people).toStringAsFixed(2)}');
+        }
+      wrong:
+        - |
+          import 'dart:io';
+
+          void main() {
+            final bill = double.parse(stdin.readLineSync() ?? '0');
+            final percent = int.parse(stdin.readLineSync() ?? '0');
+            final people = int.parse(stdin.readLineSync() ?? '1');
+            final tip = bill * percent / 100;
+            print('Tip: ${tip.toStringAsFixed(2)}');
+            print('Total: ${(bill + tip).toStringAsFixed(2)}');
+            print('Each: ${((bill + tip) ~/ people).toStringAsFixed(2)}');
+          }
+
+  - id: dart-quiz-basics
+    kind: quiz
+    title: "Quiz: Dart basics"
+    objective: Check your understanding of Dart basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `7 ~/ 2` evaluate to?"
+        choices: ["3.5", "3", "4", "1"]
+        answer: 1
+        explain: "~/ is integer division."
+      - q: "What's the difference between final and const?"
+        choices: ["None", "final is set once at run time; const must be known at compile time", "const can be reassigned", "final is only for strings"]
+        answer: 1
+        explain: "Both are single-assignment; const values are compile-time constants."
+      - q: "What does `int.tryParse('abc')` return?"
+        choices: ["0", "-1", "null", "It throws FormatException"]
+        answer: 2
+        explain: "tryParse returns null for invalid input; parse throws."
+      - q: "Which prints `Total: 12`, given `final n = 12;`?"
+        choices: ["print('Total: n');", "print('Total: $n');", "print('Total: {n}');", "print('Total: ' + n);"]
+        answer: 1
+        explain: "$name interpolates a variable. 'Total: ' + n would be a type error (String + int)."
+      - q: "What type does `stdin.readLineSync()` return?"
+        choices: ["String", "String?", "int", "List<String>"]
+        answer: 1
+        explain: "It returns null at the end of input, so its type is nullable."

@@ -220,8 +220,6 @@
 - id: dart
   name: Dart
   status: development
-  runtime: null
-  editor: text
   color: "#00B4AB"
   abbr: Dt
   tagline: The language behind Flutter apps
@@ -234,6 +232,9 @@
     - { level: intermediate, title: Classes, topics: [constructors, named constructors, mixins, abstract classes] }
     - { level: advanced, title: Async Dart, topics: [Future, async/await, Stream] }
     - { level: advanced, title: "Project: inventory manager", topics: [JSON, testing with package:test] }
+  runtime: dart
+  editor: dart
+  courseId: dart
 
 - id: lua
   name: Lua

@@ -46,7 +46,7 @@ interface Spec {
     mode: 'append' | 'file';
     file?: string;
     renameMain?: (src: string) => string;
-    wrap: (code: string, entry: string) => string;
+    wrap: (code: string, entry: string, files: string[]) => string;
   };
   hidden?: string[];                          // generated files to hide from error output
 }
@@ -137,7 +137,7 @@ const SPECS: Record<ToolchainLanguage, Spec> = {
     test: {
       mode: 'file', file: 'codera_test.dart',
       renameMain: s => s.replace(/^(\s*)(void\s+|Future<void>\s+)?main\s*\(/m, '$1$2coderaUserMain('),
-      wrap: (code, entry) => `import 'dart:io';\nimport '${entry}';\n\nvoid verify(bool ok, String msg) { if (!ok) stdout.writeln('${FAIL}' + msg); }\n\nvoid main() {\n${code}\n  stdout.writeln('${DONE}');\n}\n`,
+      wrap: (code, entry, files) => `import 'dart:io';\n${[entry, ...files.filter(f => f !== entry && f.endsWith('.dart'))].map(f => `import '${f}';`).join('\n')}\n\nvoid verify(bool ok, String msg) { if (!ok) stdout.writeln('${FAIL}' + msg); }\n\nFuture<void> main() async {\n${code}\n  stdout.writeln('${DONE}');\n}\n`,
     },
   },
   go: {
@@ -395,8 +395,8 @@ export async function runToolchainChecks(cfg: ToolchainConfig, language: Toolcha
     const fm: FileMap = { ...files };
     if (t.renameMain) for (const f of Object.keys(fm)) if (spec.exts.some(e => f.toLowerCase().endsWith(e))) fm[f] = t.renameMain(fm[f]);
     const code = indent(ch.code);
-    if (t.mode === 'append') fm[entry] = (fm[entry] ?? '') + phpBridge(language, fm[entry] ?? '') + t.wrap(code, entry);
-    else fm[t.file!] = t.wrap(code, entry);
+    if (t.mode === 'append') fm[entry] = (fm[entry] ?? '') + phpBridge(language, fm[entry] ?? '') + t.wrap(code, entry, Object.keys(files));
+    else fm[t.file!] = t.wrap(code, entry, Object.keys(files));
     const ws = makeWorkspace(cfg.sandboxRoot, fm);
     try {
       const c: Ctx = { cfg, ws, entry, files: workspaceFiles(ws) };

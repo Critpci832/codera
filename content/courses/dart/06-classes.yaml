@@ -1,0 +1,605 @@
+id: dart-classes
+title: Classes, mixins, enums and records
+level: intermediate
+summary: Classes and constructors, getters and setters, inheritance and interfaces, mixins, enhanced enums, sealed classes, records and pattern matching.
+lessons:
+  - id: dart-class-basics
+    kind: lesson
+    title: Classes and constructors
+    objective: Define classes with fields, constructors, getters and methods.
+    minutes: 16
+    body: |
+      ```dart
+      class Rectangle {
+        final double width;
+        final double height;
+
+        Rectangle(this.width, this.height);              // initialising formals: this.x
+        Rectangle.square(double size) : this(size, size); // named constructor
+
+        double get area => width * height;                // getter
+        bool get isSquare => width == height;
+
+        Rectangle scaled(double factor) => Rectangle(width * factor, height * factor);
+
+        @override
+        String toString() => 'Rectangle($width x $height)';
+      }
+
+      final r = Rectangle(3, 4);
+      final s = Rectangle.square(2);
+      print(r.area);      // 12.0
+      ```
+
+      - `this.width` in the parameter list assigns the field directly.
+      - **Named constructors** (`Rectangle.square`) give alternative ways to create objects.
+      - An **initialiser list** (after `:`) runs before the body — for `final` fields, validation with `assert`, or calling another constructor.
+      - **Getters** (`get area`) look like fields to callers but compute a value; **setters** (`set`) can validate assignments.
+      - Names starting with `_` are **private to the file** (library), not to the class.
+      - `@override toString()` controls how objects print.
+
+      `const` constructors (with all-`final` fields) let you create compile-time constant objects: `const origin = Point(0, 0);`.
+    example:
+      code: |
+        class Temperature {
+          double _celsius;
+          Temperature(this._celsius);
+          Temperature.fromFahrenheit(double f) : _celsius = (f - 32) * 5 / 9;
+
+          double get celsius => _celsius;
+          set celsius(double value) {
+            if (value < -273.15) throw ArgumentError('below absolute zero');
+            _celsius = value;
+          }
+          double get fahrenheit => _celsius * 9 / 5 + 32;
+
+          @override
+          String toString() => '${_celsius.toStringAsFixed(1)} C';
+        }
+
+        void main() {
+          final t = Temperature(21.5);
+          final boiling = Temperature.fromFahrenheit(212);
+          print('$t = ${t.fahrenheit.toStringAsFixed(1)} F; boiling is $boiling');
+          t.celsius = 30;
+          print(t);
+        }
+    exercise:
+      prompt: |
+        Write a class `BankAccount`:
+
+        - `final String owner`, and a private `double _balance`
+        - constructor `BankAccount(this.owner, [double opening = 0])` — throws `ArgumentError` if `opening` is negative
+        - named constructor `BankAccount.empty(String owner)` with a zero balance
+        - getter `double get balance`
+        - `void deposit(double amount)` and `void withdraw(double amount)` — both throw `ArgumentError` for amounts ≤ 0; withdraw throws `StateError('insufficient funds')` if the balance is too low
+        - `toString()` returning `OWNER: BALANCE` with 2 decimals
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: Constructors and balance
+          code: |
+            final a = BankAccount('Ada', 100);
+            final b = BankAccount.empty('Bo');
+            verify(a.balance == 100 && b.balance == 0 && a.owner == 'Ada', 'opening balances');
+            verify(a.toString() == 'Ada: 100.00', 'toString shows 2 decimals');
+            var threw = false;
+            try { BankAccount('X', -5); } on ArgumentError { threw = true; }
+            verify(threw, 'a negative opening balance throws ArgumentError');
+        - type: test
+          name: Deposits and withdrawals
+          code: |
+            final a = BankAccount('Ada', 50);
+            a.deposit(25.5);
+            a.withdraw(10);
+            verify(a.balance == 65.5, '50 + 25.5 - 10 = 65.5');
+            var stateError = false, argError = false;
+            try { a.withdraw(1000); } on StateError { stateError = true; }
+            try { a.deposit(0); } on ArgumentError { argError = true; }
+            verify(stateError && argError && a.balance == 65.5, 'invalid operations throw and change nothing');
+      hints:
+        - "Validate in the constructor body: `BankAccount(this.owner, [double opening = 0]) : _balance = opening { if (opening < 0) throw ArgumentError('negative opening balance'); }`"
+        - "`BankAccount.empty(String owner) : this(owner);` reuses the main constructor."
+      solution: |
+        class BankAccount {
+          final String owner;
+          double _balance;
+
+          BankAccount(this.owner, [double opening = 0]) : _balance = opening {
+            if (opening < 0) throw ArgumentError('negative opening balance');
+          }
+
+          BankAccount.empty(String owner) : this(owner);
+
+          double get balance => _balance;
+
+          void deposit(double amount) {
+            if (amount <= 0) throw ArgumentError('amount must be positive');
+            _balance += amount;
+          }
+
+          void withdraw(double amount) {
+            if (amount <= 0) throw ArgumentError('amount must be positive');
+            if (amount > _balance) throw StateError('insufficient funds');
+            _balance -= amount;
+          }
+
+          @override
+          String toString() => '$owner: ${_balance.toStringAsFixed(2)}';
+        }
+
+        void main() {
+          print(BankAccount('Ada', 10));
+        }
+      wrong:
+        - |
+          class BankAccount {
+            final String owner;
+            double _balance;
+            BankAccount(this.owner, [double opening = 0]) : _balance = opening;
+            BankAccount.empty(String owner) : this(owner);
+            double get balance => _balance;
+            void deposit(double amount) { _balance += amount; }
+            void withdraw(double amount) { _balance -= amount; }
+            @override
+            String toString() => '$owner: $_balance';
+          }
+          void main() {}
+
+  - id: dart-inheritance
+    kind: lesson
+    title: Inheritance, interfaces and mixins
+    objective: Reuse behaviour with extends, implements and with.
+    minutes: 16
+    body: |
+      - **`extends`** — inherit from one class, optionally overriding members:
+
+        ```dart
+        abstract class Shape {
+          double get area;                        // abstract: no body
+          String describe() => '${runtimeType} with area ${area.toStringAsFixed(1)}';
+        }
+
+        class Circle extends Shape {
+          final double r;
+          Circle(this.r);
+          @override
+          double get area => 3.14159 * r * r;
+        }
+        ```
+
+      - **`implements`** — promise to provide another type's whole interface (every class is also an interface in Dart). Useful for test doubles and decoupling.
+
+      - **Mixins** add reusable behaviour to many unrelated classes:
+
+        ```dart
+        mixin Loggable {
+          final _log = <String>[];
+          void log(String msg) => _log.add(msg);
+          List<String> get history => List.unmodifiable(_log);
+        }
+
+        class Order with Loggable { ... }
+        ```
+
+      - `super.method()` calls the parent's version; `super.name` in a constructor's parameters passes it up: `Dog(super.name);`
+
+      Prefer composition and small interfaces; use inheritance for genuine "is-a" relationships.
+    example:
+      code: |
+        mixin Greeter {
+          String get name;
+          String greet() => 'Hi, I am $name';
+        }
+
+        abstract class Animal {
+          final String name;
+          Animal(this.name);
+          String sound();
+          String speak() => '$name says ${sound()}';
+        }
+
+        class Dog extends Animal with Greeter {
+          Dog(super.name);
+          @override
+          String sound() => 'woof';
+        }
+
+        class Robot with Greeter {
+          @override
+          final String name = 'R2';
+        }
+
+        void main() {
+          final d = Dog('Rex');
+          print(d.speak());
+          print(d.greet());
+          print(Robot().greet());
+          final Animal a = d;
+          print(a is Dog);
+        }
+    exercise:
+      prompt: |
+        Model a payroll:
+
+        - `abstract class Employee` — `final String name;` constructor `Employee(this.name);`, abstract `double monthlyPay();`, and `String describe()` returning `NAME: PAY` (2 decimals)
+        - `class Salaried extends Employee` — constructor `Salaried(super.name, this.annual)`; pay is `annual / 12`
+        - `class Hourly extends Employee` — constructor `Hourly(super.name, this.rate, this.hours)`; pay is rate × hours, plus 1.5× rate for each hour over 160; `describe()` adds ` (hourly)`
+        - `mixin Bonus` with a field `double bonus = 0` and a method `double withBonus(double pay) => pay + bonus;`
+        - `class Manager extends Salaried with Bonus` — pay includes the bonus
+        - `double payroll(List<Employee> staff)` — total monthly pay
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: Pay
+          code: |
+            verify(Salaried('Ada', 60000).monthlyPay() == 5000, 'salaried: 60000 / 12 = 5000');
+            verify(Hourly('Bo', 20, 170).monthlyPay() == 3500, 'hourly: 160 x 20 + 10 x 30 = 3500');
+            final m = Manager('Cy', 120000)..bonus = 500;
+            verify(m.monthlyPay() == 10500, 'manager: 10000 + 500 bonus');
+        - type: test
+          name: describe and payroll
+          code: |
+            final staff = <Employee>[Salaried('Ada', 60000), Hourly('Bo', 20, 170), Manager('Cy', 120000)..bonus = 500];
+            verify(staff[0].describe() == 'Ada: 5000.00', 'got ${staff[0].describe()}');
+            verify(staff[1].describe() == 'Bo: 3500.00 (hourly)', 'got ${staff[1].describe()}');
+            verify(payroll(staff) == 19000, 'total payroll is 19000');
+      hints:
+        - "In Hourly: `final overtime = hours > 160 ? hours - 160 : 0;` then `(hours - overtime) * rate + overtime * rate * 1.5`."
+        - "Manager: `@override double monthlyPay() => withBonus(super.monthlyPay());` and `@override String describe() => '${super.describe()} (hourly)';` in Hourly."
+      solution: |
+        abstract class Employee {
+          final String name;
+          Employee(this.name);
+          double monthlyPay();
+          String describe() => '$name: ${monthlyPay().toStringAsFixed(2)}';
+        }
+
+        class Salaried extends Employee {
+          final double annual;
+          Salaried(super.name, this.annual);
+          @override
+          double monthlyPay() => annual / 12;
+        }
+
+        class Hourly extends Employee {
+          final double rate;
+          final int hours;
+          Hourly(super.name, this.rate, this.hours);
+
+          @override
+          double monthlyPay() {
+            final overtime = hours > 160 ? hours - 160 : 0;
+            return (hours - overtime) * rate + overtime * rate * 1.5;
+          }
+
+          @override
+          String describe() => '${super.describe()} (hourly)';
+        }
+
+        mixin Bonus {
+          double bonus = 0;
+          double withBonus(double pay) => pay + bonus;
+        }
+
+        class Manager extends Salaried with Bonus {
+          Manager(super.name, super.annual);
+          @override
+          double monthlyPay() => withBonus(super.monthlyPay());
+        }
+
+        double payroll(List<Employee> staff) => staff.fold(0, (sum, e) => sum + e.monthlyPay());
+
+        void main() {
+        }
+      wrong:
+        - |
+          abstract class Employee { final String name; Employee(this.name); double monthlyPay(); String describe() => '$name: ${monthlyPay().toStringAsFixed(2)}'; }
+          class Salaried extends Employee { final double annual; Salaried(super.name, this.annual); @override double monthlyPay() => annual / 12; }
+          class Hourly extends Employee { final double rate; final int hours; Hourly(super.name, this.rate, this.hours); @override double monthlyPay() => rate * hours; }
+          mixin Bonus { double bonus = 0; double withBonus(double pay) => pay + bonus; }
+          class Manager extends Salaried with Bonus { Manager(super.name, super.annual); }
+          double payroll(List<Employee> staff) => staff.fold(0, (s, e) => s + e.monthlyPay());
+          void main() {}
+
+  - id: dart-enums-records
+    kind: lesson
+    title: Enums, records and patterns
+    objective: Model fixed choices with enhanced enums and return several values with records.
+    minutes: 15
+    body: |
+      **Enhanced enums** can carry data and methods:
+
+      ```dart
+      enum Planet {
+        mercury(3.7),
+        earth(9.8),
+        jupiter(24.8);
+
+        final double gravity;
+        const Planet(this.gravity);
+
+        double weightOf(double massKg) => massKg * gravity;
+      }
+
+      print(Planet.earth.weightOf(70));
+      print(Planet.values.length);          // all values
+      print(Planet.jupiter.name);           // 'jupiter'
+      ```
+
+      **Records** group values without declaring a class:
+
+      ```dart
+      (int, int) minMax(List<int> v) => (v.reduce(min), v.reduce(max));
+      ({String name, int age}) person = (name: 'Ada', age: 36);
+
+      final (lo, hi) = minMax([3, 9, 1]);    // destructuring
+      print(person.name);
+      ```
+
+      Records compare by value: `(1, 'a') == (1, 'a')` is true.
+
+      **Patterns** destructure values in `switch`, `if-case` and declarations:
+
+      ```dart
+      final point = (3, 0);
+      final where = switch (point) {
+        (0, 0) => 'origin',
+        (_, 0) => 'on the x axis',
+        (0, _) => 'on the y axis',
+        (final x, final y) => 'at $x, $y',
+      };
+
+      if (json case {'name': String name, 'age': int age}) print('$name is $age');
+      ```
+    example:
+      code: |
+        enum Coin {
+          penny(1),
+          nickel(5),
+          dime(10),
+          quarter(25);
+
+          final int cents;
+          const Coin(this.cents);
+        }
+
+        (int count, int total) countCoins(List<Coin> coins) => (coins.length, coins.fold(0, (sum, c) => sum + c.cents));
+
+        void main() {
+          final purse = [Coin.quarter, Coin.dime, Coin.dime, Coin.penny];
+          final (count, total) = countCoins(purse);
+          print('$count coins worth $total cents');
+
+          final data = <String, Object>{'name': 'Ada', 'age': 36};
+          if (data case {'name': String name, 'age': int age}) {
+            print('$name is $age');
+          }
+          for (final c in Coin.values) {
+            print('${c.name}: ${c.cents}');
+          }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `enum Size { small(8), medium(12), large(16); ... }` with a `final int ounces` field and a `double price(double perOunce)` method returning `ounces * perOunce`
+        - `({double subtotal, double tax, double total}) bill(List<Size> cups, double perOunce)` — tax is 10% of the subtotal; values rounded to 2 decimals (use `double.parse(x.toStringAsFixed(2))`)
+        - `String describe(Object value)` using a switch expression with patterns:
+          - an `int` below 0 → `'negative'`
+          - any other `int` → `'int'`
+          - a `String` that's empty → `'empty string'`
+          - any other `String` → `'string of length N'`
+          - a record `(int, int)` → `'pair summing to S'`
+          - anything else → `'unknown'`
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: Enum and bill
+          code: |
+            verify(Size.large.ounces == 16 && Size.values.length == 3, 'three sizes; large is 16 oz');
+            verify(Size.medium.price(0.25) == 3.0, 'a medium at 0.25 per ounce costs 3.0');
+            final b = bill([Size.small, Size.large, Size.large], 0.2);
+            verify(b.subtotal == 8.0 && b.tax == 0.8 && b.total == 8.8, 'got $b');
+        - type: test
+          name: describe
+          code: |
+            verify(describe(-3) == 'negative' && describe(7) == 'int', 'ints');
+            verify(describe('') == 'empty string' && describe('dart') == 'string of length 4', 'strings');
+            verify(describe((2, 5)) == 'pair summing to 7', 'records');
+            verify(describe(3.5) == 'unknown', 'anything else is unknown');
+      hints:
+        - "Enum with data: `enum Size { small(8), medium(12), large(16); final int ounces; const Size(this.ounces); double price(double perOunce) => ounces * perOunce; }`"
+        - "Patterns: `int n when n < 0 => 'negative'`, `String s when s.isEmpty => 'empty string'`, `(int a, int b) => 'pair summing to ${a + b}'`."
+      solution: |
+        enum Size {
+          small(8),
+          medium(12),
+          large(16);
+
+          final int ounces;
+          const Size(this.ounces);
+
+          double price(double perOunce) => ounces * perOunce;
+        }
+
+        double _round2(double x) => double.parse(x.toStringAsFixed(2));
+
+        ({double subtotal, double tax, double total}) bill(List<Size> cups, double perOunce) {
+          final subtotal = cups.fold<double>(0, (sum, c) => sum + c.price(perOunce));
+          final tax = subtotal * 0.1;
+          return (subtotal: _round2(subtotal), tax: _round2(tax), total: _round2(subtotal + tax));
+        }
+
+        String describe(Object value) => switch (value) {
+              int n when n < 0 => 'negative',
+              int _ => 'int',
+              String s when s.isEmpty => 'empty string',
+              String s => 'string of length ${s.length}',
+              (int a, int b) => 'pair summing to ${a + b}',
+              _ => 'unknown',
+            };
+
+        void main() {
+          print(describe((1, 2)));
+        }
+      wrong:
+        - |
+          enum Size { small(8), medium(12), large(16); final int ounces; const Size(this.ounces); double price(double perOunce) => ounces * perOunce; }
+          ({double subtotal, double tax, double total}) bill(List<Size> cups, double perOunce) { final s = cups.fold<double>(0, (a, c) => a + c.price(perOunce)); return (subtotal: s, tax: s * 0.1, total: s * 1.1); }
+          String describe(Object value) => switch (value) { int _ => 'int', String s => 'string of length ${s.length}', _ => 'unknown' };
+          void main() {}
+
+  - id: dart-sealed
+    kind: lesson
+    title: Sealed classes and exhaustive switches
+    objective: Model a closed set of cases with sealed classes and handle each one.
+    minutes: 13
+    body: |
+      A **sealed** class can only be extended in its own file, so the compiler knows *every* subtype. A `switch` over it must handle all of them — if you add a new case later, the compiler points out every switch you need to update.
+
+      ```dart
+      sealed class Shape {}
+      class Circle extends Shape { final double r; Circle(this.r); }
+      class Square extends Shape { final double side; Square(this.side); }
+
+      double area(Shape s) => switch (s) {
+        Circle(r: final r) => 3.14159 * r * r,     // object pattern: destructure fields
+        Square(side: final side) => side * side,
+      };                                              // no _ needed — the switch is exhaustive
+      ```
+
+      This is great for results and events:
+
+      ```dart
+      sealed class Result<T> {}
+      class Ok<T> extends Result<T> { final T value; Ok(this.value); }
+      class Err<T> extends Result<T> { final String message; Err(this.message); }
+      ```
+
+      Object patterns `Circle(r: final r)` check the type **and** pull out fields in one step; `Circle(:final r)` is shorthand for the same thing.
+    example:
+      code: |
+        sealed class Command {}
+        class Move extends Command { final int dx, dy; Move(this.dx, this.dy); }
+        class Say extends Command { final String text; Say(this.text); }
+        class Quit extends Command {}
+
+        String run(Command c) => switch (c) {
+              Move(:final dx, :final dy) when dx == 0 && dy == 0 => 'stay put',
+              Move(:final dx, :final dy) => 'move by ($dx, $dy)',
+              Say(:final text) => 'say "$text"',
+              Quit() => 'bye',
+            };
+
+        void main() {
+          for (final c in [Move(1, 2), Move(0, 0), Say('hi'), Quit()]) {
+            print(run(c));
+          }
+        }
+    exercise:
+      prompt: |
+        Write a tiny expression evaluator:
+
+        ```dart
+        sealed class Expr {}
+        class Num extends Expr { final double value; Num(this.value); }
+        class Add extends Expr { final Expr left, right; Add(this.left, this.right); }
+        class Mul extends Expr { final Expr left, right; Mul(this.left, this.right); }
+        class Neg extends Expr { final Expr inner; Neg(this.inner); }
+        ```
+
+        - `double evaluate(Expr e)` — computes the value, using an exhaustive switch with object patterns
+        - `String show(Expr e)` — renders it with brackets around every Add and Mul: `Add(Num(1), Mul(Num(2), Num(3)))` → `(1.0 + (2.0 * 3.0))`, and Neg as `-X`
+      starter: |
+        sealed class Expr {}
+        class Num extends Expr { final double value; Num(this.value); }
+        class Add extends Expr { final Expr left, right; Add(this.left, this.right); }
+        class Mul extends Expr { final Expr left, right; Mul(this.left, this.right); }
+        class Neg extends Expr { final Expr inner; Neg(this.inner); }
+
+        void main() {
+        }
+      checks:
+        - type: test
+          name: evaluate
+          code: |
+            final e = Add(Num(1), Mul(Num(2), Num(3)));
+            verify(evaluate(e) == 7, '1 + 2 * 3 = 7');
+            verify(evaluate(Neg(Add(Num(2), Num(5)))) == -7, '-(2 + 5) = -7');
+        - type: test
+          name: show
+          code: |
+            verify(show(Add(Num(1), Mul(Num(2), Num(3)))) == '(1.0 + (2.0 * 3.0))', 'got ${show(Add(Num(1), Mul(Num(2), Num(3))))}');
+            verify(show(Neg(Num(4))) == '-4.0', 'negation shows as -X');
+      hints:
+        - "`double evaluate(Expr e) => switch (e) { Num(:final value) => value, Add(:final left, :final right) => evaluate(left) + evaluate(right), ... };`"
+        - "show follows the same shape: `Mul(:final left, :final right) => '(${show(left)} * ${show(right)})'`."
+      solution: |
+        sealed class Expr {}
+        class Num extends Expr { final double value; Num(this.value); }
+        class Add extends Expr { final Expr left, right; Add(this.left, this.right); }
+        class Mul extends Expr { final Expr left, right; Mul(this.left, this.right); }
+        class Neg extends Expr { final Expr inner; Neg(this.inner); }
+
+        double evaluate(Expr e) => switch (e) {
+              Num(:final value) => value,
+              Add(:final left, :final right) => evaluate(left) + evaluate(right),
+              Mul(:final left, :final right) => evaluate(left) * evaluate(right),
+              Neg(:final inner) => -evaluate(inner),
+            };
+
+        String show(Expr e) => switch (e) {
+              Num(:final value) => '$value',
+              Add(:final left, :final right) => '(${show(left)} + ${show(right)})',
+              Mul(:final left, :final right) => '(${show(left)} * ${show(right)})',
+              Neg(:final inner) => '-${show(inner)}',
+            };
+
+        void main() {
+          print(show(Add(Num(1), Num(2))));
+        }
+      wrong:
+        - |
+          sealed class Expr {}
+          class Num extends Expr { final double value; Num(this.value); }
+          class Add extends Expr { final Expr left, right; Add(this.left, this.right); }
+          class Mul extends Expr { final Expr left, right; Mul(this.left, this.right); }
+          class Neg extends Expr { final Expr inner; Neg(this.inner); }
+          double evaluate(Expr e) => switch (e) { Num(:final value) => value, Add(:final left, :final right) => evaluate(left) + evaluate(right), Mul(:final left, :final right) => evaluate(left) + evaluate(right), Neg(:final inner) => evaluate(inner) };
+          String show(Expr e) => switch (e) { Num(:final value) => '$value', Add(:final left, :final right) => '${show(left)} + ${show(right)}', Mul(:final left, :final right) => '${show(left)} * ${show(right)}', Neg(:final inner) => '-${show(inner)}' };
+          void main() {}
+
+  - id: dart-quiz-classes
+    kind: quiz
+    title: "Quiz: classes and types"
+    objective: Check your understanding of classes, mixins, enums, records and patterns.
+    minutes: 6
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `Rectangle(this.width, this.height);` do?"
+        choices: ["Declares two local variables", "Assigns the arguments directly to the fields", "Calls a parent constructor", "Creates a const object"]
+        answer: 1
+        explain: "Initialising formals (this.x) assign fields."
+      - q: "What makes a member private in Dart?"
+        choices: ["The private keyword", "A leading underscore — it's private to the file (library)", "Being inside a class", "Being static"]
+        answer: 1
+        explain: "_name is library-private."
+      - q: "What does `with Loggable` do?"
+        choices: ["Inherits from Loggable", "Mixes Loggable's members into the class", "Implements Loggable's interface only", "Imports a library"]
+        answer: 1
+        explain: "Mixins add reusable members."
+      - q: "Why can a switch over a sealed class skip the `_` case?"
+        choices: ["Sealed classes have no subclasses", "The compiler knows every subtype and checks the switch is exhaustive", "Switches never need _", "Sealed means final"]
+        answer: 1
+        explain: "Exhaustiveness checking catches missing cases."
+      - q: "What is `(1, 'a') == (1, 'a')`?"
+        choices: ["true", "false", "Compile error", "null"]
+        answer: 0
+        explain: "Records compare by value."

@@ -1,0 +1,442 @@
+id: dart-async
+title: Errors and asynchronous code
+level: advanced
+summary: Exceptions with try/on/catch/finally, custom exceptions, Futures with async/await, Future.wait and Streams.
+lessons:
+  - id: dart-exceptions
+    kind: lesson
+    title: Exceptions
+    objective: Throw, catch and define exceptions.
+    minutes: 14
+    body: |
+      ```dart
+      try {
+        final n = int.parse(text);
+        print(100 ~/ n);
+      } on FormatException {
+        print('not a number');
+      } on UnsupportedError catch (e) {     // integer division by zero
+        print('maths error: $e');
+      } catch (e) {
+        print('something else: $e');
+      } finally {
+        print('always runs');
+      }
+      ```
+
+      - `on Type` catches a specific type; `catch (e)` gives you the object; `on Type catch (e)` does both.
+      - `finally` runs whether or not an exception happened.
+      - `rethrow;` passes the current exception on.
+
+      Dart distinguishes **Exceptions** (expected failures you might handle, like bad input or a missing file) from **Errors** (programming mistakes such as `RangeError`, `StateError`, `ArgumentError`) that usually should be fixed rather than caught.
+
+      Custom exceptions implement `Exception`:
+
+      ```dart
+      class InsufficientFunds implements Exception {
+        final double shortfall;
+        InsufficientFunds(this.shortfall);
+        @override
+        String toString() => 'Insufficient funds: short by $shortfall';
+      }
+      ```
+    example:
+      code: |
+        class ValidationException implements Exception {
+          final String field;
+          final String message;
+          ValidationException(this.field, this.message);
+          @override
+          String toString() => '$field: $message';
+        }
+
+        int parseAge(String text) {
+          final age = int.tryParse(text.trim());
+          if (age == null) throw ValidationException('age', 'not a number');
+          if (age < 0 || age > 150) throw ValidationException('age', 'out of range');
+          return age;
+        }
+
+        void main() {
+          for (final input in ['42', 'abc', '200']) {
+            try {
+              print('ok: ${parseAge(input)}');
+            } on ValidationException catch (e) {
+              print('invalid $e');
+            } finally {
+              print('-- checked "$input"');
+            }
+          }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `class ParseError implements Exception` with `final int line;` and `final String reason;`, a constructor `ParseError(this.line, this.reason)` and `toString()` returning `line LINE: REASON`
+        - `Map<String, int> parseScores(String text)` — each non-empty line is `name=score`. Throw `ParseError(lineNumber, 'missing =')` if there's no `=`, or `ParseError(lineNumber, 'bad score')` if the score isn't a whole number. Line numbers start at 1 and count empty lines too.
+        - `String tryParse(String text)` — returns `ok: N entries`, or `error: ` followed by the ParseError's text
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: Valid input
+          code: |
+            final m = parseScores('ada=90\n\nbo=72\n');
+            verify(m.length == 2 && m['ada'] == 90 && m['bo'] == 72, 'two entries');
+            verify(tryParse('x=1') == 'ok: 1 entries', 'tryParse success message');
+        - type: test
+          name: Errors report the line
+          code: |
+            verify(tryParse('ada=90\nbo 72') == 'error: line 2: missing =', 'got ${tryParse('ada=90\nbo 72')}');
+            verify(tryParse('ada=90\n\nbo=lots') == 'error: line 3: bad score', 'empty lines still count');
+            var caught = false;
+            try { parseScores('oops'); } on ParseError catch (e) { caught = e.line == 1; }
+            verify(caught, 'parseScores throws ParseError with the line number');
+      hints:
+        - "Loop with an index: `final lines = text.split('\\n'); for (var i = 0; i < lines.length; i++) { final line = lines[i].trim(); if (line.isEmpty) continue; ... }` — the line number is `i + 1`."
+        - "`final eq = line.indexOf('='); if (eq < 0) throw ParseError(i + 1, 'missing =');`"
+      solution: |
+        class ParseError implements Exception {
+          final int line;
+          final String reason;
+          ParseError(this.line, this.reason);
+          @override
+          String toString() => 'line $line: $reason';
+        }
+
+        Map<String, int> parseScores(String text) {
+          final result = <String, int>{};
+          final lines = text.split('\n');
+          for (var i = 0; i < lines.length; i++) {
+            final line = lines[i].trim();
+            if (line.isEmpty) continue;
+            final eq = line.indexOf('=');
+            if (eq < 0) throw ParseError(i + 1, 'missing =');
+            final score = int.tryParse(line.substring(eq + 1).trim());
+            if (score == null) throw ParseError(i + 1, 'bad score');
+            result[line.substring(0, eq).trim()] = score;
+          }
+          return result;
+        }
+
+        String tryParse(String text) {
+          try {
+            return 'ok: ${parseScores(text).length} entries';
+          } on ParseError catch (e) {
+            return 'error: $e';
+          }
+        }
+
+        void main() {
+        }
+      wrong:
+        - |
+          class ParseError implements Exception { final int line; final String reason; ParseError(this.line, this.reason); @override String toString() => 'line $line: $reason'; }
+          Map<String, int> parseScores(String text) {
+            final r = <String, int>{};
+            final lines = text.split('\n').where((l) => l.trim().isNotEmpty).toList();
+            for (var i = 0; i < lines.length; i++) {
+              final parts = lines[i].split('=');
+              if (parts.length < 2) throw ParseError(i + 1, 'missing =');
+              final s = int.tryParse(parts[1]);
+              if (s == null) throw ParseError(i + 1, 'bad score');
+              r[parts[0]] = s;
+            }
+            return r;
+          }
+          String tryParse(String text) { try { return 'ok: ${parseScores(text).length} entries'; } on ParseError catch (e) { return 'error: $e'; } }
+          void main() {}
+
+  - id: dart-futures
+    kind: lesson
+    title: Futures, async and await
+    objective: Write asynchronous functions and run work concurrently.
+    minutes: 16
+    body: |
+      A **Future** represents a value that will be available later — the result of a network request, a file read, a timer. Mark a function `async`, and use `await` to wait for a future without blocking:
+
+      ```dart
+      Future<String> fetchUser(int id) async {
+        await Future.delayed(Duration(milliseconds: 100));   // pretend network
+        return 'user $id';
+      }
+
+      Future<void> main() async {
+        final name = await fetchUser(1);
+        print(name);
+      }
+      ```
+
+      - An `async` function always returns a `Future` (`Future<void>` if it returns nothing).
+      - Errors thrown inside surface at the `await`, so normal `try`/`catch` works.
+
+      To run several futures **at the same time**, start them all, then wait for all of them:
+
+      ```dart
+      final results = await Future.wait([fetchUser(1), fetchUser(2), fetchUser(3)]);
+      ```
+
+      `future.timeout(Duration(seconds: 2))` throws a `TimeoutException` if it takes too long. Flutter apps are built around this model: the UI keeps running while futures complete.
+    example:
+      code: |
+        Future<int> slowSquare(int n, int ms) async {
+          await Future.delayed(Duration(milliseconds: ms));
+          if (n < 0) throw ArgumentError('negative');
+          return n * n;
+        }
+
+        Future<void> main() async {
+          final watch = Stopwatch()..start();
+          final a = await slowSquare(3, 200);
+          final b = await slowSquare(4, 200);
+          print('one after another: $a $b (${watch.elapsedMilliseconds >= 400 ? '~400' : '<400'} ms)');
+
+          watch.reset();
+          final both = await Future.wait([slowSquare(3, 200), slowSquare(4, 200)]);
+          print('together: $both (${watch.elapsedMilliseconds < 380 ? '~200' : 'slow'} ms)');
+
+          try {
+            await slowSquare(-1, 10);
+          } on ArgumentError catch (e) {
+            print('caught: ${e.message}');
+          }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `Future<int> fetchScore(String player)` — waits 100 ms, then returns `player.length * 10`; throws `ArgumentError` for an empty name
+        - `Future<Map<String, int>> fetchAll(List<String> players)` — fetches every score **concurrently** with `Future.wait` and returns a map of player → score
+        - `Future<String> fetchOrDefault(Future<String> work, Duration limit, String fallback)` — returns the work's result, or `fallback` if it takes longer than `limit` **or** throws
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: fetchScore and errors
+          code: |
+            verify(await fetchScore('ada') == 30, "fetchScore('ada') is 30");
+            var threw = false;
+            try { await fetchScore(''); } on ArgumentError { threw = true; }
+            verify(threw, 'an empty name throws ArgumentError');
+        - type: test
+          name: fetchAll runs concurrently
+          code: |
+            final watch = Stopwatch()..start();
+            final scores = await fetchAll(['ada', 'linus', 'cy', 'grace', 'bo']);
+            verify(scores['linus'] == 50 && scores.length == 5, 'all five scores are returned');
+            verify(watch.elapsedMilliseconds < 400, 'five 100 ms fetches should take about 100 ms together, took ${watch.elapsedMilliseconds} ms');
+        - type: test
+          name: fetchOrDefault
+          code: |
+            Future<String> slow() async { await Future.delayed(Duration(seconds: 1)); return 'late'; }
+            Future<String> fast() async => 'quick';
+            Future<String> broken() async => throw StateError('nope');
+            verify(await fetchOrDefault(fast(), Duration(milliseconds: 300), 'x') == 'quick', 'fast work returns its result');
+            verify(await fetchOrDefault(slow(), Duration(milliseconds: 50), 'x') == 'x', 'slow work gives the fallback');
+            verify(await fetchOrDefault(broken(), Duration(milliseconds: 300), 'x') == 'x', 'failing work gives the fallback');
+      hints:
+        - "fetchAll: `final values = await Future.wait(players.map(fetchScore));` then build the map with `{for (var i = 0; i < players.length; i++) players[i]: values[i]}`."
+        - "fetchOrDefault: `try { return await work.timeout(limit); } catch (_) { return fallback; }`"
+      solution: |
+        Future<int> fetchScore(String player) async {
+          await Future.delayed(const Duration(milliseconds: 100));
+          if (player.isEmpty) throw ArgumentError('empty player name');
+          return player.length * 10;
+        }
+
+        Future<Map<String, int>> fetchAll(List<String> players) async {
+          final values = await Future.wait(players.map(fetchScore));
+          return {for (var i = 0; i < players.length; i++) players[i]: values[i]};
+        }
+
+        Future<String> fetchOrDefault(Future<String> work, Duration limit, String fallback) async {
+          try {
+            return await work.timeout(limit);
+          } catch (_) {
+            return fallback;
+          }
+        }
+
+        void main() {
+        }
+      wrong:
+        - |
+          Future<int> fetchScore(String player) async { await Future.delayed(const Duration(milliseconds: 100)); return player.length * 10; }
+          Future<Map<String, int>> fetchAll(List<String> players) async { final m = <String, int>{}; for (final p in players) { m[p] = await fetchScore(p); } return m; }
+          Future<String> fetchOrDefault(Future<String> work, Duration limit, String fallback) => work;
+          void main() {}
+
+  - id: dart-streams
+    kind: lesson
+    title: Streams
+    objective: Consume and create streams of asynchronous events.
+    minutes: 14
+    body: |
+      A **Stream** delivers a *sequence* of values over time — like a Future that can produce many results: clicks, messages, lines of a file, sensor readings.
+
+      Read one with `await for`:
+
+      ```dart
+      await for (final reading in sensor.readings) {
+        print(reading);
+      }
+      ```
+
+      Create one with an `async*` generator, using `yield` to emit each value:
+
+      ```dart
+      Stream<int> countdown(int from) async* {
+        for (var i = from; i > 0; i--) {
+          await Future.delayed(Duration(milliseconds: 100));
+          yield i;
+        }
+      }
+      ```
+
+      Streams have collection-like methods that return new streams: `where`, `map`, `take`, and futures for summaries: `toList()`, `first`, `length`, `reduce`.
+
+      A `StreamController` lets you push values into a stream from regular code — that's how events are usually published in Flutter apps.
+    example:
+      code: |
+        import 'dart:async';
+
+        Stream<int> ticks(int count) async* {
+          for (var i = 1; i <= count; i++) {
+            await Future.delayed(const Duration(milliseconds: 50));
+            yield i;
+          }
+        }
+
+        Future<void> main() async {
+          await for (final t in ticks(3)) {
+            print('tick $t');
+          }
+          final evens = await ticks(10).where((n) => n.isEven).map((n) => n * 100).toList();
+          print(evens);
+
+          final controller = StreamController<String>();
+          controller.stream.listen((msg) => print('got: $msg'), onDone: () => print('closed'));
+          controller.add('hello');
+          controller.add('world');
+          await controller.close();
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `Stream<int> range(int start, int end)` — an `async*` generator yielding `start`, `start + 1`, … `end - 1`
+        - `Future<int> sumStream(Stream<int> numbers)` — adds up every value using `await for`
+        - `Stream<String> runningAverages(Stream<num> values)` — yields the running average after each value as a string with 1 decimal: values 2, 4, 9 → `'2.0'`, `'3.0'`, `'5.0'`
+      starter: |
+        void main() {
+        }
+      checks:
+        - type: test
+          name: range and sumStream
+          code: |
+            verify((await range(3, 7).toList()).join(',') == '3,4,5,6', 'range(3, 7) yields 3, 4, 5, 6');
+            verify(await sumStream(range(1, 101)) == 5050, 'sum of 1..100 is 5050');
+            verify(await sumStream(range(5, 5)) == 0, 'an empty stream sums to 0');
+        - type: test
+          name: runningAverages
+          code: |
+            final out = await runningAverages(Stream.fromIterable([2, 4, 9])).toList();
+            verify(out.join(' ') == '2.0 3.0 5.0', 'got ${out.join(' ')}');
+      hints:
+        - "range: `for (var i = start; i < end; i++) yield i;` inside an `async*` function."
+        - "runningAverages: keep `var total = 0.0, count = 0;` and inside `await for` do `total += v; count++; yield (total / count).toStringAsFixed(1);`"
+      solution: |
+        Stream<int> range(int start, int end) async* {
+          for (var i = start; i < end; i++) {
+            yield i;
+          }
+        }
+
+        Future<int> sumStream(Stream<int> numbers) async {
+          var total = 0;
+          await for (final n in numbers) {
+            total += n;
+          }
+          return total;
+        }
+
+        Stream<String> runningAverages(Stream<num> values) async* {
+          var total = 0.0;
+          var count = 0;
+          await for (final v in values) {
+            total += v;
+            count++;
+            yield (total / count).toStringAsFixed(1);
+          }
+        }
+
+        void main() {
+        }
+      wrong:
+        - |
+          Stream<int> range(int start, int end) async* { for (var i = start; i <= end; i++) { yield i; } }
+          Future<int> sumStream(Stream<int> numbers) async { var t = 0; await for (final n in numbers) { t += n; } return t; }
+          Stream<String> runningAverages(Stream<num> values) async* { await for (final v in values) { yield v.toStringAsFixed(1); } }
+          void main() {}
+
+  - id: dart-predict-async
+    kind: predict
+    title: "Predict: the order of async output"
+    objective: Understand when async code runs.
+    minutes: 7
+    body: Async code doesn't always run in the order it's written. Predict the exact order of the lines.
+    predict:
+      code: |
+        Future<void> task(String name, int ms) async {
+          print('$name start');
+          await Future.delayed(Duration(milliseconds: ms));
+          print('$name end');
+        }
+
+        Future<void> main() async {
+          print('A');
+          final f = task('slow', 100);
+          print('B');
+          await task('fast', 10);
+          print('C');
+          await f;
+          print('D');
+        }
+      explain: |
+        - `A` prints first.
+        - Calling `task('slow', 100)` runs its body **synchronously until the first await**, so `slow start` prints, then control returns to `main`.
+        - `B` prints.
+        - `task('fast', 10)` prints `fast start`; `main` waits for it. After 10 ms, `fast end`, then `C`.
+        - `main` waits for `f`; around 100 ms, `slow end`, then `D`.
+
+        Order: A, slow start, B, fast start, fast end, C, slow end, D.
+
+  - id: dart-quiz-async
+    kind: quiz
+    title: "Quiz: errors and async"
+    objective: Check your understanding of exceptions, Futures and Streams.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does an `async` function always return?"
+        choices: ["void", "A Future", "A Stream", "The value directly"]
+        answer: 1
+        explain: "Even `return 5;` in an async function produces a Future<int>."
+      - q: "How do you run three futures at the same time and wait for all of them?"
+        choices: ["await each in turn", "Future.wait([a, b, c])", "Future.any([a, b, c])", "Stream.fromFutures"]
+        answer: 1
+        explain: "Future.wait completes when all of them have."
+      - q: "What's the difference between a Future and a Stream?"
+        choices: ["None", "A Future gives one value later; a Stream gives a sequence of values over time", "Streams are synchronous", "Futures can be cancelled, Streams can't"]
+        answer: 1
+        explain: "Use await for to read a stream."
+      - q: "Which keyword emits a value from an async* generator?"
+        choices: ["return", "emit", "yield", "await"]
+        answer: 2
+        explain: "yield sends the next value to listeners."
+      - q: "What does `on FormatException catch (e)` do?"
+        choices: ["Catches every exception", "Catches only FormatException and binds it to e", "Throws a FormatException", "Ignores the exception"]
+        answer: 1
+        explain: "on picks the type; catch binds the object."

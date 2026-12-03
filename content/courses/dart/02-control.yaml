@@ -1,0 +1,434 @@
+id: dart-control
+title: Control flow
+level: beginner
+summary: if/else, conditional expressions, switch statements and expressions with patterns, and loops.
+lessons:
+  - id: dart-if
+    kind: lesson
+    title: Decisions
+    objective: Choose between options with if/else and conditional expressions.
+    minutes: 12
+    body: |
+      ```dart
+      if (score >= 90) {
+        print('A');
+      } else if (score >= 80) {
+        print('B');
+      } else {
+        print('C or below');
+      }
+      ```
+
+      Conditions must be real `bool` values — Dart doesn't treat `0` or `''` as false.
+
+      - Comparison: `== != < > <= >=`
+      - Logic: `&&` (and), `||` (or), `!` (not) — `&&` and `||` short-circuit.
+      - Conditional expression: `condition ? valueIfTrue : valueIfFalse`
+      - If-null: `value ?? fallback` gives `fallback` when `value` is `null`.
+
+      `==` compares *values* for strings and numbers, so `'cat' == 'cat'` is true.
+    example:
+      code: |
+        void main() {
+          final temperature = 23;
+          final isWeekend = true;
+
+          if (temperature > 25 && isWeekend) {
+            print('Beach day!');
+          } else if (temperature > 15) {
+            print('Nice for a walk.');
+          } else {
+            print('Stay in and code.');
+          }
+
+          final label = temperature >= 20 ? 'warm' : 'cool';
+          print('It is $label.');
+          print('Weekend: ${isWeekend ? 'yes' : 'no'}');
+        }
+    exercise:
+      prompt: |
+        Write a function `String ticketPrice(int age, bool student)` that returns the price as text:
+
+        - under 5: `'free'`
+        - 5–17: `'5.00'`
+        - 65 and over: `'6.00'`
+        - students (18–64): `'8.00'`
+        - everyone else: `'12.00'`
+
+        `main` can print a few examples.
+      starter: |
+        String ticketPrice(int age, bool student) {
+
+        }
+
+        void main() {
+          print(ticketPrice(30, false));
+        }
+      checks:
+        - type: test
+          name: All price bands
+          code: |
+            verify(ticketPrice(3, false) == 'free', 'under 5 is free');
+            verify(ticketPrice(5, false) == '5.00' && ticketPrice(17, true) == '5.00', '5 to 17 pay 5.00');
+            verify(ticketPrice(65, false) == '6.00' && ticketPrice(80, true) == '6.00', '65 and over pay 6.00');
+            verify(ticketPrice(20, true) == '8.00', 'adult students pay 8.00');
+            verify(ticketPrice(40, false) == '12.00', 'other adults pay 12.00');
+      hints:
+        - "Check the age bands first, then the student flag."
+        - "Each branch can `return` straight away, so you don't need `else`."
+      solution: |
+        String ticketPrice(int age, bool student) {
+          if (age < 5) return 'free';
+          if (age < 18) return '5.00';
+          if (age >= 65) return '6.00';
+          if (student) return '8.00';
+          return '12.00';
+        }
+
+        void main() {
+          print(ticketPrice(30, false));
+        }
+      wrong:
+        - |
+          String ticketPrice(int age, bool student) {
+            if (age < 5) return 'free';
+            if (student) return '8.00';
+            if (age < 18) return '5.00';
+            if (age >= 65) return '6.00';
+            return '12.00';
+          }
+
+          void main() {}
+
+  - id: dart-switch
+    kind: lesson
+    title: switch and patterns
+    objective: Use switch statements and switch expressions with patterns.
+    minutes: 15
+    body: |
+      Dart 3 has powerful **switch expressions** that produce a value:
+
+      ```dart
+      final dayType = switch (day) {
+        'Saturday' || 'Sunday' => 'weekend',
+        'Friday' => 'almost weekend',
+        _ => 'weekday',              // _ matches anything
+      };
+      ```
+
+      Cases are **patterns**, which can test ranges and conditions:
+
+      ```dart
+      final size = switch (weight) {
+        < 1 => 'small',
+        >= 1 && < 10 => 'medium',
+        _ => 'large',
+      };
+
+      final category = switch (n) {
+        0 => 'zero',
+        int x when x < 0 => 'negative',
+        int x when x.isEven => 'positive even',
+        _ => 'positive odd',
+      };
+      ```
+
+      The classic `switch` **statement** also exists, and in Dart 3 cases don't fall through, so no `break` is needed:
+
+      ```dart
+      switch (command) {
+        case 'start':
+          print('Starting');
+        case 'stop' || 'quit':
+          print('Stopping');
+        default:
+          print('Unknown');
+      }
+      ```
+    example:
+      code: |
+        String describe(int hour) => switch (hour) {
+              < 0 || > 23 => 'invalid',
+              < 12 => 'morning',
+              < 18 => 'afternoon',
+              _ => 'evening',
+            };
+
+        void main() {
+          for (final h in [7, 13, 20, 25]) {
+            print('$h: ${describe(h)}');
+          }
+
+          const command = 'quit';
+          switch (command) {
+            case 'save':
+              print('Saving...');
+            case 'quit' || 'exit':
+              print('Goodbye!');
+            default:
+              print('Unknown command');
+          }
+        }
+    exercise:
+      prompt: |
+        Write `String bmiCategory(double bmi)` using a **switch expression** with relational patterns:
+
+        | BMI | Category |
+        |---|---|
+        | below 18.5 | `underweight` |
+        | 18.5 up to (not including) 25 | `healthy` |
+        | 25 up to (not including) 30 | `overweight` |
+        | 30 and above | `obese` |
+
+        and `String fizzBuzz(int n)` using a switch expression on the record `(n % 3, n % 5)`: `(0, 0)` → `'FizzBuzz'`, `(0, _)` → `'Fizz'`, `(_, 0)` → `'Buzz'`, otherwise the number as text.
+      starter: |
+        String bmiCategory(double bmi) {
+
+        }
+
+        String fizzBuzz(int n) {
+
+        }
+
+        void main() {
+          print(bmiCategory(22.5));
+        }
+      checks:
+        - type: test
+          name: bmiCategory
+          code: |
+            verify(bmiCategory(17.9) == 'underweight', '17.9 is underweight');
+            verify(bmiCategory(18.5) == 'healthy' && bmiCategory(24.99) == 'healthy', '18.5 to 24.99 is healthy');
+            verify(bmiCategory(25) == 'overweight' && bmiCategory(30) == 'obese', '25 is overweight and 30 is obese');
+        - type: test
+          name: fizzBuzz
+          code: |
+            verify(fizzBuzz(15) == 'FizzBuzz' && fizzBuzz(9) == 'Fizz' && fizzBuzz(10) == 'Buzz' && fizzBuzz(7) == '7', 'FizzBuzz rules');
+        - { type: source, name: Uses switch expressions, pattern: "switch\\s*\\([^)]*\\)\\s*\\{[\\s\\S]*=>", message: "Use switch expressions (switch (x) { pattern => value, ... })." }
+      hints:
+        - "`return switch (bmi) { < 18.5 => 'underweight', < 25 => 'healthy', < 30 => 'overweight', _ => 'obese' };`"
+        - "`return switch ((n % 3, n % 5)) { (0, 0) => 'FizzBuzz', (0, _) => 'Fizz', (_, 0) => 'Buzz', _ => '$n' };`"
+      solution: |
+        String bmiCategory(double bmi) {
+          return switch (bmi) {
+            < 18.5 => 'underweight',
+            < 25 => 'healthy',
+            < 30 => 'overweight',
+            _ => 'obese',
+          };
+        }
+
+        String fizzBuzz(int n) {
+          return switch ((n % 3, n % 5)) {
+            (0, 0) => 'FizzBuzz',
+            (0, _) => 'Fizz',
+            (_, 0) => 'Buzz',
+            _ => '$n',
+          };
+        }
+
+        void main() {
+          print(bmiCategory(22.5));
+        }
+      wrong:
+        - |
+          String bmiCategory(double bmi) {
+            return switch (bmi) {
+              <= 18.5 => 'underweight',
+              <= 25 => 'healthy',
+              <= 30 => 'overweight',
+              _ => 'obese',
+            };
+          }
+
+          String fizzBuzz(int n) {
+            return switch ((n % 3, n % 5)) {
+              (0, _) => 'Fizz',
+              (_, 0) => 'Buzz',
+              (0, 0) => 'FizzBuzz',
+              _ => '$n',
+            };
+          }
+
+          void main() {}
+
+  - id: dart-loops
+    kind: lesson
+    title: Loops
+    objective: Repeat code with for, for-in, while and do-while.
+    minutes: 13
+    body: |
+      ```dart
+      for (var i = 1; i <= 5; i++) { ... }        // counting
+      for (final name in names) { ... }           // every element of a collection
+      while (balance < goal) { ... }              // repeat while true
+      do { ... } while (answer != 'q');           // runs at least once
+      ```
+
+      `break` exits a loop; `continue` skips to the next repetition.
+
+      Reading input until it runs out:
+
+      ```dart
+      String? line;
+      while ((line = stdin.readLineSync()) != null) {
+        // use line!
+      }
+      ```
+
+      Collections also have methods like `forEach`, but a `for-in` loop is usually clearer and lets you use `break` and `await`.
+    example:
+      code: |
+        void main() {
+          var total = 0;
+          for (var i = 1; i <= 100; i++) {
+            if (i % 7 != 0) continue;
+            total += i;
+          }
+          print('Sum of multiples of 7 up to 100: $total');
+
+          final words = ['dart', 'flutter', 'widget', 'state'];
+          for (final w in words) {
+            if (w.length > 6) {
+              print('First long word: $w');
+              break;
+            }
+          }
+
+          var n = 1;
+          while (n < 1000) {
+            n *= 3;
+          }
+          print('First power of 3 over 1000: $n');
+        }
+    exercise:
+      prompt: |
+        Read whole numbers, one per line, until the input ends. Ignore lines that aren't numbers. Print the count, the largest, the smallest and how many were even:
+
+        ```
+        count: 5, max: 42, min: -3, even: 2
+        ```
+
+        If no numbers were read, print `no numbers`.
+      starter: |
+        import 'dart:io';
+
+        void main() {
+
+        }
+      checks:
+        - { type: output, name: Mixed input, stdin: "7\n42\nhello\n-3\n9\n10\n", expect: "count: 5, max: 42, min: -3, even: 2" }
+        - { type: output, name: No numbers, stdin: "a\nb\n", expect: "no numbers" }
+        - { type: output, name: One number, stdin: "5\n", expect: "count: 1, max: 5, min: 5, even: 0" }
+      hints:
+        - "Loop with `while ((line = stdin.readLineSync()) != null)` and parse each line with `int.tryParse(line!)` — skip nulls with `continue`."
+        - "Keep `int? max, min;` and update them with `if (max == null || n > max) max = n;`"
+      solution: |
+        import 'dart:io';
+
+        void main() {
+          var count = 0;
+          var even = 0;
+          int? max;
+          int? min;
+          String? line;
+          while ((line = stdin.readLineSync()) != null) {
+            final n = int.tryParse(line!.trim());
+            if (n == null) continue;
+            count++;
+            if (n.isEven) even++;
+            if (max == null || n > max) max = n;
+            if (min == null || n < min) min = n;
+          }
+          if (count == 0) {
+            print('no numbers');
+          } else {
+            print('count: $count, max: $max, min: $min, even: $even');
+          }
+        }
+      wrong:
+        - |
+          import 'dart:io';
+
+          void main() {
+            var count = 0, even = 0, max = 0, min = 0;
+            String? line;
+            while ((line = stdin.readLineSync()) != null) {
+              final n = int.tryParse(line!);
+              if (n == null) continue;
+              count++;
+              if (n.isEven) even++;
+              if (n > max) max = n;
+              if (n < min) min = n;
+            }
+            print(count == 0 ? 'no numbers' : 'count: $count, max: $max, min: $min, even: $even');
+          }
+
+  - id: dart-debug-control
+    kind: debug
+    title: "Debug: the countdown"
+    objective: Fix loop and condition mistakes.
+    minutes: 8
+    body: This program should count down from 5 to 1, saying "even" or "odd" for each number, then print "Liftoff!". It has three bugs.
+    exercise:
+      prompt: |
+        Fix the program so it prints:
+
+        ```
+        5 odd
+        4 even
+        3 odd
+        2 even
+        1 odd
+        Liftoff!
+        ```
+      starter: |
+        void main() {
+          for (var i = 5; i >= 0; i++) {
+            final kind = i % 2 == 1 ? 'even' : 'odd';
+            print('$i $kind');
+            if (i == 0) break;
+          }
+          print('Liftoff!');
+        }
+      checks:
+        - { type: output, name: Correct countdown, expect: "5 odd\n4 even\n3 odd\n2 even\n1 odd\nLiftoff!" }
+      hints:
+        - "Counting down needs `i--`, and the loop should stop after 1: `i >= 1`."
+        - "The labels are swapped: `i % 2 == 1` means odd. Remove the `break` — it's not needed once the condition is right."
+      solution: |
+        void main() {
+          for (var i = 5; i >= 1; i--) {
+            final kind = i % 2 == 1 ? 'odd' : 'even';
+            print('$i $kind');
+          }
+          print('Liftoff!');
+        }
+
+  - id: dart-quiz-control
+    kind: quiz
+    title: "Quiz: control flow"
+    objective: Check your understanding of decisions and loops in Dart.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Can you write `if (count)` when count is an int?"
+        choices: ["Yes, 0 is false", "No — conditions must be bool", "Only for positive numbers", "Only in loops"]
+        answer: 1
+        explain: "Dart requires a real bool: write if (count != 0)."
+      - q: "Does a Dart 3 switch statement fall through to the next case without break?"
+        choices: ["Yes", "No — non-empty cases don't fall through", "Only for strings", "Only with default"]
+        answer: 1
+        explain: "Dart 3 removed implicit fall-through for non-empty cases."
+      - q: "What does `_` match in a switch expression?"
+        choices: ["Nothing", "Only null", "Any value", "Empty strings"]
+        answer: 2
+        explain: "_ is the wildcard pattern."
+      - q: "What does `int x when x < 0 => 'negative'` do?"
+        choices: ["Casts to int", "Matches ints and binds them to x, but only when the guard x < 0 is true", "Declares a function", "Compile error"]
+        answer: 1
+        explain: "A case can have a when guard."
+      - q: "Which loop always runs its body at least once?"
+        choices: ["for", "for-in", "while", "do-while"]
+        answer: 3
+        explain: "do-while checks its condition after the body."
