@@ -1,0 +1,259 @@
+id: ps-functions
+title: Functions
+level: intermediate
+summary: Functions with param blocks, typed and mandatory parameters, validation attributes, switches, output semantics and pipeline input with begin/process/end.
+lessons:
+  - id: ps-params
+    kind: lesson
+    title: Parameters and output
+    objective: Write functions with param blocks, defaults, validation and switch parameters, and understand how output works.
+    minutes: 16
+    body: |
+      ```powershell
+      function Get-Discount {
+          [CmdletBinding()]                       # makes it an "advanced function"
+          param(
+              [Parameter(Mandatory)]
+              [double]$Price,
+
+              [ValidateRange(0, 100)]
+              [int]$Percent = 10,                 # default value
+
+              [switch]$Round                      # a flag: present = $true
+          )
+          $result = $Price * (100 - $Percent) / 100
+          if ($Round) { [math]::Round($result) } else { $result }
+      }
+
+      Get-Discount -Price 80 -Percent 25        # named parameters
+      Get-Discount 80                           # positional
+      Get-Discount -Price 80 -Round
+      ```
+
+      Validation attributes check input before your code runs: `[ValidateRange(1, 10)]`, `[ValidateSet("Low", "High")]`, `[ValidateNotNullOrEmpty()]`, `[ValidatePattern("^\d{5}$")]`.
+
+      **Output semantics** — the most surprising thing about PowerShell functions: **everything** a function outputs becomes its result, not just what you `return`. An uncaptured method call that returns a value (like `$list.Add(1)` on an ArrayList) leaks into the output. Silence it with `$null = ...` or `[void](...)`.
+
+      Also, arrays are **unrolled** when output: a function that outputs a one-element array returns just the element. Wrap the call in `@( )` to always get an array.
+    example:
+      code: |
+        function Format-Price {
+            param(
+                [Parameter(Mandatory)][double]$Amount,
+                [ValidateSet("EUR", "USD", "GBP")][string]$Currency = "EUR",
+                [switch]$NoSymbol
+            )
+            $symbol = @{ EUR = "€"; USD = "$"; GBP = "£" }[$Currency]
+            if ($NoSymbol) { "{0:N2} {1}" -f $Amount, $Currency } else { "$symbol{0:N2}" -f $Amount }
+        }
+
+        Format-Price 1234.5
+        Format-Price -Amount 3 -Currency GBP
+        Format-Price 9.99 -NoSymbol
+        try { Format-Price 1 -Currency JPY } catch { "Rejected: JPY isn't allowed" }
+
+        function Get-Leaky { $list = [System.Collections.ArrayList]::new(); $list.Add("a"); "result" }
+        function Get-Clean { $list = [System.Collections.ArrayList]::new(); $null = $list.Add("a"); "result" }
+        (Get-Leaky) -join "|"
+        (Get-Clean) -join "|"
+        (@(Get-Clean)).Count
+    exercise:
+      prompt: |
+        Write an advanced function `New-Password` with parameters:
+
+        - `-Length` — `[int]`, `[ValidateRange(4, 64)]`, default 12
+        - `-Pattern` — `[ValidateSet("letters", "digits", "mixed")]`, default `"mixed"`
+        - `-Seed` — `[int]`, mandatory (so the result is repeatable)
+
+        It builds the password by picking characters from the alphabet `"abcdefghijklmnopqrstuvwxyz"` (letters), `"0123456789"` (digits) or both joined (mixed) using `$rng = [System.Random]::new($Seed)` and `$rng.Next($alphabet.Length)` for each character. Output only the password string.
+      starter: |
+        # Your function here
+      checks:
+        - type: test
+          name: Validation and defaults
+          code: |
+            $p = New-Password -Seed 1
+            verify ($p.Length -eq 12 -and $p -match "^[a-z0-9]+$") "default: 12 mixed characters, got $p"
+            verify ((New-Password -Seed 7 -Length 8 -Pattern digits) -match "^\d{8}$") "digits only"
+            verify ((New-Password -Seed 3 -Pattern letters -Length 20) -cmatch "^[a-z]{20}$") "letters only"
+            verify ((New-Password -Seed 5) -eq (New-Password -Seed 5)) "the same seed gives the same password"
+            $rejected = 0
+            try { New-Password -Seed 1 -Length 2 } catch { $rejected++ }
+            try { New-Password -Seed 1 -Pattern symbols } catch { $rejected++ }
+            verify ($rejected -eq 2) "invalid length and pattern are rejected by validation"
+            verify (@(New-Password -Seed 9).Count -eq 1) "outputs a single string"
+      hints:
+        - "`param([ValidateRange(4, 64)][int]$Length = 12, [ValidateSet(\"letters\", \"digits\", \"mixed\")][string]$Pattern = \"mixed\", [Parameter(Mandatory)][int]$Seed)`"
+        - "Build with `-join (1..$Length | ForEach-Object { $alphabet[$rng.Next($alphabet.Length)] })`."
+      solution: |
+        function New-Password {
+            [CmdletBinding()]
+            param(
+                [ValidateRange(4, 64)]
+                [int]$Length = 12,
+
+                [ValidateSet("letters", "digits", "mixed")]
+                [string]$Pattern = "mixed",
+
+                [Parameter(Mandatory)]
+                [int]$Seed
+            )
+            $letters = "abcdefghijklmnopqrstuvwxyz"
+            $digits = "0123456789"
+            $alphabet = switch ($Pattern) {
+                "letters" { $letters }
+                "digits" { $digits }
+                default { $letters + $digits }
+            }
+            $rng = [System.Random]::new($Seed)
+            -join (1..$Length | ForEach-Object { $alphabet[$rng.Next($alphabet.Length)] })
+        }
+
+        New-Password -Seed 42 -Length 8
+      wrong:
+        - |
+          function New-Password($Length = 12, $Pattern = "mixed", $Seed) {
+              $rng = [System.Random]::new($Seed)
+              $chars = [System.Collections.ArrayList]::new()
+              foreach ($i in 1..$Length) { $chars.Add([char](97 + $rng.Next(26))) }
+              -join $chars
+          }
+
+  - id: ps-pipeline-functions
+    kind: lesson
+    title: Pipeline functions
+    objective: Accept pipeline input with ValueFromPipeline and begin/process/end blocks.
+    minutes: 15
+    body: |
+      To make a function work in the middle of a pipeline, mark a parameter with `ValueFromPipeline` and put the per-item code in a **process** block:
+
+      ```powershell
+      function ConvertTo-Celsius {
+          param([Parameter(ValueFromPipeline)][double]$Fahrenheit)
+          process {
+              [math]::Round(($Fahrenheit - 32) * 5 / 9, 1)
+          }
+      }
+      32, 212, 98.6 | ConvertTo-Celsius
+      ```
+
+      - `begin { }` runs once before the first item (set up totals);
+      - `process { }` runs once per item;
+      - `end { }` runs once after the last item (output totals).
+
+      `ValueFromPipelineByPropertyName` binds a **property** of incoming objects to a parameter with the same name — so objects with a `Name` property can be piped straight into a `-Name` parameter.
+
+      Pipelines stream: each item flows through every command before the next one starts, which keeps memory use low for huge inputs.
+    example:
+      code: |
+        function Measure-Text {
+            param([Parameter(ValueFromPipeline)][string]$Line)
+            begin { $lines = 0; $words = 0 }
+            process {
+                $lines++
+                $words += @($Line -split "\s+" | Where-Object { $_ }).Count
+            }
+            end { [pscustomobject]@{ Lines = $lines; Words = $words } }
+        }
+
+        $result = "the quick brown fox", "jumps over", "the lazy dog" | Measure-Text
+        "$($result.Lines) lines, $($result.Words) words"
+
+        function Get-Greeting {
+            param([Parameter(ValueFromPipelineByPropertyName)][string]$Name)
+            process { "Hello, $Name!" }
+        }
+        [pscustomobject]@{ Name = "Ada" }, [pscustomobject]@{ Name = "Bo" } | Get-Greeting
+    exercise:
+      prompt: |
+        Write two pipeline functions:
+
+        - `Get-RunningTotal` — takes numbers from the pipeline (`[double]$Value`) and outputs the running total after each one
+        - `Measure-Scores` — takes numbers from the pipeline and, at the end, outputs a single `[pscustomobject]` with `Count`, `Sum`, `Min`, `Max` and `Average` (rounded to 2 decimals). With no input, all numbers are 0.
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Get-RunningTotal
+          code: |
+            $r = @(3, 1, 4 | Get-RunningTotal)
+            verify (($r -join ",") -eq "3,4,8") "running totals: $($r -join ',')"
+        - type: test
+          name: Measure-Scores
+          code: |
+            $m = 4, 8, 15, 16, 23, 42 | Measure-Scores
+            verify ($m.Count -eq 6 -and $m.Sum -eq 108 -and $m.Min -eq 4 -and $m.Max -eq 42 -and $m.Average -eq 18) "Count/Sum/Min/Max/Average"
+            $e = @() | Measure-Scores
+            verify ($e.Count -eq 0 -and $e.Average -eq 0) "empty input"
+            verify (@(1, 2 | Measure-Scores).Count -eq 1) "outputs one object at the end"
+        - { type: source, name: Uses process blocks, pattern: "process\\s*\\{", message: "Handle each item in a process block." }
+      hints:
+        - "`param([Parameter(ValueFromPipeline)][double]$Value)`, `begin { $total = 0 }`, `process { $total += $Value; $total }`."
+        - "Measure-Scores: collect values in a list in `process`, and compute in `end` (watch out for the empty case)."
+      solution: |
+        function Get-RunningTotal {
+            param([Parameter(ValueFromPipeline)][double]$Value)
+            begin { $total = 0 }
+            process {
+                $total += $Value
+                $total
+            }
+        }
+
+        function Measure-Scores {
+            param([Parameter(ValueFromPipeline)][double]$Value)
+            begin { $values = [System.Collections.Generic.List[double]]::new() }
+            process { $values.Add($Value) }
+            end {
+                if ($values.Count -eq 0) {
+                    [pscustomobject]@{ Count = 0; Sum = 0; Min = 0; Max = 0; Average = 0 }
+                } else {
+                    $sum = 0
+                    foreach ($v in $values) { $sum += $v }
+                    [pscustomobject]@{
+                        Count = $values.Count
+                        Sum = $sum
+                        Min = ($values | Measure-Object -Minimum).Minimum
+                        Max = ($values | Measure-Object -Maximum).Maximum
+                        Average = [math]::Round($sum / $values.Count, 2)
+                    }
+                }
+            }
+        }
+
+        (1, 2, 3 | Get-RunningTotal) -join " "
+      wrong:
+        - |
+          function Get-RunningTotal { param([Parameter(ValueFromPipeline)][double]$Value) process { $Value } }
+          function Measure-Scores {
+              param([Parameter(ValueFromPipeline)][double]$Value)
+              process { [pscustomobject]@{ Count = 1; Sum = $Value; Min = $Value; Max = $Value; Average = $Value } }
+          }
+
+  - id: ps-quiz-functions
+    kind: quiz
+    title: "Quiz: functions"
+    objective: Check your understanding of PowerShell functions.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does a PowerShell function return?"
+        choices: ["Only the value after return", "Everything it outputs that isn't captured or discarded", "Nothing", "The last variable"]
+        answer: 1
+        explain: "Silence unwanted output with $null = ..."
+      - q: "What does [switch]$Force give you?"
+        choices: ["A string", "A flag that's $true when -Force is passed", "A switch statement", "A required parameter"]
+        answer: 1
+        explain: "Switch parameters take no value."
+      - q: "Which block runs once for each pipeline item?"
+        choices: ["begin", "process", "end", "param"]
+        answer: 1
+        explain: "begin and end run once each."
+      - q: "What does [ValidateSet(\"A\", \"B\")] do?"
+        choices: ["Sets a default", "Rejects any value other than A or B before the function runs", "Creates an enum", "Sorts input"]
+        answer: 1
+        explain: "It also enables tab completion."
+      - q: "Why wrap a call in @( ) like @(Get-Items)?"
+        choices: ["For speed", "To always get an array, even with zero or one result", "To hide errors", "To run it twice"]
+        answer: 1
+        explain: "Single results are otherwise unwrapped."

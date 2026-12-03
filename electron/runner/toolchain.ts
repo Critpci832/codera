@@ -193,7 +193,7 @@ const SPECS: Record<ToolchainLanguage, Spec> = {
   powershell: {
     runtime: 'pwsh', exts: ['.ps1'],
     run: (c, dir) => ({ cmd: path.join(dir, 'pwsh' + EXE), args: ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', c.entry], env: { POWERSHELL_TELEMETRY_OPTOUT: '1', POWERSHELL_UPDATECHECK: 'Off', DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: '1' } }),
-    test: { mode: 'append', wrap: code => `\nfunction verify([bool]$ok, [string]$msg) { if (-not $ok) { [Console]::Out.WriteLine("${FAIL}" + $msg) } }\n${code}\n[Console]::Out.WriteLine("${DONE}")\n` },
+    test: { mode: 'append', wrap: code => `\n$ErrorActionPreference = 'Stop'\nfunction verify([bool]$ok, [string]$msg) { if (-not $ok) { [Console]::Out.WriteLine("${FAIL}" + $msg) } }\n${code}\n[Console]::Out.WriteLine("${DONE}")\n` },
   },
   r: {
     runtime: 'r', exts: ['.r'],

@@ -1,0 +1,282 @@
+id: ps-collections
+title: Arrays, hashtables and the pipeline
+level: intermediate
+summary: Arrays and lists, hashtables and ordered dictionaries, PSCustomObjects, and the core pipeline cmdlets Where-Object, Select-Object, Sort-Object, Group-Object and Measure-Object.
+lessons:
+  - id: ps-arrays-hashtables
+    kind: lesson
+    title: Arrays and hashtables
+    objective: Store lists in arrays and key-value data in hashtables.
+    minutes: 15
+    body: |
+      **Arrays**:
+
+      ```powershell
+      $fruits = @("apple", "banana", "cherry")   # or just "apple", "banana", "cherry"
+      $fruits[0]; $fruits[-1]; $fruits[0..1]
+      $fruits.Count
+      $fruits += "date"                          # creates a NEW array each time
+      $fruits -contains "kiwi"
+      $empty = @()
+      ```
+
+      `+=` copies the whole array, so it's slow in big loops. Use a generic list instead:
+
+      ```powershell
+      $list = [System.Collections.Generic.List[string]]::new()
+      $list.Add("apple"); $list.Remove("apple"); $list.Count
+      ```
+
+      **Hashtables** map keys to values:
+
+      ```powershell
+      $stock = @{ apples = 12; pears = 5 }
+      $stock["apples"]; $stock.pears             # two ways to read
+      $stock["kiwis"] = 3                        # add or update
+      $stock.Remove("pears")
+      $stock.ContainsKey("apples")
+      $stock.Keys; $stock.Values; $stock.Count
+      foreach ($key in $stock.Keys) { "$key = $($stock[$key])" }
+      $stock.GetEnumerator() | Sort-Object Name  # iterate in sorted order
+      ```
+
+      A normal hashtable has **no defined order**; `[ordered]@{ ... }` keeps insertion order. Missing keys give `$null`. Keys are case-insensitive.
+    example:
+      code: |
+        $text = "the cat and the hat and the bat"
+        $counts = @{}
+        foreach ($word in $text -split " ") {
+            $counts[$word] = $counts[$word] + 1
+        }
+        ($counts.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join " "
+
+        $settings = [ordered]@{ Theme = "dark"; FontSize = 14 }
+        $settings.Language = "en"
+        $settings.Keys -join ", "
+        $settings["THEME"]
+
+        $list = [System.Collections.Generic.List[int]]::new()
+        foreach ($n in 1..5) { $list.Add($n * $n) }
+        $list -join ","
+        $list.Contains(16)
+    exercise:
+      prompt: |
+        Write:
+
+        - `Get-WordCount([string]$Text)` — an **ordered** hashtable of lower-cased word → count, sorted by word (words are runs of letters: `[regex]::Matches($Text.ToLower(), "[a-z]+")`)
+        - `Merge-Inventory([hashtable]$A, [hashtable]$B)` — a new hashtable adding quantities for keys in both
+        - `Get-SecondLargest([int[]]$Values)` — the second largest **distinct** value, or `$null` if there isn't one
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Get-WordCount
+          code: |
+            $c = Get-WordCount "The cat. The DOG, the cat!"
+            verify (($c.Keys -join ",") -eq "cat,dog,the" -and $c["the"] -eq 3 -and $c["cat"] -eq 2) "word counts: $(($c.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')"
+        - type: test
+          name: Merge-Inventory and Get-SecondLargest
+          code: |
+            $m = Merge-Inventory @{ bolt = 3; nut = 1 } @{ nut = 4; gear = 2 }
+            verify ($m.Count -eq 3 -and $m.bolt -eq 3 -and $m.nut -eq 5 -and $m.gear -eq 2) "Merge-Inventory"
+            verify ((Get-SecondLargest 5, 9, 9, 3) -eq 5 -and $null -eq (Get-SecondLargest 4, 4)) "Get-SecondLargest"
+      hints:
+        - "Count into a normal hashtable, then build `$out = [ordered]@{}` from `$counts.Keys | Sort-Object`."
+        - "Get-SecondLargest: `$u = @($Values | Sort-Object -Unique -Descending); if ($u.Count -lt 2) { return $null }; $u[1]`"
+      solution: |
+        function Get-WordCount([string]$Text) {
+            $counts = @{}
+            foreach ($m in [regex]::Matches($Text.ToLower(), "[a-z]+")) {
+                $counts[$m.Value] = $counts[$m.Value] + 1
+            }
+            $out = [ordered]@{}
+            foreach ($key in $counts.Keys | Sort-Object) { $out[$key] = $counts[$key] }
+            $out
+        }
+
+        function Merge-Inventory([hashtable]$A, [hashtable]$B) {
+            $out = $A.Clone()
+            foreach ($key in $B.Keys) { $out[$key] = $out[$key] + $B[$key] }
+            $out
+        }
+
+        function Get-SecondLargest([int[]]$Values) {
+            $unique = @($Values | Sort-Object -Unique -Descending)
+            if ($unique.Count -lt 2) { return $null }
+            $unique[1]
+        }
+
+        (Get-WordCount "b a b").Keys -join ","
+      wrong:
+        - |
+          function Get-WordCount([string]$Text) { $c = @{}; foreach ($w in $Text -split " ") { $c[$w] = $c[$w] + 1 }; $c }
+          function Merge-Inventory([hashtable]$A, [hashtable]$B) { $A + $B }
+          function Get-SecondLargest([int[]]$Values) { ($Values | Sort-Object -Descending)[1] }
+
+  - id: ps-pipeline-cmdlets
+    kind: lesson
+    title: Objects and the pipeline cmdlets
+    objective: Create PSCustomObjects and filter, sort, select, group and measure them in pipelines.
+    minutes: 17
+    body: |
+      PowerShell's superpower is passing **objects** through pipelines. Create your own with `[pscustomobject]`:
+
+      ```powershell
+      $people = @(
+          [pscustomobject]@{ Name = "Ada"; Dept = "eng"; Salary = 95 }
+          [pscustomobject]@{ Name = "Bo";  Dept = "ops"; Salary = 60 }
+      )
+      ```
+
+      The core cmdlets:
+
+      ```powershell
+      $people | Where-Object Salary -gt 70                     # filter (simple syntax)
+      $people | Where-Object { $_.Dept -eq "eng" -and $_.Salary -gt 70 }   # script block
+      $people | Sort-Object Salary -Descending                 # sort (several: Sort-Object Dept, Name)
+      $people | Select-Object Name, Salary                      # choose properties
+      $people | Select-Object -First 3                           # first items
+      $people | Select-Object Name, @{ Name = "Monthly"; Expression = { $_.Salary / 12 } }   # calculated property
+      $people | Group-Object Dept                                # groups with Name, Count, Group
+      $people | Measure-Object Salary -Sum -Average -Maximum
+      $people | ForEach-Object { $_.Name.ToUpper() }
+      $people.Name                                               # member enumeration: every Name
+      ```
+
+      `Select-Object -ExpandProperty Name` outputs just the values instead of objects with one property.
+
+      `Sort-Object` with several keys takes a hashtable per key to set the direction: `Sort-Object @{ Expression = "Salary"; Descending = $true }, Name`.
+    example:
+      code: |
+        $sales = @(
+            [pscustomobject]@{ Region = "north"; Product = "tea"; Amount = 120 }
+            [pscustomobject]@{ Region = "south"; Product = "coffee"; Amount = 340 }
+            [pscustomobject]@{ Region = "north"; Product = "coffee"; Amount = 210 }
+            [pscustomobject]@{ Region = "east"; Product = "tea"; Amount = 80 }
+        )
+        "Total: $(($sales | Measure-Object Amount -Sum).Sum)"
+        $sales | Group-Object Region | Sort-Object Name | ForEach-Object {
+            "{0}: {1} sale(s), {2}" -f $_.Name, $_.Count, ($_.Group | Measure-Object Amount -Sum).Sum
+        }
+        ($sales | Sort-Object Amount -Descending | Select-Object -First 2 | ForEach-Object { "$($_.Product)@$($_.Region)" }) -join ", "
+        ($sales | Where-Object Amount -ge 100).Count
+        ($sales.Product | Sort-Object -Unique) -join ","
+        $sales | Select-Object Product, @{ Name = "WithTax"; Expression = { $_.Amount * 1.2 } } | Select-Object -First 1 | ForEach-Object { "$($_.Product) $($_.WithTax)" }
+    exercise:
+      prompt: |
+        Each employee is a `[pscustomobject]` with `Name`, `Dept`, `Salary` and `Years`. Write (using pipeline cmdlets, no `for`/`foreach`/`while`):
+
+        - `Get-Payroll($Staff)` — total salary
+        - `Get-Headcount($Staff)` — an **ordered** hashtable dept → count, sorted by dept
+        - `Get-TopEarner($Staff, [int]$N)` — the names (strings) of the N highest earners, highest first, ties by name
+        - `Get-Veteran($Staff)` — objects with only `Name` and `Dept` for people with 5+ years, sorted by Name
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Pipeline queries
+          code: |
+            $staff = @(
+                [pscustomobject]@{ Name = "Ada"; Dept = "eng"; Salary = 95; Years = 6 }
+                [pscustomobject]@{ Name = "Bo"; Dept = "ops"; Salary = 60; Years = 2 }
+                [pscustomobject]@{ Name = "Cy"; Dept = "eng"; Salary = 80; Years = 7 }
+                [pscustomobject]@{ Name = "Di"; Dept = "eng"; Salary = 95; Years = 1 }
+                [pscustomobject]@{ Name = "Ed"; Dept = "ops"; Salary = 70; Years = 9 }
+            )
+            verify ((Get-Payroll $staff) -eq 400) "payroll"
+            $h = Get-Headcount $staff
+            verify (($h.Keys -join ",") -eq "eng,ops" -and $h["eng"] -eq 3 -and $h["ops"] -eq 2) "headcount"
+            verify ((@(Get-TopEarner $staff 3) -join ",") -eq "Ada,Di,Cy") "top earners: $(@(Get-TopEarner $staff 3) -join ',')"
+            $v = @(Get-Veteran $staff)
+            verify ($v.Count -eq 3 -and ($v.Name -join ",") -eq "Ada,Cy,Ed" -and ($v[0].PSObject.Properties.Name -join ",") -eq "Name,Dept") "veterans"
+        - { type: source, name: No loops, pattern: "\\b(for|foreach|while)\\s*\\(", absent: true, message: "Use pipeline cmdlets instead of loops." }
+      hints:
+        - "Get-TopEarner: `$Staff | Sort-Object @{ Expression = \"Salary\"; Descending = $true }, Name | Select-Object -First $N -ExpandProperty Name`"
+        - "Get-Headcount: `$h = [ordered]@{}; $Staff | Group-Object Dept | Sort-Object Name | ForEach-Object { $h[$_.Name] = $_.Count }; $h`"
+      solution: |
+        function Get-Payroll($Staff) {
+            ($Staff | Measure-Object Salary -Sum).Sum
+        }
+
+        function Get-Headcount($Staff) {
+            $h = [ordered]@{}
+            $Staff | Group-Object Dept | Sort-Object Name | ForEach-Object { $h[$_.Name] = $_.Count }
+            $h
+        }
+
+        function Get-TopEarner($Staff, [int]$N) {
+            $Staff |
+                Sort-Object @{ Expression = "Salary"; Descending = $true }, Name |
+                Select-Object -First $N -ExpandProperty Name
+        }
+
+        function Get-Veteran($Staff) {
+            $Staff | Where-Object Years -ge 5 | Sort-Object Name | Select-Object Name, Dept
+        }
+
+        Get-Payroll @([pscustomobject]@{ Salary = 5 })
+      wrong:
+        - |
+          function Get-Payroll($Staff) { ($Staff | Measure-Object Salary -Sum).Sum }
+          function Get-Headcount($Staff) { $h = @{}; $Staff | Group-Object Dept | ForEach-Object { $h[$_.Name] = $_.Count }; $h }
+          function Get-TopEarner($Staff, [int]$N) { $Staff | Sort-Object Salary -Descending | Select-Object -First $N -ExpandProperty Name }
+          function Get-Veteran($Staff) { $Staff | Where-Object Years -ge 5 }
+
+  - id: ps-predict-collections
+    kind: predict
+    title: "Predict: collections and the pipeline"
+    objective: Trace array behaviour, hashtables and pipeline results.
+    minutes: 7
+    body: Predict each line of output.
+    predict:
+      code: |
+        $a = 1, 2, 3
+        $b = $a
+        $b += 4
+        "$($a.Count) $($b.Count)"
+        (1..10 | Where-Object { $_ % 3 -eq 0 }) -join ","
+        $h = @{ Apple = 1 }
+        "$($h["apple"]) $($null -eq $h["pear"])"
+        function One { , 42 }
+        function Single { 42 }
+        "$((One).GetType().Name) $((Single).GetType().Name)"
+        (@(5, 3, 8) | Sort-Object -Descending)[0]
+        (("b", "a", "b") | Group-Object | Sort-Object Name | ForEach-Object { "$($_.Name)$($_.Count)" }) -join " "
+        $words = "kiwi", "fig", "banana"
+        $words.Length -join ","
+      explain: |
+        - `+=` creates a new array for `$b`, so `$a` is unchanged: **3 4**.
+        - **3,6,9**.
+        - Keys are case-insensitive, and missing keys give $null: **1 True**.
+        - The comma operator stops the single-element array from being unrolled, so **Object[]**; the plain function returns an **Int32**.
+        - **8**.
+        - **a1 b2**.
+        - Member enumeration: `.Length` applies to each word, so **4,3,6**. (The array's own count is `.Count`.)
+
+  - id: ps-quiz-collections
+    kind: quiz
+    title: "Quiz: collections and the pipeline"
+    objective: Check your understanding of arrays, hashtables and pipeline cmdlets.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Why avoid `$array += $item` in a big loop?"
+        choices: ["It's a syntax error", "It copies the whole array every time", "It sorts the array", "It removes duplicates"]
+        answer: 1
+        explain: "Use a generic List and .Add()."
+      - q: "What does [ordered]@{ } give you?"
+        choices: ["A sorted hashtable", "A dictionary that keeps insertion order", "An array", "A read-only hashtable"]
+        answer: 1
+        explain: "A normal @{ } has no defined order."
+      - q: "Which cmdlet filters objects?"
+        choices: ["Select-Object", "Where-Object", "Sort-Object", "Group-Object"]
+        answer: 1
+        explain: "Select-Object chooses properties or a number of items."
+      - q: "What does `Select-Object -ExpandProperty Name` output?"
+        choices: ["Objects with a Name property", "Just the Name values", "Property names", "Nothing"]
+        answer: 1
+        explain: "Without it you get objects with one property."
+      - q: "What does Group-Object give each group?"
+        choices: ["Only a count", "Name, Count and Group (the items)", "A hashtable", "A sorted array"]
+        answer: 1
+        explain: "Use -AsHashTable for a lookup table instead."

@@ -1,0 +1,16 @@
+id: powershell
+language: powershell
+title: PowerShell Scripting
+description: Learn PowerShell 7, the object-based shell and scripting language for automating Windows and beyond — variables and strings, operators and control flow, functions with parameters and pipeline input, arrays, hashtables and objects, the pipeline cmdlets, classes, errors and regex, and files, CSV, JSON and dates — ending with real automation projects.
+outcomes:
+  - Write PowerShell scripts with variables, comparison operators and control flow
+  - Build advanced functions with typed, validated parameters and pipeline input
+  - Process objects with Where-Object, Select-Object, Sort-Object, Group-Object and Measure-Object
+  - Model data with hashtables, PSCustomObjects and classes
+  - Handle errors with try/catch and parse text with regular expressions
+  - Automate real tasks with files, CSV, JSON and dates — such as a log analyser and an account provisioning script
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-functions.yaml
+  - 04-collections.yaml

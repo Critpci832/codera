@@ -232,8 +232,6 @@
 - id: powershell
   name: PowerShell
   status: development
-  runtime: null
-  editor: text
   color: "#012456"
   abbr: PS
   tagline: Automate Windows administration
@@ -246,3 +244,6 @@
     - { level: intermediate, title: Scripting, topics: [if/switch, loops, functions, parameters, error handling] }
     - { level: advanced, title: Files and automation, topics: [Get-ChildItem, Import-Csv, Export-Csv, scheduled tasks (concepts)] }
     - { level: advanced, title: "Project: file organiser", topics: [-WhatIf, logging, testing with Pester] }
+  runtime: powershell
+  editor: powershell
+  courseId: powershell

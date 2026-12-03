@@ -1,0 +1,376 @@
+id: ps-basics
+title: PowerShell basics
+level: beginner
+summary: Write-Output, variables and types, arithmetic, strings, interpolation and the format operator, and reading input.
+lessons:
+  - id: ps-hello
+    kind: lesson
+    title: Hello, PowerShell
+    objective: Write and run your first PowerShell script.
+    minutes: 8
+    body: |
+      PowerShell is Microsoft's shell and scripting language for automating Windows, servers and cloud systems. Unlike traditional shells, it passes **objects** (not just text) between commands. CODERA runs your scripts with real PowerShell 7.
+
+      ```powershell
+      Write-Output "Hello, world!"
+      "Hello, world!"          # a value on its own line is output too
+      ```
+
+      - Commands are **cmdlets** named `Verb-Noun`: `Write-Output`, `Get-Date`, `Get-ChildItem`.
+      - `Write-Output` sends values to the output stream (they can be piped or captured). `Write-Host` writes directly to the screen — use it only for messages to a human.
+      - Comments: `# one line` and `<# several lines #>`.
+      - PowerShell is **case-insensitive**: `write-output` works too.
+    example:
+      code: |
+        # My first PowerShell script
+        Write-Output "Hello, world!"
+        "Strings on their own are output too"
+        Write-Output (6 * 7)
+        $PSVersionTable.PSVersion.Major -ge 7
+        Get-Date -Year 2024 -Month 5 -Day 1 -Format "yyyy-MM-dd"
+    exercise:
+      prompt: |
+        Output exactly:
+
+        ```
+        Hello from PowerShell!
+        7 x 6 = 42
+        ```
+
+        Let PowerShell calculate the 42.
+      starter: |
+        # Your code here
+      checks:
+        - { type: output, name: Prints both lines, expect: "Hello from PowerShell!\n7 x 6 = 42" }
+        - { type: source, name: Calculates 7 * 6, pattern: "7\\s*\\*\\s*6", message: "Let PowerShell calculate 7 * 6." }
+      hints:
+        - "`Write-Output \"Hello from PowerShell!\"`"
+        - "Use a subexpression inside double quotes: `\"7 x 6 = $(7 * 6)\"`."
+      solution: |
+        Write-Output "Hello from PowerShell!"
+        Write-Output "7 x 6 = $(7 * 6)"
+      wrong:
+        - |
+          Write-Output "Hello from PowerShell!"
+          Write-Output '7 x 6 = $(7 * 6)'
+
+  - id: ps-variables
+    kind: lesson
+    title: Variables and types
+    objective: Store values in $variables and work with numbers, booleans and $null.
+    minutes: 13
+    body: |
+      Variables start with `$`:
+
+      ```powershell
+      $name = "Ada"
+      $age = 36
+      $height = 1.68
+      $admin = $false          # booleans are $true and $false
+      $nothing = $null
+      [int]$count = "42"       # a type constraint converts (and keeps) the type
+      ```
+
+      `.GetType().Name` shows the type: `Int32`, `Double`, `String`, `Boolean`. Common type accelerators: `[int]`, `[double]`, `[string]`, `[bool]`, `[datetime]`, `[array]`, `[hashtable]`.
+
+      Arithmetic:
+
+      ```powershell
+      7 / 2                    # 3.5
+      [math]::Floor(7 / 2)     # 3
+      7 % 2                    # 1
+      [math]::Pow(2, 10)       # 1024
+      [math]::Round(3.14159, 2)
+      ```
+
+      Watch out: `[int]` conversion **rounds** to the nearest even number on .5 ("banker's rounding"): `[int]2.5` is 2 and `[int]3.5` is 4. Use `[math]::Floor` or `[math]::Round(x, [MidpointRounding]::AwayFromZero)` when that matters.
+
+      Adding a string to a number depends on what's on the **left**: `"5" + 3` is `"53"`, but `5 + "3"` is `8`.
+    example:
+      code: |
+        $item = "Keyboard"
+        $qty = 3
+        $price = 24.5
+        $total = $qty * $price
+        "$item x$qty = $total"
+        7 / 2
+        [math]::Floor(7 / 2)
+        7 % 2
+        $qty.GetType().Name
+        $price.GetType().Name
+        [int]2.5
+        [int]3.5
+        "5" + 3
+        5 + "3"
+        $null -eq $nothing
+    exercise:
+      prompt: |
+        Create `$city = "Lima"`, `$population = 10000000` and `$area = 2672.3`, then output:
+
+        ```
+        Lima has 10000000 people
+        Density: 3742.1 per km2
+        Big city: True
+        ```
+
+        Round the density with `[math]::Round(..., 1)`. A city is big if its population is over 1 million (use `-gt`).
+      starter: |
+        # Your code here
+      checks:
+        - { type: output, name: Prints the summary, expect: "Lima has 10000000 people\nDensity: 3742.1 per km2\nBig city: True" }
+      hints:
+        - "Variables are expanded inside double quotes: `\"$city has $population people\"`."
+        - "Expressions need `$( )`: `\"Density: $([math]::Round($population / $area, 1)) per km2\"`, and `\"Big city: $($population -gt 1000000)\"`."
+      solution: |
+        $city = "Lima"
+        $population = 10000000
+        $area = 2672.3
+        "$city has $population people"
+        "Density: $([math]::Round($population / $area, 1)) per km2"
+        "Big city: $($population -gt 1000000)"
+      wrong:
+        - |
+          $city = "Lima"
+          $population = 10000000
+          $area = 2672.3
+          "$city has $population people"
+          "Density: $population / $area per km2"
+          "Big city: $population -gt 1000000"
+
+  - id: ps-strings
+    kind: lesson
+    title: Strings
+    objective: Build strings with interpolation and the -f operator, and use string methods.
+    minutes: 14
+    body: |
+      ```powershell
+      $name = "Ada"
+      "Hello, $name!"                  # double quotes expand variables
+      'Hello, $name!'                  # single quotes are literal
+      "Total: $($order.Total * 1.2)"   # $( ) for expressions and properties
+      "{0,-8}|{1,6:N2}|{2:D3}" -f "tea", 3.14159, 7    # the format operator
+      ```
+
+      Strings are .NET objects, with methods:
+
+      ```powershell
+      $s = "Hello, PowerShell"
+      $s.Length; $s.ToUpper(); $s.ToLower()
+      $s.Contains("Power"); $s.StartsWith("He")
+      $s.Substring(7); $s.Substring(0, 5)       # positions start at 0
+      $s.IndexOf(","); $s.Replace("Hello", "Hi")
+      $s.Split(", "); $s.Trim(); $s.PadLeft(20, "*")
+      ```
+
+      PowerShell operators for strings (case-insensitive by default; add `c` for case-sensitive, e.g. `-ceq`):
+
+      ```powershell
+      "a,b,c" -split ","            # a b c
+      ("a", "b") -join "-"          # a-b
+      "banana" -replace "a", "o"    # bonono (regex!)
+      "Ada" * 3                     # AdaAdaAda
+      ```
+
+      **Here-strings** span lines: `@" ... "@` (expanding) and `@' ... '@` (literal).
+    example:
+      code: |
+        $title = "  the powershell way  ".Trim()
+        $words = $title -split " "
+        ($words | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) }) -join " "
+        "$($title.Length) characters, upper: $($title.ToUpper())"
+        $title.Substring(4, 10)
+        "{0,-6}|{1,6:N2}|{2:D3}" -f "pi", [math]::PI, 7
+        "too    many   spaces" -replace "\s+", " "
+        "racecar" -eq (-join "racecar"[-1..-7])
+        @"
+        Name: $title
+        Words: $($words.Count)
+        "@
+    exercise:
+      prompt: |
+        Write these functions (a function is `function Name($param) { ... }` — whatever it outputs is its result):
+
+        - `Get-Initials($name)` — `"ada king lovelace"` → `"A.K.L."` (extra spaces ignored: `$name.Trim() -split "\s+"`)
+        - `Test-Palindrome($s)` — `$true` if it's a palindrome ignoring case and anything that isn't a letter or digit (`$s.ToLower() -replace "[^a-z0-9]", ""`)
+        - `Format-Card($number)` — keep the last 4 characters, replace the rest with `*`; 4 characters or fewer stay as they are
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Get-Initials
+          code: |
+            verify ((Get-Initials "ada king lovelace") -ceq "A.K.L.") "Get-Initials 'ada king lovelace' should be A.K.L., got $(Get-Initials 'ada king lovelace')"
+            verify ((Get-Initials "  grace   hopper ") -ceq "G.H.") "extra spaces are ignored"
+        - type: test
+          name: Test-Palindrome and Format-Card
+          code: |
+            verify ((Test-Palindrome "Never odd or even!") -and -not (Test-Palindrome "pwsh")) "palindrome checks"
+            verify ((Format-Card "1234567812345678") -eq "************5678" -and (Format-Card "123") -eq "123") "Format-Card"
+      hints:
+        - "Get-Initials: `($name.Trim() -split \"\\s+\" | ForEach-Object { $_.Substring(0, 1).ToUpper() + \".\" }) -join \"\"`"
+        - "Reverse a string with `-join $clean[-1..-($clean.Length)]` (and handle the empty string), or `[array]::Reverse` on a char array."
+      solution: |
+        function Get-Initials($name) {
+            $words = $name.Trim() -split "\s+"
+            ($words | ForEach-Object { $_.Substring(0, 1).ToUpper() + "." }) -join ""
+        }
+
+        function Test-Palindrome($s) {
+            $clean = $s.ToLower() -replace "[^a-z0-9]", ""
+            $chars = $clean.ToCharArray()
+            [array]::Reverse($chars)
+            $clean -eq (-join $chars)
+        }
+
+        function Format-Card($number) {
+            if ($number.Length -le 4) { return $number }
+            ("*" * ($number.Length - 4)) + $number.Substring($number.Length - 4)
+        }
+
+        Get-Initials "ada lovelace"
+      wrong:
+        - |
+          function Get-Initials($name) { ($name -split " " | ForEach-Object { $_[0] + "." }) -join "" }
+          function Test-Palindrome($s) { $s -eq $s }
+          function Format-Card($number) { "************" + $number.Substring($number.Length - 4) }
+
+  - id: ps-input
+    kind: lesson
+    title: Reading input
+    objective: Read lines from standard input and convert them safely.
+    minutes: 11
+    body: |
+      Interactive scripts use `Read-Host "Prompt"`. When input comes from a file or another program (as in CODERA's checks), read standard input directly:
+
+      ```powershell
+      $line = [Console]::In.ReadLine()          # $null at the end of input
+      while ($null -ne ($line = [Console]::In.ReadLine())) {
+          # process $line
+      }
+      ```
+
+      Put `$null` on the **left** of comparisons (`$null -ne $x`), because with arrays on the left, `-ne` filters instead of comparing.
+
+      To check whether text is a number without an error, use `TryParse`:
+
+      ```powershell
+      $n = 0
+      if ([int]::TryParse($text, [ref]$n)) { "number $n" } else { "not a number" }
+      ```
+
+      (`[int]"abc"` throws an error instead.)
+    example:
+      code: |
+        $name = [Console]::In.ReadLine()
+        $ageText = [Console]::In.ReadLine()
+        $age = 0
+        if ([int]::TryParse($ageText, [ref]$age)) {
+            "$name will be $($age + 1) next year"
+        } else {
+            "That's not a number"
+        }
+      stdin: "Grace\n85\n"
+    exercise:
+      prompt: |
+        Read lines until the input ends. Lines that are whole numbers are scores; skip anything else. Output:
+
+        ```
+        Scores: 4
+        Best: 19
+        Average: 13.25
+        Skipped: 2
+        ```
+
+        With no valid scores, output only `Scores: 0` and `Skipped: N`. Format the average with `"{0:N2}" -f $avg` (or `[math]::Round`).
+      starter: |
+        # Your code here
+      checks:
+        - { type: output, name: Mixed input, stdin: "12\nabc\n19\n7\n\n15\n", expect: "Scores: 4\nBest: 19\nAverage: 13.25\nSkipped: 2" }
+        - { type: output, name: Nothing valid, stdin: "x\n", expect: "Scores: 0\nSkipped: 1" }
+      hints:
+        - "Collect scores in a list: `$scores = [System.Collections.Generic.List[int]]::new()` and `$scores.Add($n)`."
+        - "`($scores | Measure-Object -Maximum -Average)` gives `.Maximum` and `.Average`."
+      solution: |
+        $scores = [System.Collections.Generic.List[int]]::new()
+        $skipped = 0
+        while ($null -ne ($line = [Console]::In.ReadLine())) {
+            $n = 0
+            if ([int]::TryParse($line.Trim(), [ref]$n)) {
+                $scores.Add($n)
+            } else {
+                $skipped++
+            }
+        }
+        "Scores: $($scores.Count)"
+        if ($scores.Count -gt 0) {
+            $stats = $scores | Measure-Object -Maximum -Average
+            "Best: $($stats.Maximum)"
+            "Average: {0:N2}" -f $stats.Average
+        }
+        "Skipped: $skipped"
+      wrong:
+        - |
+          $scores = @()
+          while ($null -ne ($line = [Console]::In.ReadLine())) {
+              $scores += [int]$line
+          }
+          "Scores: $($scores.Count)"
+          "Best: $(($scores | Measure-Object -Maximum).Maximum)"
+
+  - id: ps-predict-basics
+    kind: predict
+    title: "Predict: PowerShell basics"
+    objective: Trace type conversion, interpolation and string operators.
+    minutes: 6
+    body: Predict every line before you run it.
+    predict:
+      code: |
+        $n = 5
+        "n is $n"
+        'n is $n'
+        "1" + 2
+        1 + "2"
+        "ab" * 3
+        "a-b-c" -split "-" | Select-Object -Last 1
+        "Hello".Length
+        "{0:N1}|{1,4}|" -f 3.14159, 7
+        [int]7.5
+        "PowerShell" -like "power*"
+        "PowerShell" -clike "power*"
+      explain: |
+        - Double quotes expand: **n is 5**; single quotes don't: **n is $n**.
+        - The left operand decides: string + number joins → **12**; number + string adds → **3**.
+        - **ababab**.
+        - Splitting gives a, b, c; the last is **c**.
+        - **5**.
+        - One decimal, then 7 right-aligned in 4 characters: **3.1|   7|**.
+        - Banker's rounding: 7.5 rounds to the even **8**.
+        - `-like` ignores case: **True**; `-clike` doesn't: **False**.
+
+  - id: ps-quiz-basics
+    kind: quiz
+    title: "Quiz: PowerShell basics"
+    objective: Check your understanding of PowerShell basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `'Hi $name'` output?"
+        choices: ["Hi Ada", "Hi $name", "An error", "Hi"]
+        answer: 1
+        explain: "Single quotes are literal."
+      - q: "How do you put an expression like $a + $b inside a double-quoted string?"
+        choices: ["\"$a + $b\"", "\"$($a + $b)\"", "\"{a + b}\"", "\"${a + b}\""]
+        answer: 1
+        explain: "$( ) is the subexpression operator."
+      - q: "What does `\"5\" + 3` give?"
+        choices: ["8", "\"53\"", "An error", "5"]
+        answer: 1
+        explain: "The left operand's type wins."
+      - q: "What's the difference between Write-Output and Write-Host?"
+        choices: ["None", "Write-Output sends objects down the pipeline; Write-Host only writes to the screen", "Write-Host is faster", "Write-Output adds colour"]
+        answer: 1
+        explain: "Functions return what they output."
+      - q: "How are cmdlets named?"
+        choices: ["noun_verb", "Verb-Noun", "camelCase", "Any way"]
+        answer: 1
+        explain: "Get-Verb lists the approved verbs."

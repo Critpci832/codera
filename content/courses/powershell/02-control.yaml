@@ -1,0 +1,300 @@
+id: ps-control
+title: Operators and control flow
+level: beginner
+summary: Comparison and logical operators, -like and -match, if/elseif/else, switch, and for, foreach, while and ForEach-Object loops.
+lessons:
+  - id: ps-operators
+    kind: lesson
+    title: Comparison operators and if
+    objective: Compare values with PowerShell's operators and branch with if and switch.
+    minutes: 15
+    body: |
+      PowerShell uses word operators (because `>` and `<` are redirection in shells):
+
+      | Operator | Meaning |
+      |---|---|
+      | `-eq`, `-ne` | equal, not equal |
+      | `-gt`, `-ge`, `-lt`, `-le` | greater/less than (or equal) |
+      | `-like`, `-notlike` | wildcard match: `"report.csv" -like "*.csv"` |
+      | `-match`, `-notmatch` | regular expression match |
+      | `-contains`, `-in` | membership: `$list -contains 3`, `3 -in $list` |
+      | `-and`, `-or`, `-not` (or `!`) | logic |
+
+      String comparisons ignore case unless you use the `c` versions (`-ceq`, `-clike`).
+
+      ```powershell
+      if ($score -ge 90) {
+          $grade = "A"
+      } elseif ($score -ge 80) {
+          $grade = "B"
+      } else {
+          $grade = "C"
+      }
+      $label = if ($age -ge 18) { "adult" } else { "minor" }     # if is an expression
+      $label = $age -ge 18 ? "adult" : "minor"                   # ternary (PowerShell 7)
+      $name = $input ?? "guest"                                  # null-coalescing (PowerShell 7)
+      ```
+
+      **switch** can match values, wildcards, regexes or script blocks:
+
+      ```powershell
+      switch ($status) {
+          200 { "ok" }
+          { $_ -ge 500 } { "server error" }
+          default { "other" }
+      }
+      switch -Wildcard ($file) { "*.csv" { "data" } "*.log" { "log" } }
+      ```
+
+      Note: `switch` checks **every** case; add `break` to stop after the first match.
+    example:
+      code: |
+        function Get-Period([int]$hour) {
+            if ($hour -lt 0 -or $hour -gt 23) { return "invalid" }
+            switch ($hour) {
+                { $_ -lt 12 } { "morning"; break }
+                { $_ -lt 18 } { "afternoon"; break }
+                default { "evening" }
+            }
+        }
+        (9, 15, 21, 30 | ForEach-Object { Get-Period $_ }) -join ", "
+        "report.csv" -like "*.csv"
+        "INV-2024-0042" -match "\d{4}-(\d+)"
+        $Matches[1]
+        3 -in 1, 2, 3
+        $stock = 0
+        $stock -gt 0 ? "in stock" : "sold out"
+        switch -Wildcard ("photo.JPG") { "*.jpg" { "image" } "*.txt" { "text" } }
+    exercise:
+      prompt: |
+        Write:
+
+        - `Get-DaysInMonth([int]$Month, [int]$Year)` — February has 29 days in leap years (divisible by 4, except centuries unless divisible by 400); output `$null` for invalid months. Use `switch`.
+        - `Get-ShippingBand([double]$Kg)` — `"small"` up to 2 kg, `"medium"` up to 10, `"large"` up to 30, otherwise `"freight"`; negative weights give `"invalid"`
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Get-DaysInMonth
+          code: |
+            verify ((Get-DaysInMonth 1 2023) -eq 31 -and (Get-DaysInMonth 4 2023) -eq 30) "January 31, April 30"
+            verify ((Get-DaysInMonth 2 2024) -eq 29 -and (Get-DaysInMonth 2 1900) -eq 28 -and (Get-DaysInMonth 2 2000) -eq 29) "leap years"
+            verify ($null -eq (Get-DaysInMonth 13 2024) -and $null -eq (Get-DaysInMonth 0 2024)) "invalid months give null"
+        - type: test
+          name: Get-ShippingBand
+          code: |
+            verify ((Get-ShippingBand 2) -eq "small" -and (Get-ShippingBand 2.1) -eq "medium" -and (Get-ShippingBand 30) -eq "large" -and (Get-ShippingBand 31) -eq "freight") "bands"
+            verify ((Get-ShippingBand -1) -eq "invalid") "negative weights"
+        - { type: source, name: Uses switch, pattern: "\\bswitch\\b", message: "Use a switch statement." }
+      hints:
+        - "`$leap = ($Year % 4 -eq 0 -and $Year % 100 -ne 0) -or $Year % 400 -eq 0`"
+        - "`switch ($Month) { 2 { if ($leap) { 29 } else { 28 } } { $_ -in 4, 6, 9, 11 } { 30 } { $_ -in 1, 3, 5, 7, 8, 10, 12 } { 31 } }` — a switch with no match outputs nothing, which is $null."
+      solution: |
+        function Get-DaysInMonth([int]$Month, [int]$Year) {
+            $leap = ($Year % 4 -eq 0 -and $Year % 100 -ne 0) -or $Year % 400 -eq 0
+            switch ($Month) {
+                2 { if ($leap) { 29 } else { 28 } }
+                { $_ -in 4, 6, 9, 11 } { 30 }
+                { $_ -in 1, 3, 5, 7, 8, 10, 12 } { 31 }
+            }
+        }
+
+        function Get-ShippingBand([double]$Kg) {
+            if ($Kg -lt 0) { "invalid" }
+            elseif ($Kg -le 2) { "small" }
+            elseif ($Kg -le 10) { "medium" }
+            elseif ($Kg -le 30) { "large" }
+            else { "freight" }
+        }
+
+        Get-DaysInMonth 2 2024
+      wrong:
+        - |
+          function Get-DaysInMonth([int]$Month, [int]$Year) {
+              switch ($Month) { 2 { if ($Year % 4 -eq 0) { 29 } else { 28 } } { $_ -in 4, 6, 9, 11 } { 30 } default { 31 } }
+          }
+          function Get-ShippingBand([double]$Kg) {
+              if ($Kg -lt 2) { "small" } elseif ($Kg -lt 10) { "medium" } elseif ($Kg -lt 30) { "large" } else { "freight" }
+          }
+
+  - id: ps-loops
+    kind: lesson
+    title: Loops
+    objective: Repeat work with for, foreach, ForEach-Object, while and do loops.
+    minutes: 13
+    body: |
+      ```powershell
+      for ($i = 1; $i -le 5; $i++) { $i }
+      foreach ($name in $names) { "Hello $name" }      # the foreach statement
+      1..5 | ForEach-Object { $_ * 2 }                 # the pipeline version; $_ is the current item
+      1..5 | ForEach-Object { $_ * 2 }                 # (alias: %)
+      while ($balance -lt $goal) { $balance *= 1.05 }
+      do { $n++ } until ($n -ge 10)
+      ```
+
+      - `1..5` is a range: 1, 2, 3, 4, 5 (also counts down: `5..1`).
+      - `break` leaves the loop, `continue` skips to the next iteration.
+      - Everything a loop body outputs is collected — `$squares = foreach ($n in 1..5) { $n * $n }` gives an array.
+
+      Use the **foreach statement** for speed over data you already have; use **ForEach-Object** in pipelines, where items stream one at a time.
+    example:
+      code: |
+        $sum = 0
+        foreach ($i in 1..100) {
+            if ($i % 3 -ne 0 -and $i % 5 -ne 0) { continue }
+            $sum += $i
+        }
+        "Sum of multiples of 3 or 5: $sum"
+
+        $balance = 1000.0
+        $years = 0
+        while ($balance -lt 2000) {
+            $balance *= 1.07
+            $years++
+        }
+        "Doubled after $years years"
+
+        $squares = foreach ($n in 1..5) { $n * $n }
+        $squares -join ","
+        (10..0 | Where-Object { $_ % 5 -eq 0 }) -join " "
+    exercise:
+      prompt: |
+        Write:
+
+        - `Test-Prime([int]$N)` — `$true` or `$false`
+        - `Get-FizzBuzz([int]$N)` — outputs a string for each of 1..N: `"Fizz"`, `"Buzz"`, `"FizzBuzz"` or the number
+        - `Get-CollatzSteps([long]$N)` — steps to reach 1 (halve even numbers, `3n + 1` for odd)
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Test-Prime and Get-CollatzSteps
+          code: |
+            verify ((Test-Prime 2) -and (Test-Prime 97) -and -not (Test-Prime 1) -and -not (Test-Prime 91)) "prime checks"
+            verify ((Get-CollatzSteps 1) -eq 0 -and (Get-CollatzSteps 6) -eq 8 -and (Get-CollatzSteps 27) -eq 111) "collatz steps"
+        - type: test
+          name: Get-FizzBuzz
+          code: |
+            $fb = @(Get-FizzBuzz 15)
+            verify (($fb -join ",") -eq "1,2,Fizz,4,Buzz,Fizz,7,8,Fizz,Buzz,11,Fizz,13,14,FizzBuzz") "Get-FizzBuzz 15: $($fb -join ',')"
+      hints:
+        - "Test-Prime: `if ($N -lt 2) { return $false }`, then `for ($d = 2; $d * $d -le $N; $d++) { if ($N % $d -eq 0) { return $false } }; $true`."
+        - "Collatz: use `[math]::Floor($N / 2)` or `$N / 2` with a `[long]` variable — `/` gives a double otherwise."
+      solution: |
+        function Test-Prime([int]$N) {
+            if ($N -lt 2) { return $false }
+            for ($d = 2; $d * $d -le $N; $d++) {
+                if ($N % $d -eq 0) { return $false }
+            }
+            $true
+        }
+
+        function Get-FizzBuzz([int]$N) {
+            foreach ($i in 1..$N) {
+                if ($i % 15 -eq 0) { "FizzBuzz" }
+                elseif ($i % 3 -eq 0) { "Fizz" }
+                elseif ($i % 5 -eq 0) { "Buzz" }
+                else { "$i" }
+            }
+        }
+
+        function Get-CollatzSteps([long]$N) {
+            $steps = 0
+            while ($N -ne 1) {
+                if ($N % 2 -eq 0) { $N = $N / 2 } else { $N = 3 * $N + 1 }
+                $steps++
+            }
+            $steps
+        }
+
+        (Get-FizzBuzz 5) -join " "
+      wrong:
+        - |
+          function Test-Prime([int]$N) { for ($d = 2; $d -lt $N; $d++) { if ($N % $d -eq 0) { return $false } }; $true }
+          function Get-FizzBuzz([int]$N) { foreach ($i in 1..$N) { if ($i % 3 -eq 0) { "Fizz" } elseif ($i % 5 -eq 0) { "Buzz" } else { "$i" } } }
+          function Get-CollatzSteps([long]$N) { 0 }
+
+  - id: ps-debug-control
+    kind: debug
+    title: "Debug: the disk report"
+    objective: Fix operator, comparison and loop-variable mistakes.
+    minutes: 9
+    body: This script should report drives that are nearly full. It won't even run. Fix the bugs.
+    exercise:
+      prompt: |
+        A drive is "nearly full" when more than 80% of it is used. Fix the script so it outputs:
+
+        ```
+        C: 91% used - nearly full
+        D: 40% used
+        E: 85% used - nearly full
+        Drives nearly full: 2
+        ```
+      starter: |
+        $drives = @(
+            @{ Name = "C"; SizeGB = 500; FreeGB = 45 },
+            @{ Name = "D"; SizeGB = 1000; FreeGB = 600 },
+            @{ Name = "E"; SizeGB = 200; FreeGB = 30 }
+        )
+        $full = 0
+        foreach ($d in $drives) {
+            $used = [math]::Round(($d.SizeGB - $d.FreeGB) / $d.SizeGB * 100)
+            if ($used > 80) {
+                "$d.Name: $used% used - nearly full"
+                $full++
+            } else {
+                "$d.Name: $used% used"
+            }
+        }
+        "Drives nearly full: $full"
+      checks:
+        - { type: output, name: Correct report, expect: "C: 91% used - nearly full\nD: 40% used\nE: 85% used - nearly full\nDrives nearly full: 2" }
+        - { type: source, name: Uses -gt, pattern: "-gt\\s+80", message: "Compare with -gt — > is redirection in PowerShell." }
+      hints:
+        - "`$used > 80` redirects output to a file named 80! Use `-gt`."
+        - "`\"$d.Name\"` expands `$d` and then adds the text `.Name`. Use `$($d.Name)`."
+      solution: |
+        $drives = @(
+            @{ Name = "C"; SizeGB = 500; FreeGB = 45 },
+            @{ Name = "D"; SizeGB = 1000; FreeGB = 600 },
+            @{ Name = "E"; SizeGB = 200; FreeGB = 30 }
+        )
+        $full = 0
+        foreach ($d in $drives) {
+            $used = [math]::Round(($d.SizeGB - $d.FreeGB) / $d.SizeGB * 100)
+            if ($used -gt 80) {
+                "$($d.Name): $used% used - nearly full"
+                $full++
+            } else {
+                "$($d.Name): $used% used"
+            }
+        }
+        "Drives nearly full: $full"
+
+  - id: ps-quiz-control
+    kind: quiz
+    title: "Quiz: operators and control flow"
+    objective: Check your understanding of PowerShell operators and loops.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Why does PowerShell use -gt instead of >?"
+        choices: ["Style", "> is the output redirection operator", "-gt is faster", "> only works on strings"]
+        answer: 1
+        explain: "$x > 5 writes $x to a file named 5."
+      - q: "Is `\"ABC\" -eq \"abc\"` true?"
+        choices: ["Yes — comparisons ignore case by default", "No", "Error", "Only on Windows"]
+        answer: 0
+        explain: "Use -ceq for case-sensitive comparison."
+      - q: "What does $_ mean inside ForEach-Object { }?"
+        choices: ["The previous result", "The current pipeline item", "The script name", "Nothing"]
+        answer: 1
+        explain: "$PSItem is the same thing."
+      - q: "How many cases can a switch statement run for one value?"
+        choices: ["Only the first", "Every matching case, unless you use break", "Exactly one", "None"]
+        answer: 1
+        explain: "That's different from many other languages."
+      - q: "What does 5..1 produce?"
+        choices: ["An error", "5 4 3 2 1", "1 2 3 4 5", "5"]
+        answer: 1
+        explain: "Ranges can count down."
