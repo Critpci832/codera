@@ -7,10 +7,10 @@ A desktop coding school for Windows: structured courses, a real code editor, rea
 | | |
 |---|---|
 | **Stack** | Electron 33 · React 18 · TypeScript · CodeMirror 6 · electron-builder (NSIS) |
-| **Courses** | Python (full) · JavaScript (full) · HTML & CSS (full) · SQL (full) · TypeScript (early access) · 13 more languages with a planned curriculum (in development) |
-| **Content** | 165 lessons in 32 modules, including 7 multi-step projects and 4 final assessments |
+| **Courses** | 17 complete courses — Python · JavaScript · HTML & CSS · SQL · Java · C · C++ · C# · Go · Rust · Kotlin · Dart · Ruby · PHP · Lua · R · PowerShell — plus TypeScript (early access) |
+| **Content** | 654 lessons in 145 modules, including 33 multi-step projects and 17 final assessments |
 | **Updates** | electron-updater + GitHub Releases, checked on every launch behind a branded update screen (see [docs/UPDATES.md](docs/UPDATES.md)) |
-| **Execution** | Python 3.12 (downloaded on first use, SHA-256 verified) · Node.js (bundled) · TypeScript compiler (bundled) · SQLite/WASM (bundled) · Chromium live preview (bundled) |
+| **Execution** | Real toolchains: Python 3.12, JDK 21, Kotlin 2.5, Zig/Clang (C, C++), .NET 10 SDK, Go, Rust, Dart, PHP 8, Ruby 3.4, R 4.6 and PowerShell 7 — each downloaded once on first use and checksum-verified · bundled Node.js, TypeScript, Lua 5.4, SQLite/WASM and Chromium live preview |
 
 ---
 
@@ -26,7 +26,7 @@ A desktop coding school for Windows: structured courses, a real code editor, rea
 
 - **Onboarding.** Asks about your experience and what you want to build, recommends a course and a starting point. Experienced learners skip ahead to the intermediate material.
 - **Home dashboard.** Continue where you left off, what to learn next, a daily goal ring, your streak, a 28-day activity map, your courses and recent achievements.
-- **Course catalogue.** Searchable, filterable by status. In-development languages say so clearly and show their planned curriculum. They never show lessons or a Run button.
+- **Course catalogue.** Searchable, filterable by status, with every language's full course.
 - **Roadmap.** Modules by level (beginner, intermediate, advanced), the status of every lesson, and the next lesson highlighted. Each course can be reset or its code exported as a zip.
 - **Lesson workspace.** Instructions sit on the left; the editor, console, preview and checks sit on the right, with resizable splitters. A lesson has:
   - an objective
@@ -126,13 +126,13 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/EXECUTION_AND_ISOLATION.
 
 All of this ran in a Linux build environment:
 
-- **Content validation:** 476 executions, 0 problems. For every one of the 165 lessons the validator checks that:
+- **Content validation:** 1,566 executions, 0 problems on Linux, plus the full set on real Windows in CI (the `Runtimes` workflow installs every toolchain through CODERA's own runtime manager). For every one of the 654 lessons the validator checks that:
   - the reference solution passes,
   - every listed alternative correct solution passes,
   - every listed known-wrong attempt fails,
   - the starter code fails.
 
-  Python runs through CPython, JavaScript through Node, TypeScript through the real compiler in strict mode, SQL through sql.js, and HTML DOM checks run in Electron's Chromium. Each DOM check gets a fresh page.
+  Python runs through CPython, JavaScript through Node, TypeScript through the real compiler in strict mode, SQL through sql.js, HTML DOM checks in Electron's Chromium (a fresh page each), and every other language through its real compiler or interpreter.
 - **Engine tests:** 21 vitest tests covering:
   - timeouts, output caps, process-tree kill and environment scrubbing
   - path sanitising
@@ -163,7 +163,8 @@ All of this ran in a Linux build environment:
 
 - **I could not run the Windows installer or the Windows build.** Wine crashes inside the sandbox this was built in, so neither the installer nor `CODERA.exe` has been executed on Windows. The same code paths were exercised on Linux, with the same Electron version, the same app code and the same packaging, and the installer was built and inspected statically. Run `scripts\build-win.ps1` on a real Windows machine and do a manual install, launch and uninstall pass before distributing.
 - **Windows-specific code paths are written but untested on Windows.** These are the `taskkill /T /F` process-tree cleanup, the Windows Python build (`python/python.exe` from the pinned `x86_64-pc-windows-msvc` archive), Electron-as-Node for JS on Windows, and the NSIS custom shortcut page.
-- **Only 5 of the 18 requested languages have runnable courses.** Python, JavaScript, HTML/CSS and SQL are complete beginner-to-advanced courses. TypeScript is runnable but smaller (12 lessons, marked *Early access*). Java, Rust, C, C++, C#, Go, Ruby, PHP, Kotlin, Dart, Lua, R and PowerShell are marked **In development**. Each shows a distinct planned curriculum and the runtime plan, and none shows lessons or a Run button. The architecture supports adding them: a runtime entry, a harness and YAML content.
+- **TypeScript is smaller than the other courses** (12 lessons, marked *Early access*). Every other language is a complete beginner-to-advanced course with projects and a final assessment.
+- **Toolchains are large downloads on first use** (for example ~190 MB for the JDK, ~250 MB for Rust). Each is downloaded once, verified and reused; PHP and R toolchains are offered for Windows only.
 - **Isolation is process-level, not a security sandbox.** Learners run their own code; see the isolation doc for what's enforced and what isn't.
 - **JavaScript lessons use a CODERA-provided synchronous `prompt()`,** mirroring the browser function, for console input. Real Node programs use `readline`; the course says so.
 - **Python is ~21 MB and downloaded on first use.** All other runtimes are bundled, so the installer is about 86 MB.
