@@ -157,7 +157,7 @@ const SPECS: Record<ToolchainLanguage, Spec> = {
     test: {
       mode: 'file', file: 'CoderaTest.java',
       renameMain: s => s.replace(/\bstatic\s+void\s+main\s*\(/g, 'static void coderaUserMain('),
-      wrap: code => `import java.util.*;\n\nclass CoderaTest {\n  static void verify(boolean ok, String msg) { if (!ok) System.out.println("${FAIL}" + msg); }\n  public static void main(String[] args) throws Exception {\n${code}\n    System.out.println("${DONE}");\n  }\n}\n`,
+      wrap: code => `import java.util.*;\nimport java.util.function.*;\nimport java.util.stream.*;\nimport java.io.*;\nimport java.nio.file.*;\n\nclass CoderaTest {\n  static void verify(boolean ok, String msg) { if (!ok) System.out.println("${FAIL}" + msg); }\n  public static void main(String[] args) throws Exception {\n${code}\n    System.out.println("${DONE}");\n  }\n}\n`,
     },
   },
   kotlin: {

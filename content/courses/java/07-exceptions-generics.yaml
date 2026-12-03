@@ -1,0 +1,496 @@
+id: java-exceptions-generics
+title: Exceptions and generics
+level: advanced
+summary: try/catch/finally, checked vs unchecked exceptions, custom exceptions, try-with-resources, Optional, and generic classes and methods.
+lessons:
+  - id: java-exceptions
+    kind: lesson
+    title: Exceptions
+    objective: Throw, catch and define exceptions, and know checked from unchecked.
+    minutes: 16
+    body: |
+      When something goes wrong Java **throws an exception**, which travels up the call stack until something **catches** it:
+
+      ```java
+      try {
+          int n = Integer.parseInt(text);
+          System.out.println(100 / n);
+      } catch (NumberFormatException e) {
+          System.out.println("not a number: " + e.getMessage());
+      } catch (ArithmeticException e) {
+          System.out.println("can't divide by zero");
+      } finally {
+          System.out.println("always runs");
+      }
+      ```
+
+      Two kinds:
+
+      - **Unchecked** (subclasses of `RuntimeException`) — usually programming errors: `NullPointerException`, `IllegalArgumentException`, `IndexOutOfBoundsException`. You don't have to declare them.
+      - **Checked** (other `Exception` subclasses) — things that can go wrong even in correct code, like `IOException`. The compiler forces you to catch them or declare them with `throws`.
+
+      Your own exceptions:
+
+      ```java
+      class InsufficientFundsException extends Exception {
+          final double shortBy;
+          InsufficientFundsException(double shortBy) {
+              super("short by " + shortBy);
+              this.shortBy = shortBy;
+          }
+      }
+
+      void withdraw(double amt) throws InsufficientFundsException { ... throw new InsufficientFundsException(amt - balance); }
+      ```
+
+      Catch specific exceptions, close to where you can actually do something about them. Never silently swallow them with an empty `catch`.
+    example:
+      code: |
+        class ValidationException extends Exception {
+            ValidationException(String msg) { super(msg); }
+        }
+
+        public class Main {
+            static int parseAge(String text) throws ValidationException {
+                try {
+                    int age = Integer.parseInt(text.trim());
+                    if (age < 0 || age > 150) throw new ValidationException("age out of range: " + age);
+                    return age;
+                } catch (NumberFormatException e) {
+                    throw new ValidationException("not a number: '" + text + "'");
+                }
+            }
+
+            public static void main(String[] args) {
+                for (String input : new String[] {"42", "abc", "-5"}) {
+                    try {
+                        System.out.println("ok: " + parseAge(input));
+                    } catch (ValidationException e) {
+                        System.out.println("rejected: " + e.getMessage());
+                    }
+                }
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `class InsufficientFundsException extends Exception` with a field `final double shortBy`, and the message `short by X` (X formatted with `%.2f`)
+        - `class Wallet` with a private balance, `void deposit(double amt)` (throws `IllegalArgumentException` for amt ≤ 0), `double balance()`, and `void pay(double amt) throws InsufficientFundsException`
+        - `static String tryPay(Wallet w, double amt)` in Main that returns `paid X` or `declined: MESSAGE` (amounts with `%.2f`)
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Wallet
+          code: |
+            Wallet w = new Wallet();
+            w.deposit(20);
+            w.pay(5);
+            verify(w.balance() == 15, "balance after paying 5 is 15");
+            try {
+                w.pay(20);
+                verify(false, "paying too much should throw");
+            } catch (InsufficientFundsException e) {
+                verify(e.shortBy == 5 && e.getMessage().equals("short by 5.00") && w.balance() == 15, "short by 5.00 and the balance is unchanged");
+            }
+            boolean threw = false;
+            try { w.deposit(-1); } catch (IllegalArgumentException e) { threw = true; }
+            verify(threw, "a negative deposit throws IllegalArgumentException");
+        - type: test
+          name: tryPay
+          code: |
+            Wallet w = new Wallet();
+            w.deposit(10);
+            verify(Main.tryPay(w, 4).equals("paid 4.00"), "paid 4.00");
+            verify(Main.tryPay(w, 7.5).equals("declined: short by 1.50"), "declined message: " + Main.tryPay(w, 7.5));
+        - { type: source, name: Checked exception, pattern: "extends\\s+Exception\\b", message: "InsufficientFundsException should extend Exception (a checked exception)." }
+      hints:
+        - "`InsufficientFundsException(double shortBy) { super(String.format(\"short by %.2f\", shortBy)); this.shortBy = shortBy; }`"
+        - "tryPay: `try { w.pay(amt); return String.format(\"paid %.2f\", amt); } catch (InsufficientFundsException e) { return \"declined: \" + e.getMessage(); }`"
+      solution: |
+        class InsufficientFundsException extends Exception {
+            final double shortBy;
+
+            InsufficientFundsException(double shortBy) {
+                super(String.format("short by %.2f", shortBy));
+                this.shortBy = shortBy;
+            }
+        }
+
+        class Wallet {
+            private double balance;
+
+            void deposit(double amt) {
+                if (amt <= 0) throw new IllegalArgumentException("amount must be positive");
+                balance += amt;
+            }
+
+            double balance() { return balance; }
+
+            void pay(double amt) throws InsufficientFundsException {
+                if (amt > balance) throw new InsufficientFundsException(amt - balance);
+                balance -= amt;
+            }
+        }
+
+        public class Main {
+            static String tryPay(Wallet w, double amt) {
+                try {
+                    w.pay(amt);
+                    return String.format("paid %.2f", amt);
+                } catch (InsufficientFundsException e) {
+                    return "declined: " + e.getMessage();
+                }
+            }
+
+            public static void main(String[] args) {
+                Wallet w = new Wallet();
+                w.deposit(5);
+                System.out.println(tryPay(w, 9));
+            }
+        }
+      wrong:
+        - |
+          class InsufficientFundsException extends Exception {
+              final double shortBy;
+              InsufficientFundsException(double s) { super("insufficient funds"); shortBy = s; }
+          }
+          class Wallet {
+              private double balance;
+              void deposit(double a) { balance += a; }
+              double balance() { return balance; }
+              void pay(double a) throws InsufficientFundsException { balance -= a; if (balance < 0) throw new InsufficientFundsException(-balance); }
+          }
+          public class Main {
+              static String tryPay(Wallet w, double a) { try { w.pay(a); return "paid " + a; } catch (InsufficientFundsException e) { return "declined"; } }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-optional-resources
+    kind: lesson
+    title: Optional and try-with-resources
+    objective: Represent missing values with Optional and close resources automatically.
+    minutes: 13
+    body: |
+      Returning `null` for "nothing found" invites `NullPointerException`s. **`Optional<T>`** makes "might be empty" explicit in the type:
+
+      ```java
+      Optional<User> findUser(String id) { ... return Optional.of(user); ... return Optional.empty(); }
+
+      findUser("42").map(User::name).orElse("guest");
+      findUser("42").ifPresent(u -> System.out.println(u));
+      Optional<String> maybe = Optional.ofNullable(map.get(key));
+      ```
+
+      Use Optional for **return values**, not fields or parameters.
+
+      **try-with-resources** closes anything that implements `AutoCloseable` (files, readers, database connections) — even if an exception is thrown:
+
+      ```java
+      try (var reader = new BufferedReader(new FileReader("data.txt"))) {
+          return reader.readLine();
+      }   // reader.close() is called automatically here
+      ```
+
+      Resources are closed in reverse order of opening.
+    example:
+      code: |
+        import java.util.*;
+
+        class Resource implements AutoCloseable {
+            private final String name;
+            Resource(String name) { this.name = name; System.out.println("open " + name); }
+            @Override public void close() { System.out.println("close " + name); }
+        }
+
+        public class Main {
+            static Optional<Integer> parse(String s) {
+                try {
+                    return Optional.of(Integer.parseInt(s));
+                } catch (NumberFormatException e) {
+                    return Optional.empty();
+                }
+            }
+
+            public static void main(String[] args) {
+                System.out.println(parse("21").map(n -> n * 2).orElse(-1));
+                System.out.println(parse("x").map(n -> n * 2).orElse(-1));
+                try (Resource a = new Resource("db"); Resource b = new Resource("log")) {
+                    System.out.println("working");
+                    throw new IllegalStateException("boom");
+                } catch (IllegalStateException e) {
+                    System.out.println("caught " + e.getMessage());
+                }
+            }
+        }
+    exercise:
+      prompt: |
+        Write in `Main`:
+
+        - `static Optional<String> findEmail(Map<String, String> directory, String name)` — empty if the name is missing **or** its email is blank
+        - `static String domainOf(Map<String, String> directory, String name)` — the part after `@`, or `"unknown"`; use `map` and `orElse` (no `if`)
+        - `static int sumFirstLine(String path) throws IOException` — reads the first line of a file with try-with-resources and a `BufferedReader`, and sums its comma-separated integers (empty file → 0)
+      starter: |
+        import java.io.*;
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Optional lookups
+          code: |
+            Map<String, String> dir = Map.of("ada", "ada@math.org", "bo", " ");
+            verify(Main.findEmail(dir, "ada").get().equals("ada@math.org"), "ada has an email");
+            verify(Main.findEmail(dir, "bo").isEmpty() && Main.findEmail(dir, "zed").isEmpty(), "blank or missing emails are empty");
+            verify(Main.domainOf(dir, "ada").equals("math.org") && Main.domainOf(dir, "zed").equals("unknown"), "domains");
+        - type: test
+          name: sumFirstLine
+          code: |
+            Files.writeString(Path.of("nums.txt"), "4,5, 6\n100\n");
+            verify(Main.sumFirstLine("nums.txt") == 15, "the first line sums to 15");
+            Files.writeString(Path.of("empty.txt"), "");
+            verify(Main.sumFirstLine("empty.txt") == 0, "an empty file sums to 0");
+        - { type: source, name: try-with-resources, pattern: "try\\s*\\(", message: "Open the reader in a try-with-resources: try (var r = ...) { }" }
+      hints:
+        - "`return Optional.ofNullable(directory.get(name)).filter(e -> !e.isBlank());`"
+        - "`try (var r = new BufferedReader(new FileReader(path))) { String line = r.readLine(); if (line == null || line.isBlank()) return 0; ... }`"
+      solution: |
+        import java.io.*;
+        import java.util.*;
+
+        public class Main {
+            static Optional<String> findEmail(Map<String, String> directory, String name) {
+                return Optional.ofNullable(directory.get(name)).filter(e -> !e.isBlank());
+            }
+
+            static String domainOf(Map<String, String> directory, String name) {
+                return findEmail(directory, name)
+                        .map(e -> e.substring(e.indexOf('@') + 1))
+                        .orElse("unknown");
+            }
+
+            static int sumFirstLine(String path) throws IOException {
+                try (var reader = new BufferedReader(new FileReader(path))) {
+                    String line = reader.readLine();
+                    if (line == null || line.isBlank()) return 0;
+                    int sum = 0;
+                    for (String part : line.split(",")) sum += Integer.parseInt(part.trim());
+                    return sum;
+                }
+            }
+
+            public static void main(String[] args) {
+                System.out.println(domainOf(Map.of("a", "a@b.c"), "a"));
+            }
+        }
+      wrong:
+        - |
+          import java.io.*;
+          import java.util.*;
+
+          public class Main {
+              static Optional<String> findEmail(Map<String, String> d, String n) { return Optional.ofNullable(d.get(n)); }
+              static String domainOf(Map<String, String> d, String n) { return findEmail(d, n).orElse("unknown"); }
+              static int sumFirstLine(String path) throws IOException {
+                  var r = new BufferedReader(new FileReader(path));
+                  int s = 0;
+                  for (String p : r.readLine().split(",")) s += Integer.parseInt(p.trim());
+                  return s;
+              }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-generics
+    kind: lesson
+    title: Generics
+    objective: Write generic classes and methods, with bounded type parameters.
+    minutes: 15
+    body: |
+      **Generics** let classes and methods work with any type while staying type-safe — that's how `List<String>` knows it holds strings.
+
+      ```java
+      class Box<T> {
+          private T value;
+          Box(T value) { this.value = value; }
+          T get() { return value; }
+      }
+      Box<String> b = new Box<>("hi");     // <> infers String
+      ```
+
+      **Generic methods** declare their type parameter before the return type:
+
+      ```java
+      static <T> T firstOrDefault(List<T> list, T fallback) {
+          return list.isEmpty() ? fallback : list.get(0);
+      }
+      ```
+
+      **Bounded** types restrict what `T` can be, so you can call its methods:
+
+      ```java
+      static <T extends Comparable<T>> T max(List<T> list) { ... a.compareTo(b) ... }
+      ```
+
+      Wildcards appear in parameters: `List<? extends Number>` accepts a list of Integers or Doubles that you'll *read* from.
+
+      Generics only work with reference types — use `Integer`, not `int`.
+    example:
+      code: |
+        import java.util.*;
+
+        class Pair<A, B> {
+            final A first; final B second;
+            Pair(A first, B second) { this.first = first; this.second = second; }
+            <C> Pair<A, C> withSecond(C c) { return new Pair<>(first, c); }
+            @Override public String toString() { return "(" + first + ", " + second + ")"; }
+        }
+
+        public class Main {
+            static <T extends Comparable<T>> T max(List<T> items) {
+                T best = items.get(0);
+                for (T t : items) if (t.compareTo(best) > 0) best = t;
+                return best;
+            }
+
+            static double sum(List<? extends Number> nums) {
+                double s = 0;
+                for (Number n : nums) s += n.doubleValue();
+                return s;
+            }
+
+            public static void main(String[] args) {
+                Pair<String, Integer> p = new Pair<>("age", 36);
+                System.out.println(p + " " + p.withSecond(true));
+                System.out.println(max(List.of(3, 9, 4)) + " " + max(List.of("pear", "apple")));
+                System.out.println(sum(List.of(1, 2.5, 3L)));
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `class Stack<T>` backed by an `ArrayList<T>`, with `push(T)`, `T pop()` (throws `NoSuchElementException` when empty), `Optional<T> peek()`, `int size()`, `boolean isEmpty()`
+        - `static <T extends Comparable<T>> List<T> topN(List<T> items, int n)` in Main — the `n` largest items, largest first, without modifying the input
+        - `static <K, V> Map<V, List<K>> invert(Map<K, V> map)` in Main — groups keys by value
+      starter: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Stack
+          code: |
+            Stack<String> s = new Stack<>();
+            verify(s.isEmpty() && s.peek().isEmpty(), "a new stack is empty");
+            s.push("a"); s.push("b");
+            verify(s.peek().get().equals("b") && s.size() == 2, "peek shows the top");
+            verify(s.pop().equals("b") && s.pop().equals("a"), "pop returns items in reverse order");
+            boolean threw = false;
+            try { s.pop(); } catch (NoSuchElementException e) { threw = true; }
+            verify(threw, "popping an empty stack throws NoSuchElementException");
+        - type: test
+          name: topN and invert
+          code: |
+            List<Integer> nums = new ArrayList<>(List.of(5, 1, 9, 3, 7));
+            verify(Main.topN(nums, 3).equals(List.of(9, 7, 5)) && nums.get(0) == 5, "top 3 is [9, 7, 5] and the input is unchanged");
+            verify(Main.topN(List.of("b", "a"), 5).equals(List.of("b", "a")), "n larger than the list is fine");
+            Map<String, Integer> ages = new TreeMap<>(Map.of("ada", 36, "bo", 25, "cy", 36));
+            verify(Main.invert(ages).get(36).equals(List.of("ada", "cy")), "invert groups keys by value");
+      hints:
+        - "topN: `List<T> copy = new ArrayList<>(items); copy.sort(Comparator.reverseOrder()); return copy.subList(0, Math.min(n, copy.size()));`"
+        - "invert: `out.computeIfAbsent(e.getValue(), k -> new ArrayList<>()).add(e.getKey());`"
+      solution: |
+        import java.util.*;
+
+        class Stack<T> {
+            private final List<T> items = new ArrayList<>();
+
+            void push(T item) { items.add(item); }
+
+            T pop() {
+                if (items.isEmpty()) throw new NoSuchElementException("stack is empty");
+                return items.remove(items.size() - 1);
+            }
+
+            Optional<T> peek() {
+                return items.isEmpty() ? Optional.empty() : Optional.of(items.get(items.size() - 1));
+            }
+
+            int size() { return items.size(); }
+            boolean isEmpty() { return items.isEmpty(); }
+        }
+
+        public class Main {
+            static <T extends Comparable<T>> List<T> topN(List<T> items, int n) {
+                List<T> copy = new ArrayList<>(items);
+                copy.sort(Comparator.reverseOrder());
+                return new ArrayList<>(copy.subList(0, Math.min(n, copy.size())));
+            }
+
+            static <K, V> Map<V, List<K>> invert(Map<K, V> map) {
+                Map<V, List<K>> out = new LinkedHashMap<>();
+                for (var e : map.entrySet()) {
+                    out.computeIfAbsent(e.getValue(), k -> new ArrayList<>()).add(e.getKey());
+                }
+                return out;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(topN(List.of(1, 5, 3), 2));
+            }
+        }
+      wrong:
+        - |
+          import java.util.*;
+
+          class Stack<T> {
+              private final List<T> items = new ArrayList<>();
+              void push(T i) { items.add(0, i); }
+              T pop() { return items.remove(items.size() - 1); }
+              Optional<T> peek() { return Optional.ofNullable(items.isEmpty() ? null : items.get(0)); }
+              int size() { return items.size(); }
+              boolean isEmpty() { return items.isEmpty(); }
+          }
+          public class Main {
+              static <T extends Comparable<T>> List<T> topN(List<T> items, int n) { Collections.sort(items); Collections.reverse(items); return items.subList(0, n); }
+              static <K, V> Map<V, List<K>> invert(Map<K, V> map) { return new HashMap<>(); }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-quiz-exceptions
+    kind: quiz
+    title: "Quiz: exceptions and generics"
+    objective: Check your understanding of exceptions, Optional and generics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Which is a checked exception?"
+        choices: ["NullPointerException", "IllegalArgumentException", "IOException", "ArithmeticException"]
+        answer: 2
+        explain: "Checked exceptions must be caught or declared with throws."
+      - q: "When does a finally block run?"
+        choices: ["Only on success", "Only when an exception is thrown", "Always, after try (and any catch)", "Never"]
+        answer: 2
+        explain: "Use it (or try-with-resources) for cleanup."
+      - q: "What does try-with-resources do?"
+        choices: ["Retries on failure", "Automatically closes the resources when the block ends", "Catches all exceptions", "Allocates memory"]
+        answer: 1
+        explain: "It works with anything AutoCloseable."
+      - q: "What does `<T extends Comparable<T>>` allow?"
+        choices: ["Any T", "Only T that can be compared, so you can call compareTo", "Only numbers", "Subclasses of List"]
+        answer: 1
+        explain: "That's a bounded type parameter."
+      - q: "What is Optional for?"
+        choices: ["Making parameters optional", "Return values that might be absent, instead of null", "Lazy loading", "Exceptions"]
+        answer: 1
+        explain: "Use map, filter, orElse and ifPresent."

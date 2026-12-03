@@ -69,23 +69,16 @@
 
 - id: java
   name: Java
-  status: development
   color: "#B07219"
   abbr: Jv
   tagline: Strongly typed, object-oriented, everywhere in enterprise and Android
-  description: A statically typed, class-based language running on the JVM. The course will teach object-oriented design from the ground up.
   goodFor: [apps]
-  plannedRuntime: Eclipse Temurin JDK 21 (Adoptium), downloaded on first use and verified by SHA-256; compile with javac, run with java.
-  plannedOutline:
-    - { level: beginner, title: Classes from line one, topics: [the main method, primitive types vs objects, String methods, Scanner input, if/switch, loops] }
-    - { level: beginner, title: Methods and arrays, topics: [static methods, overloading, arrays, enhanced for, debugging NullPointerException] }
-    - { level: intermediate, title: Object-oriented design, topics: [encapsulation, constructors, inheritance, interfaces, polymorphism, records] }
-    - { level: intermediate, title: Collections and generics, topics: [ArrayList, HashMap, Set, generics, Comparable/Comparator] }
-    - { level: advanced, title: Modern Java, topics: [lambdas, streams, Optional, exceptions and checked exceptions, file I/O with java.nio] }
-    - { level: advanced, title: "Project: library management system", topics: [packages, JUnit tests, layered design] }
   runtime: java
   editor: java
   courseId: java
+  status: full
+  runtimeNote: Real JDK (Temurin 21), downloaded once (~190 MB) the first time you run Java code
+  description: "Modern Java 21: types and control flow, methods, collections, classes, records, interfaces, enums and sealed types, exceptions, generics, lambdas, streams and files — compiled and run on a real JDK."
 
 - id: rust
   name: Rust

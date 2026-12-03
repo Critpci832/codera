@@ -1,0 +1,524 @@
+id: java-oop
+title: Inheritance, interfaces, records and enums
+level: intermediate
+summary: Inheritance and polymorphism, abstract classes, interfaces, records, enums, sealed types and pattern matching.
+lessons:
+  - id: java-inheritance
+    kind: lesson
+    title: Inheritance and polymorphism
+    objective: Extend classes, override methods and call them polymorphically.
+    minutes: 16
+    body: |
+      A subclass **extends** a superclass, inheriting its fields and methods:
+
+      ```java
+      abstract class Shape {                      // abstract: can't be created directly
+          private final String name;
+          Shape(String name) { this.name = name; }
+          String name() { return name; }
+          abstract double area();                 // subclasses must implement this
+          String describe() { return name + " with area " + String.format("%.2f", area()); }
+      }
+
+      class Circle extends Shape {
+          private final double r;
+          Circle(double r) { super("circle"); this.r = r; }   // super(...) calls the parent constructor
+          @Override double area() { return Math.PI * r * r; }
+      }
+      ```
+
+      **Polymorphism**: a `Shape` variable can hold any kind of shape, and calls run the subclass's version:
+
+      ```java
+      List<Shape> shapes = List.of(new Circle(1), new Square(2));
+      for (Shape s : shapes) System.out.println(s.describe());
+      ```
+
+      - Java has **single inheritance**: one superclass per class (but many interfaces).
+      - `super.method()` calls the parent's version from an override.
+      - `final class` can't be extended; `final` methods can't be overridden.
+      - Prefer **composition** (having a field) when "is-a" doesn't really hold.
+    example:
+      code: |
+        import java.util.*;
+
+        abstract class Employee {
+            protected final String name;
+            Employee(String name) { this.name = name; }
+            abstract double monthlyPay();
+            @Override public String toString() { return String.format("%s: %.2f", name, monthlyPay()); }
+        }
+
+        class Salaried extends Employee {
+            private final double annual;
+            Salaried(String name, double annual) { super(name); this.annual = annual; }
+            @Override double monthlyPay() { return annual / 12; }
+        }
+
+        class Hourly extends Employee {
+            private final double rate; private final int hours;
+            Hourly(String name, double rate, int hours) { super(name); this.rate = rate; this.hours = hours; }
+            @Override double monthlyPay() { return rate * hours; }
+        }
+
+        class Manager extends Salaried {
+            Manager(String name, double annual) { super(name, annual); }
+            @Override double monthlyPay() { return super.monthlyPay() + 500; }
+        }
+
+        public class Main {
+            public static void main(String[] args) {
+                List<Employee> staff = List.of(new Salaried("Ada", 60000), new Hourly("Bo", 18.5, 120), new Manager("Cy", 72000));
+                double total = 0;
+                for (Employee e : staff) {
+                    System.out.println(e);
+                    total += e.monthlyPay();
+                }
+                System.out.printf("Payroll: %.2f%n", total);
+            }
+        }
+    exercise:
+      prompt: |
+        Model vehicles for a rental shop:
+
+        - `abstract class Vehicle` with a `String plate` (constructor parameter, exposed by `String plate()`), `abstract double dailyRate()`, and `double cost(int days)` = `dailyRate() * days`, with a **10% discount** for 7 days or more
+        - `class Car extends Vehicle` — rate 40
+        - `class Van extends Vehicle` — rate 65
+        - `class ElectricCar extends Car` — the Car rate minus 5 (use `super.dailyRate()`)
+        - `static double totalCost(List<Vehicle> vs, int days)` in `Main`
+      starter: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Rates and discounts
+          code: |
+            Vehicle c = new Car("AB12"), v = new Van("VN01"), e = new ElectricCar("EV99");
+            verify(c.cost(2) == 80 && v.cost(1) == 65, "car 2 days = 80, van 1 day = 65");
+            verify(e.dailyRate() == 35 && e.plate().equals("EV99"), "electric car is 35 a day");
+            verify(Math.abs(c.cost(7) - 252) < 1e-9, "7 days gets 10% off: 252");
+            verify(Math.abs(Main.totalCost(List.of(c, v, e), 2) - 280) < 1e-9, "total for 2 days is 280");
+            verify(e instanceof Car, "ElectricCar is a Car");
+        - { type: source, name: Uses super.dailyRate(), pattern: "super\\.dailyRate\\(\\)", message: "Build ElectricCar's rate from super.dailyRate()." }
+      hints:
+        - "`class Car extends Vehicle { Car(String plate) { super(plate); } @Override double dailyRate() { return 40; } }`"
+        - "cost: `double base = dailyRate() * days; return days >= 7 ? base * 0.9 : base;`"
+      solution: |
+        import java.util.*;
+
+        abstract class Vehicle {
+            private final String plate;
+            Vehicle(String plate) { this.plate = plate; }
+            String plate() { return plate; }
+            abstract double dailyRate();
+            double cost(int days) {
+                double base = dailyRate() * days;
+                return days >= 7 ? base * 0.9 : base;
+            }
+        }
+
+        class Car extends Vehicle {
+            Car(String plate) { super(plate); }
+            @Override double dailyRate() { return 40; }
+        }
+
+        class Van extends Vehicle {
+            Van(String plate) { super(plate); }
+            @Override double dailyRate() { return 65; }
+        }
+
+        class ElectricCar extends Car {
+            ElectricCar(String plate) { super(plate); }
+            @Override double dailyRate() { return super.dailyRate() - 5; }
+        }
+
+        public class Main {
+            static double totalCost(List<Vehicle> vs, int days) {
+                double total = 0;
+                for (Vehicle v : vs) total += v.cost(days);
+                return total;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(totalCost(List.of(new Car("A")), 3));
+            }
+        }
+      wrong:
+        - |
+          import java.util.*;
+
+          abstract class Vehicle {
+              String plate;
+              Vehicle(String p) { plate = p; }
+              String plate() { return plate; }
+              abstract double dailyRate();
+              double cost(int days) { return dailyRate() * days; }
+          }
+          class Car extends Vehicle { Car(String p) { super(p); } double dailyRate() { return 40; } }
+          class Van extends Vehicle { Van(String p) { super(p); } double dailyRate() { return 65; } }
+          class ElectricCar extends Car { ElectricCar(String p) { super(p); } double dailyRate() { return super.dailyRate() - 5; } }
+
+          public class Main {
+              static double totalCost(List<Vehicle> vs, int days) { return 0; }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-interfaces
+    kind: lesson
+    title: Interfaces
+    objective: Define contracts with interfaces, default methods and Comparable.
+    minutes: 15
+    body: |
+      An **interface** is a contract: a list of methods a class promises to provide. A class can implement many interfaces:
+
+      ```java
+      interface Payable {
+          double amountDue();
+          default boolean isOverdue(int days) { return days > 30; }   // default method with a body
+      }
+
+      class Invoice implements Payable, Comparable<Invoice> {
+          private final double total;
+          Invoice(double total) { this.total = total; }
+          public double amountDue() { return total; }               // interface methods are public
+          public int compareTo(Invoice o) { return Double.compare(total, o.total); }
+      }
+      ```
+
+      Interfaces let you write code that works with *anything* that fulfils the contract — `List<Payable>` can hold invoices, salaries and taxes alike.
+
+      Two standard interfaces you'll use constantly:
+
+      - `Comparable<T>` — a **natural order**: `compareTo` returns negative, zero or positive. `Collections.sort(list)` uses it.
+      - `Comparator<T>` — an **external** order you pass in: `list.sort(Comparator.comparing(Invoice::amountDue).reversed())`.
+
+      An interface with a single abstract method is a **functional interface** — you can implement it with a lambda (module 8).
+    example:
+      code: |
+        import java.util.*;
+
+        interface Describable {
+            String describe();
+            default String shout() { return describe().toUpperCase() + "!"; }
+        }
+
+        class Song implements Describable, Comparable<Song> {
+            final String title; final int seconds;
+            Song(String title, int seconds) { this.title = title; this.seconds = seconds; }
+            public String describe() { return title + " (" + seconds / 60 + ":" + String.format("%02d", seconds % 60) + ")"; }
+            public int compareTo(Song o) { return Integer.compare(seconds, o.seconds); }
+        }
+
+        public class Main {
+            public static void main(String[] args) {
+                List<Song> playlist = new ArrayList<>(List.of(new Song("Intro", 95), new Song("Anthem", 241), new Song("Short", 62)));
+                Collections.sort(playlist);
+                for (Song s : playlist) System.out.println(s.describe());
+                playlist.sort(Comparator.comparing((Song s) -> s.title));
+                System.out.println(playlist.get(0).shout());
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `interface Discountable { double price(); double discountRate(); default double finalPrice() { ... } }` — the final price is `price() * (1 - discountRate())`
+        - `class Book implements Discountable, Comparable<Book>` with `String title`, `double price` — discount 0.1; natural order by title
+        - `class Gadget implements Discountable` with `String name`, `double price` — discount 0.25 if the price is over 100, otherwise 0
+        - `static double basketTotal(List<Discountable> items)` in Main
+        - `static List<Book> cheapestFirst(List<Book> books)` in Main — a new list sorted by price, then title, using a `Comparator`
+      starter: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Discounts
+          code: |
+            Discountable b = new Book("Dune", 20), g1 = new Gadget("Lamp", 40), g2 = new Gadget("Drone", 200);
+            verify(Math.abs(b.finalPrice() - 18) < 1e-9 && g1.finalPrice() == 40 && g2.finalPrice() == 150, "18, 40 and 150");
+            verify(Math.abs(Main.basketTotal(List.of(b, g1, g2)) - 208) < 1e-9, "basket total 208");
+        - type: test
+          name: Ordering
+          code: |
+            List<Book> books = new ArrayList<>(List.of(new Book("Emma", 9), new Book("Dune", 12), new Book("Beloved", 9)));
+            Collections.sort(books);
+            verify(books.get(0).title.equals("Beloved") && books.get(2).title.equals("Emma"), "natural order is by title");
+            List<Book> cheap = Main.cheapestFirst(List.of(new Book("Emma", 9), new Book("Dune", 12), new Book("Beloved", 9)));
+            verify(cheap.get(0).title.equals("Beloved") && cheap.get(1).title.equals("Emma") && cheap.get(2).title.equals("Dune"), "by price then title");
+      hints:
+        - "`default double finalPrice() { return price() * (1 - discountRate()); }`"
+        - "`Comparator.comparingDouble((Book b) -> b.price).thenComparing(b -> b.title)`"
+      solution: |
+        import java.util.*;
+
+        interface Discountable {
+            double price();
+            double discountRate();
+            default double finalPrice() { return price() * (1 - discountRate()); }
+        }
+
+        class Book implements Discountable, Comparable<Book> {
+            final String title;
+            final double price;
+            Book(String title, double price) { this.title = title; this.price = price; }
+            public double price() { return price; }
+            public double discountRate() { return 0.1; }
+            public int compareTo(Book o) { return title.compareTo(o.title); }
+        }
+
+        class Gadget implements Discountable {
+            final String name;
+            final double price;
+            Gadget(String name, double price) { this.name = name; this.price = price; }
+            public double price() { return price; }
+            public double discountRate() { return price > 100 ? 0.25 : 0; }
+        }
+
+        public class Main {
+            static double basketTotal(List<Discountable> items) {
+                double total = 0;
+                for (Discountable d : items) total += d.finalPrice();
+                return total;
+            }
+
+            static List<Book> cheapestFirst(List<Book> books) {
+                List<Book> out = new ArrayList<>(books);
+                out.sort(Comparator.comparingDouble((Book b) -> b.price).thenComparing(b -> b.title));
+                return out;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(new Book("X", 10).finalPrice());
+            }
+        }
+      wrong:
+        - |
+          import java.util.*;
+
+          interface Discountable { double price(); double discountRate(); default double finalPrice() { return price() - discountRate(); } }
+          class Book implements Discountable, Comparable<Book> {
+              final String title; final double price;
+              Book(String t, double p) { title = t; price = p; }
+              public double price() { return price; }
+              public double discountRate() { return 0.1; }
+              public int compareTo(Book o) { return Double.compare(price, o.price); }
+          }
+          class Gadget implements Discountable {
+              final String name; final double price;
+              Gadget(String n, double p) { name = n; price = p; }
+              public double price() { return price; }
+              public double discountRate() { return 0.25; }
+          }
+          public class Main {
+              static double basketTotal(List<Discountable> items) { return 0; }
+              static List<Book> cheapestFirst(List<Book> books) { return books; }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-records-enums
+    kind: lesson
+    title: Records, enums and sealed types
+    objective: Model data with records, fixed choices with enums, and closed hierarchies with sealed interfaces and pattern matching.
+    minutes: 16
+    body: |
+      A **record** is a concise, immutable data class. Java writes the constructor, accessors, `equals`, `hashCode` and `toString`:
+
+      ```java
+      record Point(int x, int y) {
+          Point {                                       // compact constructor: validation
+              if (x < 0) throw new IllegalArgumentException("x must be >= 0");
+          }
+          double distanceTo(Point o) { return Math.hypot(x - o.x, y - o.y); }
+      }
+      Point p = new Point(3, 4);
+      p.x();                // accessor (no "get")
+      System.out.println(p); // Point[x=3, y=4]
+      ```
+
+      An **enum** is a fixed set of named constants, which can have fields and methods:
+
+      ```java
+      enum Size {
+          SMALL(250), MEDIUM(350), LARGE(500);
+          final int ml;
+          Size(int ml) { this.ml = ml; }
+      }
+      Size.valueOf("LARGE"); Size.values(); size.name(); size.ordinal();
+      ```
+
+      A **sealed** interface lists exactly which types may implement it, so a `switch` can check every case — no `default` needed:
+
+      ```java
+      sealed interface Shape permits Circle, Square {}
+      record Circle(double r) implements Shape {}
+      record Square(double side) implements Shape {}
+
+      double area(Shape s) {
+          return switch (s) {
+              case Circle c -> Math.PI * c.r() * c.r();
+              case Square sq -> sq.side() * sq.side();
+          };
+      }
+      ```
+
+      If you add a new shape and forget a case, the code won't compile — a great safety net.
+    example:
+      code: |
+        import java.util.*;
+
+        enum Coin {
+            PENNY(1), NICKEL(5), DIME(10), QUARTER(25);
+            final int cents;
+            Coin(int cents) { this.cents = cents; }
+        }
+
+        sealed interface Command permits Move, Turn, Stop {}
+        record Move(int steps) implements Command {}
+        record Turn(String direction) implements Command {}
+        record Stop() implements Command {}
+
+        public class Main {
+            static String run(Command c) {
+                return switch (c) {
+                    case Move m when m.steps() > 10 -> "sprint " + m.steps();
+                    case Move m -> "walk " + m.steps();
+                    case Turn t -> "turn " + t.direction();
+                    case Stop s -> "stop";
+                };
+            }
+
+            public static void main(String[] args) {
+                int total = 0;
+                for (Coin c : Coin.values()) total += c.cents;
+                System.out.println("One of each: " + total + " cents");
+                System.out.println(Coin.valueOf("DIME").cents + " " + Coin.QUARTER.ordinal());
+                for (Command c : List.of(new Move(3), new Move(20), new Turn("left"), new Stop())) System.out.println(run(c));
+                System.out.println(new Move(3).equals(new Move(3)) + " " + new Turn("up"));
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `enum Priority { LOW, MEDIUM, HIGH }` with a method `Priority raise()` returning the next level (HIGH stays HIGH)
+        - `record Task(String title, Priority priority)` whose compact constructor rejects a blank title with `IllegalArgumentException`
+        - `sealed interface Event permits Created, Completed, Renamed` with records `Created(Task task)`, `Completed(String title)`, `Renamed(String from, String to)`
+        - `static String describe(Event e)` in Main using a pattern-matching switch: `created TITLE [PRIORITY]`, `completed TITLE`, `renamed FROM -> TO`
+      starter: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Enum and record
+          code: |
+            verify(Priority.LOW.raise() == Priority.MEDIUM && Priority.HIGH.raise() == Priority.HIGH, "raise goes up one level and stops at HIGH");
+            Task t = new Task("Ship it", Priority.HIGH);
+            verify(t.equals(new Task("Ship it", Priority.HIGH)) && t.title().equals("Ship it"), "records compare by value");
+            boolean threw = false;
+            try { new Task("  ", Priority.LOW); } catch (IllegalArgumentException e) { threw = true; }
+            verify(threw, "a blank title is rejected");
+        - type: test
+          name: describe
+          code: |
+            verify(Main.describe(new Created(new Task("Write docs", Priority.LOW))).equals("created Write docs [LOW]"), "created event");
+            verify(Main.describe(new Completed("Write docs")).equals("completed Write docs"), "completed event");
+            verify(Main.describe(new Renamed("a", "b")).equals("renamed a -> b"), "renamed event");
+        - { type: source, name: Sealed interface, pattern: "sealed\\s+interface\\s+Event", message: "Declare Event as a sealed interface." }
+      hints:
+        - "raise: `return this == HIGH ? HIGH : values()[ordinal() + 1];`"
+        - "`return switch (e) { case Created c -> \"created \" + c.task().title() + \" [\" + c.task().priority() + \"]\"; ... };`"
+      solution: |
+        import java.util.*;
+
+        enum Priority {
+            LOW, MEDIUM, HIGH;
+
+            Priority raise() {
+                return this == HIGH ? HIGH : values()[ordinal() + 1];
+            }
+        }
+
+        record Task(String title, Priority priority) {
+            Task {
+                if (title == null || title.isBlank()) throw new IllegalArgumentException("title is required");
+            }
+        }
+
+        sealed interface Event permits Created, Completed, Renamed {}
+        record Created(Task task) implements Event {}
+        record Completed(String title) implements Event {}
+        record Renamed(String from, String to) implements Event {}
+
+        public class Main {
+            static String describe(Event e) {
+                return switch (e) {
+                    case Created c -> "created " + c.task().title() + " [" + c.task().priority() + "]";
+                    case Completed c -> "completed " + c.title();
+                    case Renamed r -> "renamed " + r.from() + " -> " + r.to();
+                };
+            }
+
+            public static void main(String[] args) {
+                System.out.println(describe(new Completed("x")));
+            }
+        }
+      wrong:
+        - |
+          import java.util.*;
+
+          enum Priority { LOW, MEDIUM, HIGH; Priority raise() { return values()[Math.min(ordinal() + 1, 2)]; } }
+          record Task(String title, Priority priority) {}
+          sealed interface Event permits Created, Completed, Renamed {}
+          record Created(Task task) implements Event {}
+          record Completed(String title) implements Event {}
+          record Renamed(String from, String to) implements Event {}
+          public class Main {
+              static String describe(Event e) {
+                  return switch (e) {
+                      case Created c -> "created " + c.task().title();
+                      case Completed c -> "completed " + c.title();
+                      case Renamed r -> "renamed " + r.to() + " -> " + r.from();
+                  };
+              }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-quiz-oop
+    kind: quiz
+    title: "Quiz: object-oriented Java"
+    objective: Check your understanding of inheritance, interfaces, records and enums.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How many classes can a Java class extend?"
+        choices: ["None", "One", "Two", "Any number"]
+        answer: 1
+        explain: "Single inheritance for classes; a class can implement many interfaces."
+      - q: "What does a record give you automatically?"
+        choices: ["Setters", "Constructor, accessors, equals, hashCode and toString", "Inheritance", "A main method"]
+        answer: 1
+        explain: "Records are immutable data carriers."
+      - q: "Why can a switch over a sealed interface skip `default`?"
+        choices: ["It can't", "The compiler knows every permitted subtype and checks they're all handled", "Sealed types are enums", "Defaults are deprecated"]
+        answer: 1
+        explain: "Missing a case is a compile error."
+      - q: "What does `super(name)` do in a constructor?"
+        choices: ["Calls the parent class's constructor", "Creates a super object", "Overrides name", "Nothing"]
+        answer: 0
+        explain: "It must be the first statement."
+      - q: "What must compareTo return when this comes before the other object?"
+        choices: ["true", "A negative number", "1", "0"]
+        answer: 1
+        explain: "Negative, zero or positive."

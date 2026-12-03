@@ -1,0 +1,482 @@
+id: java-classes
+title: Classes and objects
+level: intermediate
+summary: Fields, constructors and methods, encapsulation with private fields, static members, and toString, equals and hashCode.
+lessons:
+  - id: java-class-basics
+    kind: lesson
+    title: Classes, objects and constructors
+    objective: Define a class with fields, constructors and instance methods, and create objects from it.
+    minutes: 15
+    body: |
+      A **class** is a blueprint; an **object** is one thing built from it.
+
+      ```java
+      class Dog {
+          String name;          // fields: each object has its own copy
+          int age;
+
+          Dog(String name, int age) {   // constructor: same name as the class, no return type
+              this.name = name;         // this.name is the field; name is the parameter
+              this.age = age;
+          }
+
+          Dog(String name) {            // overloaded constructor
+              this(name, 0);            // calls the other constructor
+          }
+
+          String describe() {           // instance method: uses this object's fields
+              return name + " (" + age + ")";
+          }
+      }
+
+      Dog rex = new Dog("Rex", 3);
+      System.out.println(rex.describe());
+      ```
+
+      - `new` creates an object and runs a constructor.
+      - If you write no constructor, Java gives you an empty one; as soon as you write one, that default disappears.
+      - Variables of class type hold **references**. `Dog a = rex;` makes `a` point to the same dog — changing `a.age` changes `rex.age`.
+      - An unassigned reference is `null`; calling a method on it throws `NullPointerException`.
+
+      Several classes can live in one file as long as only one is `public` (the one matching the file name).
+    example:
+      code: |
+        class Counter {
+            String label;
+            int value;
+
+            Counter(String label) {
+                this.label = label;
+            }
+
+            void increment() {
+                value++;
+            }
+
+            String report() {
+                return label + ": " + value;
+            }
+        }
+
+        public class Main {
+            public static void main(String[] args) {
+                Counter clicks = new Counter("clicks");
+                Counter views = new Counter("views");
+                clicks.increment();
+                clicks.increment();
+                views.increment();
+                Counter same = clicks;
+                same.increment();
+                System.out.println(clicks.report());
+                System.out.println(views.report());
+            }
+        }
+    exercise:
+      prompt: |
+        Write a class `Rectangle` (in the same file as `Main`) with:
+
+        - `double` fields `width` and `height`
+        - a constructor `Rectangle(double width, double height)` and a constructor `Rectangle(double side)` for squares (use `this(...)`)
+        - methods `double area()`, `double perimeter()`, `boolean isSquare()`
+        - `Rectangle scaled(double factor)` — returns a **new** rectangle; the original doesn't change
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Rectangles
+          code: |
+            Rectangle r = new Rectangle(3, 4);
+            verify(r.area() == 12 && r.perimeter() == 14 && !r.isSquare(), "a 3x4 rectangle");
+            Rectangle s = new Rectangle(5);
+            verify(s.isSquare() && s.area() == 25, "Rectangle(5) is a 5x5 square");
+            Rectangle big = r.scaled(2);
+            verify(big.width == 6 && big.height == 8 && r.width == 3, "scaled returns a new rectangle and leaves the original alone");
+        - { type: source, name: Chains constructors, pattern: "this\\s*\\(", message: "Make the square constructor call the other one with this(side, side)." }
+      hints:
+        - "`Rectangle(double side) { this(side, side); }`"
+        - "`Rectangle scaled(double factor) { return new Rectangle(width * factor, height * factor); }`"
+      solution: |
+        class Rectangle {
+            double width;
+            double height;
+
+            Rectangle(double width, double height) {
+                this.width = width;
+                this.height = height;
+            }
+
+            Rectangle(double side) {
+                this(side, side);
+            }
+
+            double area() { return width * height; }
+            double perimeter() { return 2 * (width + height); }
+            boolean isSquare() { return width == height; }
+
+            Rectangle scaled(double factor) {
+                return new Rectangle(width * factor, height * factor);
+            }
+        }
+
+        public class Main {
+            public static void main(String[] args) {
+                System.out.println(new Rectangle(2, 3).area());
+            }
+        }
+      wrong:
+        - |
+          class Rectangle {
+              double width, height;
+              Rectangle(double width, double height) { width = width; height = height; }
+              Rectangle(double side) { this(side, side); }
+              double area() { return width * height; }
+              double perimeter() { return 2 * (width + height); }
+              boolean isSquare() { return width == height; }
+              Rectangle scaled(double f) { width *= f; height *= f; return this; }
+          }
+
+          public class Main { public static void main(String[] args) {} }
+
+  - id: java-encapsulation
+    kind: lesson
+    title: Encapsulation
+    objective: Protect an object's state with private fields, getters and validation.
+    minutes: 14
+    body: |
+      **Encapsulation** means an object controls its own data. Make fields `private` and expose only safe operations:
+
+      ```java
+      public class BankAccount {
+          private final String owner;   // final: set once in the constructor
+          private double balance;
+
+          public BankAccount(String owner) {
+              if (owner == null || owner.isBlank())
+                  throw new IllegalArgumentException("owner is required");
+              this.owner = owner;
+          }
+
+          public double getBalance() { return balance; }      // getter
+
+          public void deposit(double amount) {
+              if (amount <= 0) throw new IllegalArgumentException("amount must be positive");
+              balance += amount;
+          }
+      }
+      ```
+
+      Now no other code can set `balance = -1000`. Every change goes through methods that enforce the rules (the **invariants**).
+
+      Access modifiers: `private` (this class only), none (same package), `protected` (package + subclasses), `public` (everyone).
+
+      Don't add a setter for every field by reflex — only for things that are genuinely allowed to change.
+    example:
+      code: |
+        class Thermostat {
+            private double target = 20;
+            private static final double MIN = 5, MAX = 30;
+
+            public double getTarget() { return target; }
+
+            public void setTarget(double value) {
+                target = Math.max(MIN, Math.min(MAX, value));
+            }
+
+            public void nudge(double delta) { setTarget(target + delta); }
+        }
+
+        public class Main {
+            public static void main(String[] args) {
+                Thermostat t = new Thermostat();
+                t.setTarget(50);
+                System.out.println(t.getTarget());
+                t.nudge(-30);
+                System.out.println(t.getTarget());
+            }
+        }
+    exercise:
+      prompt: |
+        Write a class `Inventory` that tracks stock levels:
+
+        - a private `Map<String, Integer>` of item → quantity
+        - `void add(String item, int qty)` — throws `IllegalArgumentException` if qty ≤ 0
+        - `boolean remove(String item, int qty)` — returns false (and changes nothing) if there isn't enough; removes the item completely when it reaches 0
+        - `int quantity(String item)` — 0 for unknown items
+        - `Map<String, Integer> snapshot()` — returns an **unmodifiable copy** (`Map.copyOf(...)`), so callers can't change the stock
+      starter: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Adding and removing
+          code: |
+            Inventory inv = new Inventory();
+            inv.add("bolt", 10);
+            inv.add("bolt", 5);
+            verify(inv.quantity("bolt") == 15 && inv.quantity("nut") == 0, "quantities add up; unknown items are 0");
+            verify(inv.remove("bolt", 5) && inv.quantity("bolt") == 10, "removing 5 leaves 10");
+            verify(!inv.remove("bolt", 11) && inv.quantity("bolt") == 10, "removing too many fails and changes nothing");
+            verify(inv.remove("bolt", 10) && !inv.snapshot().containsKey("bolt"), "an item at 0 disappears");
+        - type: test
+          name: Protected state
+          code: |
+            Inventory inv = new Inventory();
+            boolean threw = false;
+            try { inv.add("x", 0); } catch (IllegalArgumentException e) { threw = true; }
+            verify(threw, "adding 0 throws IllegalArgumentException");
+            inv.add("gear", 2);
+            boolean blocked = false;
+            try { inv.snapshot().put("gear", 999); } catch (UnsupportedOperationException e) { blocked = true; }
+            verify(blocked && inv.quantity("gear") == 2, "the snapshot can't be used to change the stock");
+        - { type: source, name: Private field, pattern: "private\\s+(final\\s+)?Map", message: "Keep the map in a private field." }
+      hints:
+        - "`private final Map<String, Integer> stock = new HashMap<>();`"
+        - "remove: `int have = quantity(item); if (qty > have) return false; if (have == qty) stock.remove(item); else stock.put(item, have - qty); return true;`"
+      solution: |
+        import java.util.*;
+
+        class Inventory {
+            private final Map<String, Integer> stock = new HashMap<>();
+
+            void add(String item, int qty) {
+                if (qty <= 0) throw new IllegalArgumentException("quantity must be positive");
+                stock.merge(item, qty, Integer::sum);
+            }
+
+            boolean remove(String item, int qty) {
+                int have = quantity(item);
+                if (qty <= 0 || qty > have) return false;
+                if (have == qty) stock.remove(item);
+                else stock.put(item, have - qty);
+                return true;
+            }
+
+            int quantity(String item) {
+                return stock.getOrDefault(item, 0);
+            }
+
+            Map<String, Integer> snapshot() {
+                return Map.copyOf(stock);
+            }
+        }
+
+        public class Main {
+            public static void main(String[] args) {
+                Inventory inv = new Inventory();
+                inv.add("bolt", 3);
+                System.out.println(inv.snapshot());
+            }
+        }
+      wrong:
+        - |
+          import java.util.*;
+
+          class Inventory {
+              Map<String, Integer> stock = new HashMap<>();
+              void add(String item, int qty) { stock.merge(item, qty, Integer::sum); }
+              boolean remove(String item, int qty) { stock.merge(item, -qty, Integer::sum); return true; }
+              int quantity(String item) { return stock.getOrDefault(item, 0); }
+              Map<String, Integer> snapshot() { return stock; }
+          }
+
+          public class Main { public static void main(String[] args) {} }
+
+  - id: java-static-equals
+    kind: lesson
+    title: static members, toString, equals and hashCode
+    objective: Share data with static members and give objects meaningful printing and equality.
+    minutes: 15
+    body: |
+      **static** fields and methods belong to the class, not to any object:
+
+      ```java
+      class Ticket {
+          private static int nextNumber = 1;    // shared by all tickets
+          private final int number;
+          Ticket() { number = nextNumber++; }
+          static int issued() { return nextNumber - 1; }
+      }
+      ```
+
+      Every class inherits three important methods from `Object`:
+
+      - `toString()` — used by `println` and string concatenation. The default prints something like `Point@1b6d3586`.
+      - `equals(Object o)` — the default is the same as `==` (same object).
+      - `hashCode()` — used by `HashMap` and `HashSet`. **If you override `equals`, you must override `hashCode`** so equal objects have equal hash codes, otherwise they get lost in hash-based collections.
+
+      ```java
+      @Override
+      public boolean equals(Object o) {
+          if (this == o) return true;
+          if (!(o instanceof Point p)) return false;   // pattern matching instanceof
+          return x == p.x && y == p.y;
+      }
+
+      @Override
+      public int hashCode() { return Objects.hash(x, y); }
+
+      @Override
+      public String toString() { return "(" + x + ", " + y + ")"; }
+      ```
+
+      `@Override` asks the compiler to check that you really are overriding something. (In the next module you'll meet **records**, which write all three for you.)
+    example:
+      code: |
+        import java.util.*;
+
+        class Point {
+            final int x, y;
+            Point(int x, int y) { this.x = x; this.y = y; }
+
+            @Override public boolean equals(Object o) {
+                return o instanceof Point p && x == p.x && y == p.y;
+            }
+            @Override public int hashCode() { return Objects.hash(x, y); }
+            @Override public String toString() { return "(" + x + ", " + y + ")"; }
+        }
+
+        public class Main {
+            public static void main(String[] args) {
+                Point a = new Point(1, 2), b = new Point(1, 2);
+                System.out.println(a + " " + (a == b) + " " + a.equals(b));
+                Set<Point> visited = new HashSet<>(List.of(a, b, new Point(3, 4)));
+                System.out.println(visited.size() + " unique points");
+            }
+        }
+    exercise:
+      prompt: |
+        Write a class `Money` for amounts in a currency, stored as whole **cents**:
+
+        - constructor `Money(long cents, String currency)`
+        - `static Money of(double amount, String currency)` — rounds to the nearest cent (`Math.round(amount * 100)`)
+        - `Money plus(Money other)` — throws `IllegalArgumentException` if the currencies differ
+        - `toString()` → e.g. `12.50 EUR` (two decimals; negative amounts like `-3.05 EUR`)
+        - `equals` and `hashCode` based on cents and currency
+        - a `static int created()` that returns how many `Money` objects have been constructed
+      starter: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Arithmetic and printing
+          code: |
+            Money a = Money.of(10.25, "EUR"), b = Money.of(2.25, "EUR");
+            verify(a.plus(b).toString().equals("12.50 EUR"), "10.25 + 2.25 = 12.50 EUR, got " + a.plus(b));
+            verify(new Money(-305, "EUR").toString().equals("-3.05 EUR"), "negative amounts print as -3.05 EUR");
+            boolean threw = false;
+            try { a.plus(Money.of(1, "USD")); } catch (IllegalArgumentException e) { threw = true; }
+            verify(threw, "adding different currencies throws");
+        - type: test
+          name: Equality and counting
+          code: |
+            int before = Money.created();
+            Money x = Money.of(0.1 + 0.2, "GBP"), y = new Money(30, "GBP");
+            verify(Money.created() == before + 2, "created() counts constructed objects");
+            verify(x.equals(y) && x.hashCode() == y.hashCode(), "0.1 + 0.2 rounds to 30 cents, equal to new Money(30, \"GBP\")");
+            verify(!x.equals(new Money(30, "USD")), "different currencies are not equal");
+            verify(new HashSet<>(List.of(x, y)).size() == 1, "equal amounts collapse in a HashSet");
+      hints:
+        - "toString: `String.format(\"%s%d.%02d %s\", cents < 0 ? \"-\" : \"\", Math.abs(cents) / 100, Math.abs(cents) % 100, currency)`"
+        - "Keep `private static int count;` and increment it in the constructor; `of` should call the constructor."
+      solution: |
+        import java.util.*;
+
+        class Money {
+            private static int count = 0;
+            private final long cents;
+            private final String currency;
+
+            Money(long cents, String currency) {
+                this.cents = cents;
+                this.currency = currency;
+                count++;
+            }
+
+            static Money of(double amount, String currency) {
+                return new Money(Math.round(amount * 100), currency);
+            }
+
+            static int created() { return count; }
+
+            Money plus(Money other) {
+                if (!currency.equals(other.currency))
+                    throw new IllegalArgumentException("currency mismatch");
+                return new Money(cents + other.cents, currency);
+            }
+
+            @Override
+            public String toString() {
+                long abs = Math.abs(cents);
+                return String.format("%s%d.%02d %s", cents < 0 ? "-" : "", abs / 100, abs % 100, currency);
+            }
+
+            @Override
+            public boolean equals(Object o) {
+                return o instanceof Money m && cents == m.cents && currency.equals(m.currency);
+            }
+
+            @Override
+            public int hashCode() { return Objects.hash(cents, currency); }
+        }
+
+        public class Main {
+            public static void main(String[] args) {
+                System.out.println(Money.of(3.5, "EUR"));
+            }
+        }
+      wrong:
+        - |
+          import java.util.*;
+
+          class Money {
+              static int count;
+              double amount; String currency;
+              Money(long cents, String currency) { this.amount = cents / 100.0; this.currency = currency; count++; }
+              static Money of(double a, String c) { return new Money((long) (a * 100), c); }
+              static int created() { return count; }
+              Money plus(Money o) { return new Money((long) ((amount + o.amount) * 100), currency); }
+              public String toString() { return amount + " " + currency; }
+              public boolean equals(Object o) { return o instanceof Money m && amount == m.amount; }
+          }
+
+          public class Main { public static void main(String[] args) {} }
+
+  - id: java-quiz-classes
+    kind: quiz
+    title: "Quiz: classes and objects"
+    objective: Check your understanding of classes in Java.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `this.name = name;` do in a constructor?"
+        choices: ["Nothing", "Copies the parameter into the field", "Creates a new variable", "Calls another constructor"]
+        answer: 1
+        explain: "this.name is the field; name alone is the parameter that shadows it."
+      - q: "After `Dog a = new Dog(); Dog b = a; b.age = 5;`, what is a.age?"
+        choices: ["0", "5", "null", "Compile error"]
+        answer: 1
+        explain: "a and b refer to the same object."
+      - q: "If you override equals, what else must you override?"
+        choices: ["toString", "hashCode", "compareTo", "clone"]
+        answer: 1
+        explain: "Equal objects must have equal hash codes for HashMap and HashSet to work."
+      - q: "What does a static field belong to?"
+        choices: ["Each object", "The class, shared by all objects", "The main method", "The package"]
+        answer: 1
+        explain: "There's one copy, however many objects exist."
+      - q: "Why make fields private?"
+        choices: ["It's faster", "So only the class's own methods can change them and enforce its rules", "Java requires it", "To hide them from toString"]
+        answer: 1
+        explain: "That's encapsulation."

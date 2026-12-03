@@ -1,0 +1,748 @@
+id: java-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete applications — a library system and a student grade tracker — and a final assessment.
+lessons:
+  - id: java-project-library
+    kind: project
+    title: "Project: library system"
+    objective: Build a layered application with records, enums, custom exceptions, collections and a command loop.
+    minutes: 80
+    project:
+      entry: Main.java
+      brief: |
+        You'll build the core of a library system: books, members, loans and fines.
+
+        - `Library.java` — the domain model and rules (no printing)
+        - `Main.java` — reads commands and prints results
+
+        Java compiles both files together; only `Main` needs to be `public`.
+      files:
+        Library.java: |
+          import java.util.*;
+
+          // Milestones 1 and 2
+        Main.java: |
+          public class Main {
+              public static void main(String[] args) {
+                  System.out.println("TODO");
+              }
+          }
+      steps:
+        - title: Books, members and loans
+          instructions: |
+            In `Library.java`:
+
+            - `record Book(String isbn, String title, String author)`
+            - `class LibraryException extends Exception` (constructor taking a message)
+            - `class Library` with:
+              - `void addBook(Book b)` — a book can be added more than once (several copies)
+              - `void addMember(String name)`
+              - `void lend(String isbn, String member) throws LibraryException` — errors (in this order): `unknown member NAME`, `unknown book ISBN`, `no copies of ISBN available`, `NAME already has 3 loans`
+              - `void giveBack(String isbn, String member) throws LibraryException` — error `NAME does not have ISBN`
+              - `int available(String isbn)` and `List<String> loansOf(String member)` (ISBNs, in the order borrowed)
+          checks:
+            - type: test
+              name: Lending
+              code: |
+                Library lib = new Library();
+                Book dune = new Book("111", "Dune", "Herbert");
+                lib.addBook(dune); lib.addBook(dune);
+                lib.addMember("ada");
+                lib.lend("111", "ada");
+                verify(lib.available("111") == 1 && lib.loansOf("ada").equals(List.of("111")), "one copy left after lending");
+                lib.giveBack("111", "ada");
+                verify(lib.available("111") == 2 && lib.loansOf("ada").isEmpty(), "returning restores the copy");
+            - type: test
+              name: Rules
+              code: |
+                Library lib = new Library();
+                lib.addBook(new Book("1", "A", "x"));
+                for (String isbn : List.of("2", "3", "4")) lib.addBook(new Book(isbn, "B" + isbn, "y"));
+                lib.addMember("bo");
+                String[] msgs = new String[5];
+                try { lib.lend("1", "zed"); } catch (LibraryException e) { msgs[0] = e.getMessage(); }
+                try { lib.lend("9", "bo"); } catch (LibraryException e) { msgs[1] = e.getMessage(); }
+                lib.lend("1", "bo");
+                try { lib.lend("1", "bo"); } catch (LibraryException e) { msgs[2] = e.getMessage(); }
+                lib.lend("2", "bo"); lib.lend("3", "bo");
+                try { lib.lend("4", "bo"); } catch (LibraryException e) { msgs[3] = e.getMessage(); }
+                try { lib.giveBack("4", "bo"); } catch (LibraryException e) { msgs[4] = e.getMessage(); }
+                verify("unknown member zed".equals(msgs[0]) && "unknown book 9".equals(msgs[1]), "unknown member/book messages: " + Arrays.toString(msgs));
+                verify("no copies of 1 available".equals(msgs[2]) && "bo already has 3 loans".equals(msgs[3]) && "bo does not have 4".equals(msgs[4]), "rule messages: " + Arrays.toString(msgs));
+          hints:
+            - "Keep `Map<String, Book> books`, `Map<String, Integer> copies` (available copies) and `Map<String, List<String>> loans` (member → ISBNs)."
+            - "giveBack: `if (!loans.get(member).remove(isbn)) throw ...` — `List.remove(Object)` returns false when it's not there."
+          solution:
+            Library.java: |
+              import java.util.*;
+
+              record Book(String isbn, String title, String author) {}
+
+              class LibraryException extends Exception {
+                  LibraryException(String message) { super(message); }
+              }
+
+              class Library {
+                  static final int MAX_LOANS = 3;
+                  private final Map<String, Book> books = new HashMap<>();
+                  private final Map<String, Integer> copies = new HashMap<>();
+                  private final Map<String, List<String>> loans = new LinkedHashMap<>();
+
+                  void addBook(Book b) {
+                      books.put(b.isbn(), b);
+                      copies.merge(b.isbn(), 1, Integer::sum);
+                  }
+
+                  void addMember(String name) {
+                      loans.putIfAbsent(name, new ArrayList<>());
+                  }
+
+                  void lend(String isbn, String member) throws LibraryException {
+                      if (!loans.containsKey(member)) throw new LibraryException("unknown member " + member);
+                      if (!books.containsKey(isbn)) throw new LibraryException("unknown book " + isbn);
+                      if (available(isbn) == 0) throw new LibraryException("no copies of " + isbn + " available");
+                      List<String> mine = loans.get(member);
+                      if (mine.size() >= MAX_LOANS) throw new LibraryException(member + " already has " + MAX_LOANS + " loans");
+                      mine.add(isbn);
+                      copies.merge(isbn, -1, Integer::sum);
+                  }
+
+                  void giveBack(String isbn, String member) throws LibraryException {
+                      List<String> mine = loans.get(member);
+                      if (mine == null || !mine.remove(isbn)) throw new LibraryException(member + " does not have " + isbn);
+                      copies.merge(isbn, 1, Integer::sum);
+                  }
+
+                  int available(String isbn) {
+                      return copies.getOrDefault(isbn, 0);
+                  }
+
+                  List<String> loansOf(String member) {
+                      return List.copyOf(loans.getOrDefault(member, List.of()));
+                  }
+              }
+        - title: Searching and fines
+          instructions: |
+            Add to `Library`:
+
+            - `List<Book> search(String text)` — books whose title or author contains `text` (case-insensitive), sorted by title
+            - `void lend(String isbn, String member, int day)` overload, and `int giveBack(String isbn, String member, int day)` overload returning the **fine**: loans are for 14 days, then 25 (cents) per day late. (The original two methods can use day 0.)
+            - `Map<String, Integer> totalFines()` — member → total fines so far, in a `TreeMap`, only members with fines
+          checks:
+            - type: test
+              name: Search
+              code: |
+                Library lib = new Library();
+                lib.addBook(new Book("1", "Emma", "Austen"));
+                lib.addBook(new Book("2", "Dune", "Herbert"));
+                lib.addBook(new Book("3", "Persuasion", "Jane Austen"));
+                List<Book> found = lib.search("AUSTEN");
+                verify(found.size() == 2 && found.get(0).title().equals("Emma") && found.get(1).title().equals("Persuasion"), "search by author, sorted by title");
+                verify(lib.search("dun").get(0).isbn().equals("2") && lib.search("zzz").isEmpty(), "search by title");
+            - type: test
+              name: Fines
+              code: |
+                Library lib = new Library();
+                lib.addBook(new Book("1", "A", "x")); lib.addBook(new Book("2", "B", "y"));
+                lib.addMember("ada"); lib.addMember("bo");
+                lib.lend("1", "ada", 1);
+                lib.lend("2", "bo", 3);
+                verify(lib.giveBack("1", "ada", 15) == 0, "returned on day 15 after borrowing on day 1: no fine");
+                verify(lib.giveBack("2", "bo", 21) == 100, "4 days late = 100");
+                lib.lend("1", "bo", 30);
+                lib.giveBack("1", "bo", 46);
+                verify(lib.totalFines().toString().equals("{bo=150}"), "fines: " + lib.totalFines());
+          hints:
+            - "Store the day each loan started: `Map<String, Integer> loanDay` keyed by `member + \"/\" + isbn`."
+            - "fine: `Math.max(0, day - start - 14) * 25`; add it with `fines.merge(member, fine, Integer::sum)` only when it's above 0."
+          solution:
+            Library.java: |
+              import java.util.*;
+
+              record Book(String isbn, String title, String author) {}
+
+              class LibraryException extends Exception {
+                  LibraryException(String message) { super(message); }
+              }
+
+              class Library {
+                  static final int MAX_LOANS = 3, LOAN_DAYS = 14, FINE_PER_DAY = 25;
+                  private final Map<String, Book> books = new HashMap<>();
+                  private final Map<String, Integer> copies = new HashMap<>();
+                  private final Map<String, List<String>> loans = new LinkedHashMap<>();
+                  private final Map<String, Integer> loanDay = new HashMap<>();
+                  private final Map<String, Integer> fines = new TreeMap<>();
+
+                  void addBook(Book b) {
+                      books.put(b.isbn(), b);
+                      copies.merge(b.isbn(), 1, Integer::sum);
+                  }
+
+                  void addMember(String name) {
+                      loans.putIfAbsent(name, new ArrayList<>());
+                  }
+
+                  void lend(String isbn, String member) throws LibraryException {
+                      lend(isbn, member, 0);
+                  }
+
+                  void lend(String isbn, String member, int day) throws LibraryException {
+                      if (!loans.containsKey(member)) throw new LibraryException("unknown member " + member);
+                      if (!books.containsKey(isbn)) throw new LibraryException("unknown book " + isbn);
+                      if (available(isbn) == 0) throw new LibraryException("no copies of " + isbn + " available");
+                      List<String> mine = loans.get(member);
+                      if (mine.size() >= MAX_LOANS) throw new LibraryException(member + " already has " + MAX_LOANS + " loans");
+                      mine.add(isbn);
+                      copies.merge(isbn, -1, Integer::sum);
+                      loanDay.put(member + "/" + isbn, day);
+                  }
+
+                  void giveBack(String isbn, String member) throws LibraryException {
+                      giveBack(isbn, member, 0);
+                  }
+
+                  int giveBack(String isbn, String member, int day) throws LibraryException {
+                      List<String> mine = loans.get(member);
+                      if (mine == null || !mine.remove(isbn)) throw new LibraryException(member + " does not have " + isbn);
+                      copies.merge(isbn, 1, Integer::sum);
+                      Integer start = loanDay.remove(member + "/" + isbn);
+                      int fine = Math.max(0, day - (start == null ? day : start) - LOAN_DAYS) * FINE_PER_DAY;
+                      if (fine > 0) fines.merge(member, fine, Integer::sum);
+                      return fine;
+                  }
+
+                  int available(String isbn) {
+                      return copies.getOrDefault(isbn, 0);
+                  }
+
+                  List<String> loansOf(String member) {
+                      return List.copyOf(loans.getOrDefault(member, List.of()));
+                  }
+
+                  List<Book> search(String text) {
+                      String q = text.toLowerCase();
+                      return books.values().stream()
+                              .filter(b -> b.title().toLowerCase().contains(q) || b.author().toLowerCase().contains(q))
+                              .sorted(Comparator.comparing(Book::title))
+                              .toList();
+                  }
+
+                  Map<String, Integer> totalFines() {
+                      return new TreeMap<>(fines);
+                  }
+              }
+        - title: The command loop
+          instructions: |
+            Write `Main.java`. Read commands from standard input until it ends:
+
+            | Command | Output |
+            |---|---|
+            | `book ISBN AUTHOR TITLE...` | `added TITLE` |
+            | `member NAME` | `welcome NAME` |
+            | `lend ISBN NAME DAY` | `NAME borrowed ISBN` |
+            | `return ISBN NAME DAY` | `NAME returned ISBN` plus ` (fine 1.50)` if there is a fine |
+            | `search TEXT` | each match as `ISBN: TITLE by AUTHOR`, or `no matches` |
+
+            A `LibraryException` prints `error: MESSAGE`. Anything else (including bad numbers) prints `error: bad command`.
+          checks:
+            - type: output
+              name: A session
+              stdin: "book 111 Herbert Dune\nbook 222 Austen Emma\nmember ada\nlend 111 ada 1\nlend 111 ada 2\nlend 999 ada 2\nreturn 111 ada 21\nsearch e\nsearch zz\nfly away\nlend 222 bo 1\n"
+              expect: "added Dune\nadded Emma\nwelcome ada\nada borrowed 111\nerror: no copies of 111 available\nerror: unknown book 999\nada returned 111 (fine 1.50)\n111: Dune by Herbert\n222: Emma by Austen\nno matches\nerror: bad command\nerror: unknown member bo"
+          hints:
+            - "Split with `line.trim().split(\"\\\\s+\")`; for `book` the title is `String.join(\" \", Arrays.copyOfRange(parts, 3, parts.length))`."
+            - "Wrap each command in `try { ... } catch (LibraryException e) { ... } catch (NumberFormatException e) { ... }`."
+          solution:
+            Main.java: |
+              import java.util.*;
+
+              public class Main {
+                  public static void main(String[] args) {
+                      Library lib = new Library();
+                      Scanner in = new Scanner(System.in);
+                      while (in.hasNextLine()) {
+                          String line = in.nextLine().trim();
+                          if (line.isEmpty()) continue;
+                          String[] p = line.split("\\s+");
+                          try {
+                              switch (p[0]) {
+                                  case "book" -> {
+                                      if (p.length < 4) throw new IllegalArgumentException();
+                                      String title = String.join(" ", Arrays.copyOfRange(p, 3, p.length));
+                                      lib.addBook(new Book(p[1], title, p[2]));
+                                      System.out.println("added " + title);
+                                  }
+                                  case "member" -> {
+                                      if (p.length != 2) throw new IllegalArgumentException();
+                                      lib.addMember(p[1]);
+                                      System.out.println("welcome " + p[1]);
+                                  }
+                                  case "lend" -> {
+                                      if (p.length != 4) throw new IllegalArgumentException();
+                                      lib.lend(p[1], p[2], Integer.parseInt(p[3]));
+                                      System.out.println(p[2] + " borrowed " + p[1]);
+                                  }
+                                  case "return" -> {
+                                      if (p.length != 4) throw new IllegalArgumentException();
+                                      int fine = lib.giveBack(p[1], p[2], Integer.parseInt(p[3]));
+                                      String extra = fine > 0 ? String.format(" (fine %d.%02d)", fine / 100, fine % 100) : "";
+                                      System.out.println(p[2] + " returned " + p[1] + extra);
+                                  }
+                                  case "search" -> {
+                                      if (p.length < 2) throw new IllegalArgumentException();
+                                      List<Book> found = lib.search(line.substring(7).trim());
+                                      if (found.isEmpty()) System.out.println("no matches");
+                                      for (Book b : found) System.out.println(b.isbn() + ": " + b.title() + " by " + b.author());
+                                  }
+                                  default -> throw new IllegalArgumentException();
+                              }
+                          } catch (LibraryException e) {
+                              System.out.println("error: " + e.getMessage());
+                          } catch (IllegalArgumentException e) {
+                              System.out.println("error: bad command");
+                          }
+                      }
+                  }
+              }
+
+  - id: java-project-grades
+    kind: project
+    title: "Project: grade tracker"
+    objective: Combine records, streams, files and statistics into a reporting tool.
+    minutes: 70
+    project:
+      entry: Main.java
+      brief: |
+        A teacher keeps marks in a CSV file:
+
+        ```
+        student,subject,mark
+        Ada,Maths,91
+        Bo,Maths,58
+        ```
+
+        You'll load the file robustly, compute statistics with streams, and print a formatted report.
+
+        - `Grades.java` — parsing and statistics
+        - `Main.java` — writes a sample file, loads it and prints the report
+      files:
+        Grades.java: |
+          import java.util.*;
+
+          // Milestones 1 and 2
+        Main.java: |
+          public class Main {
+              public static void main(String[] args) throws Exception {
+                  System.out.println("TODO");
+              }
+          }
+      steps:
+        - title: Loading marks
+          instructions: |
+            In `Grades.java`:
+
+            - `record Mark(String student, String subject, int mark)` — the compact constructor rejects marks outside 0–100 with `IllegalArgumentException`
+            - `record LoadResult(List<Mark> marks, List<String> errors)`
+            - `class Grades` with `static LoadResult parse(List<String> lines)` — skips the header (the first line) and blank lines. Every bad line adds an error `line N: REASON` (N is the 1-based line number), where REASON is `expected 3 fields`, `bad mark 'X'` or `mark out of range`.
+          checks:
+            - type: test
+              name: parse
+              code: |
+                LoadResult r = Grades.parse(List.of("student,subject,mark", "Ada,Maths,91", "", "Bo,Maths", "Cy,Art,abc", "Di,Art,120", " Ed , Art , 77 "));
+                verify(r.marks().size() == 2 && r.marks().get(1).equals(new Mark("Ed", "Art", 77)), "two good marks (trimmed): " + r.marks());
+                verify(r.errors().equals(List.of("line 4: expected 3 fields", "line 5: bad mark 'abc'", "line 6: mark out of range")), "errors: " + r.errors());
+          hints:
+            - "Loop with an index: `for (int i = 1; i < lines.size(); i++)` and report `\"line \" + (i + 1)`."
+            - "Catch `NumberFormatException` for bad marks, and the record's `IllegalArgumentException` for out-of-range ones."
+          solution:
+            Grades.java: |
+              import java.util.*;
+
+              record Mark(String student, String subject, int mark) {
+                  Mark {
+                      if (mark < 0 || mark > 100) throw new IllegalArgumentException("mark out of range");
+                  }
+              }
+
+              record LoadResult(List<Mark> marks, List<String> errors) {}
+
+              class Grades {
+                  static LoadResult parse(List<String> lines) {
+                      List<Mark> marks = new ArrayList<>();
+                      List<String> errors = new ArrayList<>();
+                      for (int i = 1; i < lines.size(); i++) {
+                          String line = lines.get(i);
+                          if (line.isBlank()) continue;
+                          String[] f = line.split(",");
+                          String where = "line " + (i + 1) + ": ";
+                          if (f.length != 3) {
+                              errors.add(where + "expected 3 fields");
+                              continue;
+                          }
+                          String markText = f[2].trim();
+                          try {
+                              marks.add(new Mark(f[0].trim(), f[1].trim(), Integer.parseInt(markText)));
+                          } catch (NumberFormatException e) {
+                              errors.add(where + "bad mark '" + markText + "'");
+                          } catch (IllegalArgumentException e) {
+                              errors.add(where + e.getMessage());
+                          }
+                      }
+                      return new LoadResult(marks, errors);
+                  }
+              }
+        - title: Statistics
+          instructions: |
+            Add static methods to `Grades` (use streams):
+
+            - `Map<String, Double> studentAverages(List<Mark> marks)` — `TreeMap` student → average
+            - `Map<String, Integer> subjectBest(List<Mark> marks)` — `TreeMap` subject → highest mark
+            - `static String grade(double avg)` — `A` (70+), `B` (60+), `C` (50+), `D` (40+), otherwise `F`
+            - `List<String> ranking(List<Mark> marks)` — students by average, highest first, ties alphabetical
+          checks:
+            - type: test
+              name: Statistics
+              code: |
+                List<Mark> m = List.of(new Mark("Ada", "Maths", 91), new Mark("Ada", "Art", 70), new Mark("Bo", "Maths", 58), new Mark("Bo", "Art", 64), new Mark("Cy", "Art", 61));
+                verify(Grades.studentAverages(m).toString().equals("{Ada=80.5, Bo=61.0, Cy=61.0}"), "averages: " + Grades.studentAverages(m));
+                verify(Grades.subjectBest(m).toString().equals("{Art=70, Maths=91}"), "best per subject: " + Grades.subjectBest(m));
+                verify(Grades.grade(70).equals("A") && Grades.grade(69.9).equals("B") && Grades.grade(39).equals("F"), "grade boundaries");
+                verify(Grades.ranking(m).equals(List.of("Ada", "Bo", "Cy")), "ranking: " + Grades.ranking(m));
+          hints:
+            - "`marks.stream().collect(Collectors.groupingBy(Mark::student, TreeMap::new, Collectors.averagingInt(Mark::mark)))` — you'll need `import java.util.stream.*;`."
+            - "subjectBest: `Collectors.toMap(Mark::subject, Mark::mark, Math::max, TreeMap::new)`."
+          solution:
+            Grades.java: |
+              import java.util.*;
+              import java.util.stream.*;
+
+              record Mark(String student, String subject, int mark) {
+                  Mark {
+                      if (mark < 0 || mark > 100) throw new IllegalArgumentException("mark out of range");
+                  }
+              }
+
+              record LoadResult(List<Mark> marks, List<String> errors) {}
+
+              class Grades {
+                  static LoadResult parse(List<String> lines) {
+                      List<Mark> marks = new ArrayList<>();
+                      List<String> errors = new ArrayList<>();
+                      for (int i = 1; i < lines.size(); i++) {
+                          String line = lines.get(i);
+                          if (line.isBlank()) continue;
+                          String[] f = line.split(",");
+                          String where = "line " + (i + 1) + ": ";
+                          if (f.length != 3) {
+                              errors.add(where + "expected 3 fields");
+                              continue;
+                          }
+                          String markText = f[2].trim();
+                          try {
+                              marks.add(new Mark(f[0].trim(), f[1].trim(), Integer.parseInt(markText)));
+                          } catch (NumberFormatException e) {
+                              errors.add(where + "bad mark '" + markText + "'");
+                          } catch (IllegalArgumentException e) {
+                              errors.add(where + e.getMessage());
+                          }
+                      }
+                      return new LoadResult(marks, errors);
+                  }
+
+                  static Map<String, Double> studentAverages(List<Mark> marks) {
+                      return marks.stream().collect(Collectors.groupingBy(Mark::student, TreeMap::new, Collectors.averagingInt(Mark::mark)));
+                  }
+
+                  static Map<String, Integer> subjectBest(List<Mark> marks) {
+                      return marks.stream().collect(Collectors.toMap(Mark::subject, Mark::mark, Math::max, TreeMap::new));
+                  }
+
+                  static String grade(double avg) {
+                      if (avg >= 70) return "A";
+                      if (avg >= 60) return "B";
+                      if (avg >= 50) return "C";
+                      if (avg >= 40) return "D";
+                      return "F";
+                  }
+
+                  static List<String> ranking(List<Mark> marks) {
+                      return studentAverages(marks).entrySet().stream()
+                              .sorted(Map.Entry.<String, Double>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                              .map(Map.Entry::getKey)
+                              .toList();
+                  }
+              }
+        - title: The report
+          instructions: |
+            In `Main.java`, write these lines to `marks.csv` with `Files.write`, read them back with `Files.readAllLines`, and print the report below:
+
+            ```
+            student,subject,mark
+            Ada,Maths,91
+            Ada,Art,70
+            Bo,Maths,58
+            Bo,Art,64
+            Cy,Art,61
+            Cy,Maths,4x
+            ```
+
+            Expected output (names padded to 6 characters with `%-6s`, averages with one decimal):
+
+            ```
+            Ada   80.5 A
+            Bo    61.0 B
+            Cy    61.0 B
+            Best in Art: 70
+            Best in Maths: 91
+            1 problem(s):
+              line 7: bad mark '4x'
+            ```
+          checks:
+            - type: output
+              name: The report
+              expect: "Ada   80.5 A\nBo    61.0 B\nCy    61.0 B\nBest in Art: 70\nBest in Maths: 91\n1 problem(s):\n  line 7: bad mark '4x'"
+          hints:
+            - "`Map<String, Double> avg = Grades.studentAverages(r.marks());` then loop over `Grades.ranking(...)` and `System.out.printf(\"%-6s%.1f %s%n\", name, avg.get(name), Grades.grade(avg.get(name)));`"
+            - "`main` already declares `throws Exception`, so you can call Files methods directly."
+          solution:
+            Main.java: |
+              import java.nio.file.*;
+              import java.util.*;
+
+              public class Main {
+                  public static void main(String[] args) throws Exception {
+                      Path file = Path.of("marks.csv");
+                      Files.write(file, List.of("student,subject,mark", "Ada,Maths,91", "Ada,Art,70", "Bo,Maths,58", "Bo,Art,64", "Cy,Art,61", "Cy,Maths,4x"));
+                      LoadResult r = Grades.parse(Files.readAllLines(file));
+                      Map<String, Double> avg = Grades.studentAverages(r.marks());
+                      for (String name : Grades.ranking(r.marks())) {
+                          double a = avg.get(name);
+                          System.out.printf("%-6s%.1f %s%n", name, a, Grades.grade(a));
+                      }
+                      Grades.subjectBest(r.marks()).forEach((subject, best) -> System.out.println("Best in " + subject + ": " + best));
+                      if (!r.errors().isEmpty()) {
+                          System.out.println(r.errors().size() + " problem(s):");
+                          for (String e : r.errors()) System.out.println("  " + e);
+                      }
+                  }
+              }
+
+  - id: java-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 40
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "How should two Strings be compared for equal text?"
+        choices: ["==", ".equals()", ".compareTo() == 1", "="]
+        answer: 1
+        explain: "== compares references."
+      - q: "What does `List<Integer> list = ...; list.remove(1);` remove?"
+        choices: ["The value 1", "The element at index 1", "The first element", "Nothing"]
+        answer: 1
+        explain: "Use remove(Integer.valueOf(1)) for the value."
+      - q: "Which keyword makes a field shared by all objects of a class?"
+        choices: ["final", "static", "private", "shared"]
+        answer: 1
+        explain: "Static fields belong to the class."
+      - q: "What must accompany an overridden equals?"
+        choices: ["An overridden hashCode", "A constructor", "Comparable", "Nothing"]
+        answer: 0
+        explain: "Otherwise HashMap and HashSet misbehave."
+      - q: "Which exceptions must be caught or declared?"
+        choices: ["All of them", "Checked exceptions (not RuntimeExceptions)", "Only NullPointerException", "None"]
+        answer: 1
+        explain: "IOException is a typical checked exception."
+      - q: "What does a record NOT provide automatically?"
+        choices: ["Accessors", "equals and hashCode", "Setters", "toString"]
+        answer: 2
+        explain: "Records are immutable."
+      - q: "What does `.filter(...)` return on a stream?"
+        choices: ["A List", "A new stream", "A boolean", "void"]
+        answer: 1
+        explain: "It's an intermediate operation; something like toList() finishes the pipeline."
+      - q: "What does `abstract` mean on a class?"
+        choices: ["It can't have fields", "It can't be instantiated directly", "It's final", "It's an interface"]
+        answer: 1
+        explain: "Subclasses implement its abstract methods."
+    tasks:
+      - title: Anagram groups
+        prompt: |
+          Write `static List<List<String>> anagramGroups(List<String> words)` in `Main`: group words that are anagrams of each other (ignoring case). Each group keeps the input order, and the groups are ordered by the first appearance of their first word. Leave out words with no anagram partner.
+        starter: |
+          import java.util.*;
+
+          public class Main {
+              public static void main(String[] args) {
+              }
+          }
+        checks:
+          - type: test
+            name: anagramGroups
+            code: |
+              List<List<String>> g = Main.anagramGroups(List.of("listen", "google", "Silent", "enlist", "cat", "act", "dog"));
+              verify(g.toString().equals("[[listen, Silent, enlist], [cat, act]]"), "got " + g);
+              verify(Main.anagramGroups(List.of("a", "b")).isEmpty(), "no partners gives no groups");
+        hints:
+          - "Key each word by its sorted lower-case letters: `char[] c = w.toLowerCase().toCharArray(); Arrays.sort(c); String key = new String(c);`"
+          - "A `LinkedHashMap<String, List<String>>` keeps the groups in first-appearance order; finally keep groups with size > 1."
+        solution: |
+          import java.util.*;
+
+          public class Main {
+              static List<List<String>> anagramGroups(List<String> words) {
+                  Map<String, List<String>> groups = new LinkedHashMap<>();
+                  for (String w : words) {
+                      char[] c = w.toLowerCase().toCharArray();
+                      Arrays.sort(c);
+                      groups.computeIfAbsent(new String(c), k -> new ArrayList<>()).add(w);
+                  }
+                  List<List<String>> out = new ArrayList<>();
+                  for (List<String> g : groups.values()) if (g.size() > 1) out.add(g);
+                  return out;
+              }
+
+              public static void main(String[] args) {
+                  System.out.println(anagramGroups(List.of("ab", "ba")));
+              }
+          }
+      - title: Shapes with a sealed hierarchy
+        prompt: |
+          Write `sealed interface Shape permits Circle, Rect, Triangle` with records `Circle(double r)`, `Rect(double w, double h)` and `Triangle(double a, double b, double c)` (side lengths). Each record's compact constructor rejects non-positive sizes with `IllegalArgumentException`, and `Triangle` also rejects sides that break the triangle inequality.
+
+          Then in Main: `static double area(Shape s)` using a pattern-matching switch (Heron's formula for triangles), and `static Shape largest(List<Shape> shapes)`.
+        starter: |
+          import java.util.*;
+
+          public class Main {
+              public static void main(String[] args) {
+              }
+          }
+        checks:
+          - type: test
+            name: Areas
+            code: |
+              verify(Math.abs(Main.area(new Circle(1)) - Math.PI) < 1e-9, "circle area");
+              verify(Main.area(new Rect(2, 3)) == 6 && Math.abs(Main.area(new Triangle(3, 4, 5)) - 6) < 1e-9, "rect 6, 3-4-5 triangle 6");
+              Shape big = Main.largest(List.of(new Rect(1, 1), new Circle(2), new Triangle(3, 4, 5)));
+              verify(big instanceof Circle, "the circle of radius 2 is largest");
+          - type: test
+            name: Validation
+            code: |
+              int rejected = 0;
+              try { new Circle(0); } catch (IllegalArgumentException e) { rejected++; }
+              try { new Rect(-1, 2); } catch (IllegalArgumentException e) { rejected++; }
+              try { new Triangle(1, 2, 10); } catch (IllegalArgumentException e) { rejected++; }
+              verify(rejected == 3, "all three invalid shapes are rejected (" + rejected + ")");
+        hints:
+          - "Heron: `double s = (a + b + c) / 2; return Math.sqrt(s * (s - a) * (s - b) * (s - c));`"
+          - "largest: `shapes.stream().max(Comparator.comparingDouble(Main::area)).orElseThrow()`"
+        solution: |
+          import java.util.*;
+
+          sealed interface Shape permits Circle, Rect, Triangle {}
+
+          record Circle(double r) implements Shape {
+              Circle {
+                  if (r <= 0) throw new IllegalArgumentException("radius must be positive");
+              }
+          }
+
+          record Rect(double w, double h) implements Shape {
+              Rect {
+                  if (w <= 0 || h <= 0) throw new IllegalArgumentException("sides must be positive");
+              }
+          }
+
+          record Triangle(double a, double b, double c) implements Shape {
+              Triangle {
+                  if (a <= 0 || b <= 0 || c <= 0) throw new IllegalArgumentException("sides must be positive");
+                  if (a + b <= c || a + c <= b || b + c <= a) throw new IllegalArgumentException("not a triangle");
+              }
+          }
+
+          public class Main {
+              static double area(Shape s) {
+                  return switch (s) {
+                      case Circle c -> Math.PI * c.r() * c.r();
+                      case Rect r -> r.w() * r.h();
+                      case Triangle t -> {
+                          double p = (t.a() + t.b() + t.c()) / 2;
+                          yield Math.sqrt(p * (p - t.a()) * (p - t.b()) * (p - t.c()));
+                      }
+                  };
+              }
+
+              static Shape largest(List<Shape> shapes) {
+                  return shapes.stream().max(Comparator.comparingDouble(Main::area)).orElseThrow();
+              }
+
+              public static void main(String[] args) {
+                  System.out.println(area(new Rect(2, 2)));
+              }
+          }
+      - title: Order statistics with streams
+        prompt: |
+          Given `record Order(String customer, String product, int qty, double unitPrice)`, write in `Main`:
+
+          - `static Map<String, Double> revenueByCustomer(List<Order> orders)` — a `TreeMap`
+          - `static Optional<String> bestSeller(List<Order> orders)` — the product with the most units sold (ties alphabetical); empty for no orders
+          - `static List<String> bigSpenders(List<Order> orders, double min)` — customers whose total revenue is at least `min`, sorted
+        starter: |
+          import java.util.*;
+          import java.util.stream.*;
+
+          record Order(String customer, String product, int qty, double unitPrice) {}
+
+          public class Main {
+              public static void main(String[] args) {
+              }
+          }
+        checks:
+          - type: test
+            name: Order statistics
+            code: |
+              List<Order> o = List.of(new Order("ada", "pen", 10, 1.5), new Order("bo", "pad", 3, 4.0), new Order("ada", "pad", 2, 4.0), new Order("cy", "pen", 1, 1.5), new Order("cy", "ink", 13, 0.5));
+              verify(Main.revenueByCustomer(o).toString().equals("{ada=23.0, bo=12.0, cy=8.0}"), "revenue: " + Main.revenueByCustomer(o));
+              verify(Main.bestSeller(o).get().equals("ink"), "ink (13) and pen (11): best seller is ink, got " + Main.bestSeller(o));
+              verify(Main.bestSeller(List.of()).isEmpty(), "no orders, no best seller");
+              verify(Main.bigSpenders(o, 10).equals(List.of("ada", "bo")), "big spenders: " + Main.bigSpenders(o, 10));
+        hints:
+          - "`Collectors.groupingBy(Order::customer, TreeMap::new, Collectors.summingDouble(x -> x.qty() * x.unitPrice()))`"
+          - "bestSeller: group by product summing qty into a TreeMap, then `.entrySet().stream().max(Map.Entry.comparingByValue())` — with a TreeMap, max keeps the first (alphabetical) of equal values only if you compare carefully; sorting descending by value then key and taking findFirst is safest."
+        solution: |
+          import java.util.*;
+          import java.util.stream.*;
+
+          record Order(String customer, String product, int qty, double unitPrice) {}
+
+          public class Main {
+              static Map<String, Double> revenueByCustomer(List<Order> orders) {
+                  return orders.stream().collect(Collectors.groupingBy(Order::customer, TreeMap::new,
+                          Collectors.summingDouble(o -> o.qty() * o.unitPrice())));
+              }
+
+              static Optional<String> bestSeller(List<Order> orders) {
+                  Map<String, Integer> units = orders.stream()
+                          .collect(Collectors.groupingBy(Order::product, Collectors.summingInt(Order::qty)));
+                  return units.entrySet().stream()
+                          .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                          .map(Map.Entry::getKey)
+                          .findFirst();
+              }
+
+              static List<String> bigSpenders(List<Order> orders, double min) {
+                  return revenueByCustomer(orders).entrySet().stream()
+                          .filter(e -> e.getValue() >= min)
+                          .map(Map.Entry::getKey)
+                          .sorted()
+                          .toList();
+              }
+
+              public static void main(String[] args) {
+                  System.out.println(bestSeller(List.of(new Order("a", "x", 1, 1))));
+              }
+          }

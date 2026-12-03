@@ -14,3 +14,8 @@ modules:
   - 02-control.yaml
   - 03-methods.yaml
   - 04-collections.yaml
+  - 05-classes.yaml
+  - 06-oop.yaml
+  - 07-exceptions-generics.yaml
+  - 08-streams-files.yaml
+  - 09-projects.yaml

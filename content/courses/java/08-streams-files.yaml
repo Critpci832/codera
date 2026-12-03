@@ -1,0 +1,490 @@
+id: java-streams
+title: Lambdas, streams and files
+level: advanced
+summary: Lambdas and method references, functional interfaces, the Stream API with collectors, and reading and writing files with java.nio.file.
+lessons:
+  - id: java-lambdas
+    kind: lesson
+    title: Lambdas and functional interfaces
+    objective: Pass behaviour around with lambdas, method references and the java.util.function interfaces.
+    minutes: 14
+    body: |
+      A **lambda** is a short anonymous function:
+
+      ```java
+      (a, b) -> a + b
+      s -> s.length()
+      () -> System.out.println("hi")
+      x -> { int y = x * 2; return y + 1; }
+      ```
+
+      A lambda can be used wherever a **functional interface** (one abstract method) is expected. `java.util.function` has the common ones:
+
+      | Interface | Method | Example |
+      |---|---|---|
+      | `Function<T, R>` | `R apply(T)` | `s -> s.length()` |
+      | `Predicate<T>` | `boolean test(T)` | `n -> n > 0` |
+      | `Consumer<T>` | `void accept(T)` | `s -> System.out.println(s)` |
+      | `Supplier<T>` | `T get()` | `() -> new ArrayList<>()` |
+      | `BinaryOperator<T>` | `T apply(T, T)` | `(a, b) -> a * b` |
+
+      **Method references** are shorthand for lambdas that just call a method: `String::length`, `System.out::println`, `Integer::sum`, `ArrayList::new`.
+
+      Functions compose: `f.andThen(g)`, `p.and(q)`, `p.negate()`, `Comparator.comparing(...).thenComparing(...)`.
+
+      Lambdas can use local variables from the surrounding method only if they're **effectively final** (never reassigned).
+    example:
+      code: |
+        import java.util.*;
+        import java.util.function.*;
+
+        public class Main {
+            static List<String> transform(List<String> items, Function<String, String> f) {
+                List<String> out = new ArrayList<>();
+                for (String s : items) out.add(f.apply(s));
+                return out;
+            }
+
+            public static void main(String[] args) {
+                List<String> names = List.of("ada", "grace", "linus");
+                Function<String, String> cap = s -> Character.toUpperCase(s.charAt(0)) + s.substring(1);
+                Function<String, String> shout = cap.andThen(s -> s + "!");
+                System.out.println(transform(names, cap));
+                System.out.println(transform(names, shout));
+
+                Predicate<String> isShort = s -> s.length() <= 3;
+                System.out.println(isShort.test("ada") + " " + isShort.negate().test("ada"));
+
+                BinaryOperator<Integer> add = Integer::sum;
+                Supplier<List<String>> fresh = ArrayList::new;
+                List<String> log = fresh.get();
+                names.forEach(log::add);
+                System.out.println(add.apply(2, 3) + " " + log.size());
+            }
+        }
+    exercise:
+      prompt: |
+        Write in `Main`:
+
+        - `static <T> List<T> filter(List<T> items, Predicate<T> keep)`
+        - `static <T, R> List<R> map(List<T> items, Function<T, R> f)`
+        - `static <T> T reduce(List<T> items, T start, BinaryOperator<T> op)`
+        - `static Predicate<String> allOf(List<Predicate<String>> rules)` — a predicate that passes only if every rule passes (combine with `and`; an empty list always passes)
+      starter: |
+        import java.util.*;
+        import java.util.function.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: filter, map and reduce
+          code: |
+            List<Integer> nums = List.of(1, 2, 3, 4, 5);
+            verify(Main.filter(nums, n -> n % 2 == 1).equals(List.of(1, 3, 5)), "filter odds");
+            verify(Main.map(List.of("go", "java"), String::length).equals(List.of(2, 4)), "map to lengths");
+            verify(Main.reduce(nums, 0, Integer::sum) == 15 && Main.reduce(nums, 1, (a, b) -> a * b) == 120, "sum and product");
+        - type: test
+          name: allOf
+          code: |
+            Predicate<String> strong = Main.allOf(List.of(s -> s.length() >= 8, s -> s.chars().anyMatch(Character::isDigit), s -> !s.equals(s.toLowerCase())));
+            verify(strong.test("Secret123") && !strong.test("secret123") && !strong.test("Sh0rt"), "password rules combine");
+            verify(Main.allOf(List.of()).test("anything"), "no rules always passes");
+      hints:
+        - "reduce: `T acc = start; for (T x : items) acc = op.apply(acc, x); return acc;`"
+        - "allOf: `Predicate<String> all = s -> true; for (var r : rules) all = all.and(r); return all;`"
+      solution: |
+        import java.util.*;
+        import java.util.function.*;
+
+        public class Main {
+            static <T> List<T> filter(List<T> items, Predicate<T> keep) {
+                List<T> out = new ArrayList<>();
+                for (T x : items) if (keep.test(x)) out.add(x);
+                return out;
+            }
+
+            static <T, R> List<R> map(List<T> items, Function<T, R> f) {
+                List<R> out = new ArrayList<>();
+                for (T x : items) out.add(f.apply(x));
+                return out;
+            }
+
+            static <T> T reduce(List<T> items, T start, BinaryOperator<T> op) {
+                T acc = start;
+                for (T x : items) acc = op.apply(acc, x);
+                return acc;
+            }
+
+            static Predicate<String> allOf(List<Predicate<String>> rules) {
+                Predicate<String> all = s -> true;
+                for (Predicate<String> r : rules) all = all.and(r);
+                return all;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(map(List.of(1, 2), n -> n * 10));
+            }
+        }
+      wrong:
+        - |
+          import java.util.*;
+          import java.util.function.*;
+
+          public class Main {
+              static <T> List<T> filter(List<T> items, Predicate<T> keep) { return items; }
+              static <T, R> List<R> map(List<T> items, Function<T, R> f) { List<R> o = new ArrayList<>(); for (T x : items) o.add(f.apply(x)); return o; }
+              static <T> T reduce(List<T> items, T start, BinaryOperator<T> op) { return start; }
+              static Predicate<String> allOf(List<Predicate<String>> rules) { Predicate<String> a = s -> false; for (var r : rules) a = a.or(r); return a; }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-streams-api
+    kind: lesson
+    title: The Stream API
+    objective: Process collections declaratively with filter, map, sorted and collectors.
+    minutes: 17
+    body: |
+      A **stream** is a pipeline of operations over a sequence of values:
+
+      ```java
+      List<String> result = people.stream()
+          .filter(p -> p.age() >= 18)              // keep some
+          .sorted(Comparator.comparing(Person::name))
+          .map(Person::name)                       // transform
+          .limit(10)
+          .toList();                               // terminal operation
+      ```
+
+      - **Intermediate** operations (`filter`, `map`, `sorted`, `distinct`, `limit`, `skip`, `flatMap`) are lazy and return a new stream.
+      - A **terminal** operation runs the pipeline: `toList()`, `count()`, `forEach`, `anyMatch`, `allMatch`, `findFirst` (an Optional), `reduce`, `collect`.
+      - Streams don't change the source collection, and can only be used once.
+
+      Numeric streams have extra methods: `mapToInt(...).sum()`, `.average()` (an `OptionalDouble`), `.max()`, `IntStream.rangeClosed(1, 10)`.
+
+      **Collectors** build results:
+
+      ```java
+      Collectors.groupingBy(Person::city)                         // Map<City, List<Person>>
+      Collectors.groupingBy(Person::city, Collectors.counting())  // Map<City, Long>
+      Collectors.toMap(Person::id, Person::name)
+      Collectors.joining(", ")
+      Collectors.partitioningBy(p -> p.age() >= 18)              // Map<Boolean, List<Person>>
+      Collectors.averagingDouble(Person::salary)
+      ```
+    example:
+      code: |
+        import java.util.*;
+        import java.util.stream.*;
+
+        record Sale(String region, String product, double amount) {}
+
+        public class Main {
+            public static void main(String[] args) {
+                List<Sale> sales = List.of(
+                    new Sale("north", "tea", 120), new Sale("south", "coffee", 340),
+                    new Sale("north", "coffee", 210), new Sale("east", "tea", 80),
+                    new Sale("south", "tea", 95));
+
+                double total = sales.stream().mapToDouble(Sale::amount).sum();
+                System.out.println("total " + total);
+
+                Map<String, Double> byRegion = sales.stream()
+                    .collect(Collectors.groupingBy(Sale::region, TreeMap::new, Collectors.summingDouble(Sale::amount)));
+                System.out.println(byRegion);
+
+                String bigOnes = sales.stream().filter(s -> s.amount() > 100)
+                    .sorted(Comparator.comparingDouble(Sale::amount).reversed())
+                    .map(s -> s.product() + "@" + s.region()).collect(Collectors.joining(", "));
+                System.out.println(bigOnes);
+
+                System.out.println(IntStream.rangeClosed(1, 5).map(n -> n * n).boxed().toList());
+            }
+        }
+    exercise:
+      prompt: |
+        Given `record Student(String name, String house, int score)`, write these in `Main` **using streams**:
+
+        - `static List<String> topNames(List<Student> s, int n)` — names of the `n` highest scorers, highest first (ties by name)
+        - `static Map<String, Double> averageByHouse(List<Student> s)` — a `TreeMap` of house → average score
+        - `static Map<Boolean, Long> passCounts(List<Student> s)` — `partitioningBy` score ≥ 50, counting
+        - `static String houseRoster(List<Student> s, String house)` — the house's names sorted alphabetically, joined with `", "`
+      starter: |
+        import java.util.*;
+        import java.util.stream.*;
+
+        record Student(String name, String house, int score) {}
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Stream queries
+          code: |
+            List<Student> s = List.of(new Student("Ada", "Red", 91), new Student("Bo", "Blue", 45), new Student("Cy", "Red", 67),
+                                      new Student("Di", "Blue", 91), new Student("Ed", "Red", 30));
+            verify(Main.topNames(s, 3).equals(List.of("Ada", "Di", "Cy")), "top 3 got " + Main.topNames(s, 3));
+            verify(Main.averageByHouse(s).toString().equals("{Blue=68.0, Red=62.666666666666664}"), "averages: " + Main.averageByHouse(s));
+            verify(Main.passCounts(s).get(true) == 3 && Main.passCounts(s).get(false) == 2, "3 pass, 2 fail");
+            verify(Main.houseRoster(s, "Red").equals("Ada, Cy, Ed") && Main.houseRoster(s, "Green").equals(""), "roster for Red");
+        - { type: source, name: Uses streams, pattern: "\\.stream\\(\\)", message: "Solve these with .stream() pipelines." }
+      hints:
+        - "topNames: `.sorted(Comparator.comparingInt(Student::score).reversed().thenComparing(Student::name)).limit(n).map(Student::name).toList()`"
+        - "averageByHouse: `Collectors.groupingBy(Student::house, TreeMap::new, Collectors.averagingInt(Student::score))`"
+      solution: |
+        import java.util.*;
+        import java.util.stream.*;
+
+        record Student(String name, String house, int score) {}
+
+        public class Main {
+            static List<String> topNames(List<Student> s, int n) {
+                return s.stream()
+                        .sorted(Comparator.comparingInt(Student::score).reversed().thenComparing(Student::name))
+                        .limit(n)
+                        .map(Student::name)
+                        .toList();
+            }
+
+            static Map<String, Double> averageByHouse(List<Student> s) {
+                return s.stream().collect(Collectors.groupingBy(Student::house, TreeMap::new, Collectors.averagingInt(Student::score)));
+            }
+
+            static Map<Boolean, Long> passCounts(List<Student> s) {
+                return s.stream().collect(Collectors.partitioningBy(st -> st.score() >= 50, Collectors.counting()));
+            }
+
+            static String houseRoster(List<Student> s, String house) {
+                return s.stream()
+                        .filter(st -> st.house().equals(house))
+                        .map(Student::name)
+                        .sorted()
+                        .collect(Collectors.joining(", "));
+            }
+
+            public static void main(String[] args) {
+                System.out.println(topNames(List.of(new Student("A", "X", 1)), 1));
+            }
+        }
+      wrong:
+        - |
+          import java.util.*;
+          import java.util.stream.*;
+
+          record Student(String name, String house, int score) {}
+
+          public class Main {
+              static List<String> topNames(List<Student> s, int n) { return s.stream().sorted(Comparator.comparingInt(Student::score)).limit(n).map(Student::name).toList(); }
+              static Map<String, Double> averageByHouse(List<Student> s) { return s.stream().collect(Collectors.groupingBy(Student::house, TreeMap::new, Collectors.averagingInt(Student::score))); }
+              static Map<Boolean, Long> passCounts(List<Student> s) { return s.stream().collect(Collectors.partitioningBy(st -> st.score() > 50, Collectors.counting())); }
+              static String houseRoster(List<Student> s, String h) { return s.stream().filter(st -> st.house().equals(h)).map(Student::name).collect(Collectors.joining(",")); }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-files
+    kind: lesson
+    title: Files with java.nio.file
+    objective: Read, write and process text files with Files and Path.
+    minutes: 14
+    body: |
+      The modern file API lives in `java.nio.file`:
+
+      ```java
+      Path path = Path.of("notes.txt");
+      Files.writeString(path, "first line\n");
+      Files.writeString(path, "more\n", StandardOpenOption.APPEND);
+      String all = Files.readString(path);
+      List<String> lines = Files.readAllLines(path);
+      Files.write(path, List.of("a", "b"));        // one element per line
+      Files.exists(path); Files.size(path); Files.delete(path);
+      Files.createDirectories(Path.of("out/reports"));
+      ```
+
+      For big files, stream the lines lazily — and close the stream with try-with-resources:
+
+      ```java
+      try (Stream<String> lines = Files.lines(path)) {
+          long errors = lines.filter(l -> l.contains("ERROR")).count();
+      }
+      ```
+
+      These methods throw `IOException` (checked), so declare `throws IOException` or catch it. A missing file gives a `NoSuchFileException`, a subclass of `IOException`.
+
+      In CODERA your program runs in its own temporary folder, so it's free to create files.
+    example:
+      code: |
+        import java.io.IOException;
+        import java.nio.file.*;
+        import java.util.*;
+        import java.util.stream.*;
+
+        public class Main {
+            public static void main(String[] args) throws IOException {
+                Path csv = Path.of("scores.csv");
+                Files.write(csv, List.of("name,score", "ada,91", "bo,45", "cy,67"));
+                Files.writeString(csv, "di,88\n", StandardOpenOption.APPEND);
+
+                try (Stream<String> lines = Files.lines(csv)) {
+                    double avg = lines.skip(1)
+                            .mapToInt(l -> Integer.parseInt(l.split(",")[1]))
+                            .average().orElse(0);
+                    System.out.printf("average %.2f%n", avg);
+                }
+                System.out.println(Files.readAllLines(csv).size() + " lines, " + Files.size(csv) + " bytes");
+                try {
+                    Files.readString(Path.of("missing.txt"));
+                } catch (NoSuchFileException e) {
+                    System.out.println("no such file: " + e.getMessage());
+                }
+            }
+        }
+    exercise:
+      prompt: |
+        Write in `Main` (each method `throws IOException`):
+
+        - `static void saveScores(Path path, Map<String, Integer> scores)` — writes `name,score` lines sorted by name, with a `name,score` header
+        - `static Map<String, Integer> loadScores(Path path)` — reads them back into a `TreeMap`, skipping the header and blank or malformed lines; a missing file gives an empty map
+        - `static void appendLog(Path path, String message)` — appends one line, creating the file if needed
+      starter: |
+        import java.io.IOException;
+        import java.nio.file.*;
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Save and load
+          code: |
+            Path p = Path.of("scores.csv");
+            Main.saveScores(p, Map.of("cy", 67, "ada", 91));
+            verify(Files.readString(p).replace("\r", "").equals("name,score\nada,91\ncy,67\n"), "file content: " + Files.readString(p));
+            Files.writeString(p, "\noops\nbo,xx\nbo,45\n", StandardOpenOption.APPEND);
+            verify(Main.loadScores(p).toString().equals("{ada=91, bo=45, cy=67}"), "loaded " + Main.loadScores(p));
+            verify(Main.loadScores(Path.of("none.csv")).isEmpty(), "a missing file is an empty map");
+        - type: test
+          name: appendLog
+          code: |
+            Path log = Path.of("app.log");
+            Files.deleteIfExists(log);
+            Main.appendLog(log, "started");
+            Main.appendLog(log, "stopped");
+            verify(Files.readAllLines(log).equals(List.of("started", "stopped")), "two log lines");
+      hints:
+        - "save: build a `List<String>` starting with the header, add `name + \",\" + score` for each entry of a `new TreeMap<>(scores)`, then `Files.write(path, lines)`."
+        - "append: `Files.writeString(path, message + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);`"
+      solution: |
+        import java.io.IOException;
+        import java.nio.file.*;
+        import java.util.*;
+
+        public class Main {
+            static void saveScores(Path path, Map<String, Integer> scores) throws IOException {
+                List<String> lines = new ArrayList<>();
+                lines.add("name,score");
+                for (var e : new TreeMap<>(scores).entrySet()) lines.add(e.getKey() + "," + e.getValue());
+                Files.write(path, lines);
+            }
+
+            static Map<String, Integer> loadScores(Path path) throws IOException {
+                Map<String, Integer> out = new TreeMap<>();
+                if (!Files.exists(path)) return out;
+                List<String> lines = Files.readAllLines(path);
+                for (int i = 1; i < lines.size(); i++) {
+                    String[] parts = lines.get(i).split(",");
+                    if (parts.length != 2) continue;
+                    try {
+                        out.put(parts[0].trim(), Integer.parseInt(parts[1].trim()));
+                    } catch (NumberFormatException e) {
+                        // skip malformed lines
+                    }
+                }
+                return out;
+            }
+
+            static void appendLog(Path path, String message) throws IOException {
+                Files.writeString(path, message + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            }
+
+            public static void main(String[] args) throws IOException {
+                saveScores(Path.of("demo.csv"), Map.of("x", 1));
+                System.out.println(loadScores(Path.of("demo.csv")));
+            }
+        }
+      wrong:
+        - |
+          import java.io.IOException;
+          import java.nio.file.*;
+          import java.util.*;
+
+          public class Main {
+              static void saveScores(Path p, Map<String, Integer> s) throws IOException { List<String> l = new ArrayList<>(); for (var e : s.entrySet()) l.add(e.getKey() + "," + e.getValue()); Files.write(p, l); }
+              static Map<String, Integer> loadScores(Path p) throws IOException { Map<String, Integer> o = new TreeMap<>(); for (String l : Files.readAllLines(p)) { String[] x = l.split(","); o.put(x[0], Integer.parseInt(x[1])); } return o; }
+              static void appendLog(Path p, String m) throws IOException { Files.writeString(p, m + "\n"); }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-predict-streams
+    kind: predict
+    title: "Predict: stream pipelines"
+    objective: Trace laziness, ordering and collectors in streams.
+    minutes: 7
+    body: Predict each line of output.
+    predict:
+      code: |
+        import java.util.*;
+        import java.util.stream.*;
+
+        public class Main {
+            public static void main(String[] args) {
+                List<String> words = List.of("kiwi", "fig", "apple", "fig", "banana");
+                System.out.println(words.stream().distinct().count());
+                System.out.println(words.stream().filter(w -> w.length() > 3).map(String::toUpperCase).toList());
+                System.out.println(words.stream().mapToInt(String::length).max().getAsInt());
+                System.out.println(new TreeMap<>(words.stream().collect(Collectors.groupingBy(String::length, Collectors.counting()))));
+                System.out.println(IntStream.range(0, 5).filter(i -> i % 2 == 0).sum());
+                Stream.of("a", "b", "c").peek(s -> System.out.print(s)).findFirst();
+                System.out.println();
+            }
+        }
+      explain: |
+        - Distinct words: kiwi, fig, apple, banana → **4**.
+        - Longer than 3 letters, upper-cased: **[KIWI, APPLE, BANANA]**.
+        - The longest word is banana: **6**.
+        - Lengths 4, 3, 5, 3, 6 counted and sorted: **{3=2, 4=1, 5=1, 6=1}**.
+        - `range(0, 5)` excludes 5; evens 0 + 2 + 4 = **6**.
+        - Streams are lazy and `findFirst` stops after the first element, so `peek` prints only **a**.
+
+  - id: java-quiz-streams
+    kind: quiz
+    title: "Quiz: lambdas, streams and files"
+    objective: Check your understanding of functional Java and files.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Which functional interface takes a value and returns true or false?"
+        choices: ["Function", "Predicate", "Supplier", "Consumer"]
+        answer: 1
+        explain: "Predicate<T> has boolean test(T)."
+      - q: "When does a stream pipeline actually run?"
+        choices: ["As soon as filter is called", "When a terminal operation like toList or count is called", "When the source changes", "Never"]
+        answer: 1
+        explain: "Intermediate operations are lazy."
+      - q: "What does `String::length` mean?"
+        choices: ["A field", "A method reference equivalent to s -> s.length()", "A static import", "A comment"]
+        answer: 1
+        explain: "Method references are shorthand for simple lambdas."
+      - q: "Why put Files.lines(...) in try-with-resources?"
+        choices: ["It's faster", "The stream holds the file open until it's closed", "It's required by the compiler", "To catch NumberFormatException"]
+        answer: 1
+        explain: "Files.lines keeps a file handle open."
+      - q: "Which collector produces a Map<Boolean, List<T>>?"
+        choices: ["groupingBy", "partitioningBy", "toMap", "joining"]
+        answer: 1
+        explain: "partitioningBy splits by a predicate."
