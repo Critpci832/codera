@@ -1,0 +1,365 @@
+id: ruby-basics
+title: Ruby basics
+level: beginner
+summary: puts and p, variables, numbers, strings and interpolation, symbols, nil, and reading input.
+lessons:
+  - id: rb-hello
+    kind: lesson
+    title: Hello, Ruby
+    objective: Write and run your first Ruby program.
+    minutes: 8
+    body: |
+      Ruby was designed to make programmers happy: it reads almost like English. It powers Ruby on Rails, GitHub's early code, Shopify and many scripts and tools. CODERA runs your code with a real Ruby interpreter.
+
+      ```ruby
+      puts "Hello, world!"
+      ```
+
+      - `puts` prints a value and a newline; `print` prints without the newline.
+      - `p` prints a value in its "inspect" form — great for debugging (`p "hi"` shows the quotes).
+      - No semicolons, and brackets around method arguments are optional: `puts("hi")` and `puts "hi"` are the same.
+      - Comments start with `#`.
+      - Everything is an object: `5.times { puts "hi" }`, `"ruby".upcase`.
+    example:
+      code: |
+        # My first Ruby program
+        puts "Hello, world!"
+        puts "Ruby " + "rocks"
+        print "Same "
+        print "line\n"
+        p "inspect shows quotes"
+        puts 6 * 7
+        3.times { print "hip " }
+        puts "hooray!"
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from Ruby!
+        7 x 6 = 42
+        ```
+
+        Let Ruby calculate the 42 with string interpolation: `"7 x 6 = #{7 * 6}"`.
+      starter: |
+        # Your code here
+      checks:
+        - { type: output, name: Prints both lines, expect: "Hello from Ruby!\n7 x 6 = 42" }
+        - { type: source, name: Uses interpolation, pattern: "#\\{\\s*7\\s*\\*\\s*6\\s*\\}", message: "Calculate it inside #{...}." }
+      hints:
+        - "`puts \"Hello from Ruby!\"`"
+        - "Interpolation only works in double-quoted strings: `puts \"7 x 6 = #{7 * 6}\"`."
+      solution: |
+        puts "Hello from Ruby!"
+        puts "7 x 6 = #{7 * 6}"
+      wrong:
+        - |
+          puts "Hello from Ruby!"
+          puts '7 x 6 = #{7 * 6}'
+
+  - id: rb-variables
+    kind: lesson
+    title: Variables, numbers and nil
+    objective: Store values in variables and work with Integer, Float, booleans and nil.
+    minutes: 13
+    body: |
+      Variables need no declaration — just assign. Names use `snake_case`:
+
+      ```ruby
+      name = "Ada"
+      age = 36
+      height = 1.68
+      admin = false
+      nickname = nil         # nil means "nothing"
+      MAX_USERS = 100        # Capitalised names are constants
+      ```
+
+      Numbers:
+
+      ```ruby
+      7 / 2        # 3     — Integer division
+      7 / 2.0      # 3.5
+      7 % 2        # 1
+      2 ** 10      # 1024
+      7.fdiv(2)    # 3.5
+      3.7.round    # 4;   3.14159.round(2) → 3.14
+      10.to_s, "42".to_i, "3.5".to_f, "abc".to_i   # "10", 42, 3.5, 0
+      Integer("abc") rescue "not a number"         # Integer() is strict
+      ```
+
+      Only `nil` and `false` are falsy. `0` and `""` are **true**.
+
+      Every value has a class: `42.class` → `Integer`, `nil.class` → `NilClass`. `nil.to_s` is `""` and `x.nil?` tests for nil.
+    example:
+      code: |
+        item = "Keyboard"
+        quantity = 3
+        price = 24.5
+        total = quantity * price
+        puts "#{item} x#{quantity} = #{total}"
+        puts 7 / 2, 7 / 2.0, 7 % 3, 2 ** 8
+        puts "42".to_i + 1
+        puts "abc".to_i
+        p nil.to_s, nil.nil?, 0 ? "0 is truthy" : "0 is falsy"
+        puts 3.14159.round(2)
+        puts 1_000_000.class
+    exercise:
+      prompt: |
+        Create variables `city = "Lima"`, `population = 10_000_000` and `area = 2672.3`, then print:
+
+        ```
+        Lima has 10000000 people
+        Density: 3742.1 per km2
+        Big city? true
+        ```
+
+        Round the density to 1 decimal place. A city is "big" if its population is over 1 million.
+      starter: |
+        # Your code here
+      checks:
+        - { type: output, name: Prints the summary, expect: "Lima has 10000000 people\nDensity: 3742.1 per km2\nBig city? true" }
+      hints:
+        - "`puts \"Density: #{(population / area).round(1)} per km2\"`"
+        - "`puts \"Big city? #{population > 1_000_000}\"`"
+      solution: |
+        city = "Lima"
+        population = 10_000_000
+        area = 2672.3
+        puts "#{city} has #{population} people"
+        puts "Density: #{(population / area).round(1)} per km2"
+        puts "Big city? #{population > 1_000_000}"
+      wrong:
+        - |
+          city = "Lima"
+          population = 10_000_000
+          area = 2672
+          puts "#{city} has #{population} people"
+          puts "Density: #{population / area} per km2"
+          puts "Big city? #{population > 1_000_000}"
+
+  - id: rb-strings
+    kind: lesson
+    title: Strings and symbols
+    objective: Use string methods, interpolation and symbols.
+    minutes: 14
+    body: |
+      ```ruby
+      s = "Hello, Ruby"
+      s.length               # 11
+      s.upcase; s.downcase; s.capitalize; s.swapcase
+      s.include?("Ruby")     # true — methods ending in ? return true/false
+      s.start_with?("He")
+      s[0]; s[-1]; s[0, 5]   # "H", "y", "Hello"
+      s[7..]                 # "Ruby"
+      s.sub("Ruby", "World") # first match; gsub replaces all
+      s.split(", ")          # ["Hello", "Ruby"]
+      s.reverse; s.strip; s.center(20, "*")
+      s * 2                  # repeat
+      s.chars; s.count("l")
+      ```
+
+      - Double quotes allow interpolation `#{...}` and escapes like `\n`; single quotes are literal.
+      - Methods ending in `!` usually change the object in place: `s.upcase!`.
+      - `<<` appends to a string: `s << "!"`.
+      - `format("%.2f", 3.14159)` or `"%05.1f" % 3.14159` formats numbers.
+
+      A **symbol** like `:name` is a lightweight, unique identifier — used for hash keys and names of things. `:name.to_s` → `"name"`, `"name".to_sym` → `:name`.
+    example:
+      code: |
+        title = "  the ruby way  ".strip
+        puts title.split.map(&:capitalize).join(" ")
+        puts title.length, title.upcase, title[4..7]
+        puts title.include?("ruby") ? "mentions ruby" : "no ruby"
+        puts "racecar" == "racecar".reverse
+        puts format("%-6s|%6.2f|%03d", "pi", Math::PI, 7)
+        greeting = +"Hello"
+        greeting << ", Ruby" << "!"
+        puts greeting
+        p :status, :status.to_s, "ok".to_sym
+    exercise:
+      prompt: |
+        Write these methods:
+
+        - `initials(name)` — `"ada king lovelace"` → `"A.K.L."` (extra spaces ignored; `split` with no argument splits on any whitespace)
+        - `palindrome?(s)` — ignoring case and anything that isn't a letter or digit (`s.downcase.gsub(/[^a-z0-9]/, "")`)
+        - `mask_card(number)` — keeps the last 4 characters and replaces the rest with `*`; 4 characters or fewer are unchanged
+      starter: |
+        # Your methods here
+      checks:
+        - type: test
+          name: initials
+          code: |
+            verify(initials("ada king lovelace") == "A.K.L.", "initials(\"ada king lovelace\") should be A.K.L., got #{initials("ada king lovelace").inspect}")
+            verify(initials("  grace   hopper ") == "G.H.", "extra spaces are ignored")
+        - type: test
+          name: palindrome? and mask_card
+          code: |
+            verify(palindrome?("Never odd or even!") && !palindrome?("ruby"), "palindrome checks")
+            verify(mask_card("1234567812345678") == "************5678" && mask_card("123") == "123", "mask_card")
+      hints:
+        - "`name.split.map { |w| w[0].upcase + \".\" }.join`"
+        - "mask_card: `\"*\" * (number.length - 4) + number[-4..]`"
+      solution: |
+        def initials(name)
+          name.split.map { |word| "#{word[0].upcase}." }.join
+        end
+
+        def palindrome?(s)
+          clean = s.downcase.gsub(/[^a-z0-9]/, "")
+          clean == clean.reverse
+        end
+
+        def mask_card(number)
+          return number if number.length <= 4
+          "*" * (number.length - 4) + number[-4..]
+        end
+
+        puts initials("ada lovelace")
+      wrong:
+        - |
+          def initials(name)
+            name.split(" ").map { |w| w[0] + "." }.join
+          end
+          def palindrome?(s) = s == s.reverse
+          def mask_card(number) = "*" * 12 + number[-4..]
+
+  - id: rb-input
+    kind: lesson
+    title: Reading input
+    objective: Read lines from the user and convert them safely.
+    minutes: 11
+    body: |
+      ```ruby
+      name = gets          # a line INCLUDING the newline, or nil at the end of input
+      name = gets.chomp    # remove the trailing newline
+      age = gets.to_i      # "abc" becomes 0 — careful!
+      ```
+
+      `to_i` never fails, which hides bad input. To detect it, use `Integer(text, exception: false)` — it returns `nil` for invalid text:
+
+      ```ruby
+      n = Integer(gets.to_s.strip, exception: false)
+      puts "not a number" if n.nil?
+      ```
+
+      Read every line until the input ends:
+
+      ```ruby
+      while (line = gets)
+        puts "got #{line.chomp}"
+      end
+      # or: $stdin.each_line { |line| ... }
+      ```
+
+      The **safe navigation** operator `&.` calls a method only if the value isn't nil: `gets&.chomp`.
+    example:
+      code: |
+        print "Name: "
+        name = gets&.chomp
+        print "Age: "
+        age = Integer(gets.to_s.strip, exception: false)
+        if age
+          puts "#{name} will be #{age + 1} next year"
+        else
+          puts "That's not a number"
+        end
+      stdin: "Grace\n85\n"
+    exercise:
+      prompt: |
+        Read lines until the input ends. Lines that are whole numbers are scores; skip anything else. Print:
+
+        ```
+        Scores: 4
+        Best: 19
+        Average: 13.25
+        Skipped: 2
+        ```
+
+        With no valid scores, print only `Scores: 0` and `Skipped: N`. Format the average with `format("%.2f", ...)`.
+      starter: |
+        # Your code here
+      checks:
+        - { type: output, name: Mixed input, stdin: "12\nabc\n19\n7\n\n15\n", expect: "Scores: 4\nBest: 19\nAverage: 13.25\nSkipped: 2" }
+        - { type: output, name: Nothing valid, stdin: "x\n", expect: "Scores: 0\nSkipped: 1" }
+      hints:
+        - "`while (line = gets)` then `n = Integer(line.strip, exception: false)`."
+        - "Collect valid numbers in an array: `scores << n`; then `scores.max` and `scores.sum.fdiv(scores.size)`."
+      solution: |
+        scores = []
+        skipped = 0
+        while (line = gets)
+          n = Integer(line.strip, exception: false)
+          if n
+            scores << n
+          else
+            skipped += 1
+          end
+        end
+        puts "Scores: #{scores.size}"
+        unless scores.empty?
+          puts "Best: #{scores.max}"
+          puts "Average: #{format("%.2f", scores.sum.fdiv(scores.size))}"
+        end
+        puts "Skipped: #{skipped}"
+      wrong:
+        - |
+          scores = []
+          while (line = gets)
+            scores << line.to_i
+          end
+          puts "Scores: #{scores.size}"
+          puts "Best: #{scores.max}"
+          puts "Average: #{scores.sum / scores.size}"
+
+  - id: rb-predict-basics
+    kind: predict
+    title: "Predict: Ruby basics"
+    objective: Trace integer division, interpolation and string methods.
+    minutes: 6
+    body: Predict every line before you run it.
+    predict:
+      code: |
+        puts 7 / 2, 7 % 2, 7 / 2.0
+        puts "1 + 1 = #{1 + 1}"
+        puts '1 + 1 = #{1 + 1}'
+        puts "ab" * 3 + "!"
+        word = "Ruby"
+        puts word.length, word[0], word[-1], word.downcase.reverse
+        puts "10".to_i + "5".to_i, "10" + "5"
+        p "abc".to_i, nil.to_a, 0 ? "yes" : "no"
+      explain: |
+        - Integer division **3**, remainder **1**, float division **3.5** (each on its own line, because `puts` prints each argument on a line).
+        - Double quotes interpolate: **1 + 1 = 2**.
+        - Single quotes don't: **1 + 1 = #{1 + 1}**.
+        - **ababab!**.
+        - **4**, **R**, **y**, **ybur**.
+        - Numbers add: **15**; strings join: **105**.
+        - `p` prints each in inspect form: **0**, **[]**, **"yes"** — 0 is truthy in Ruby.
+
+  - id: rb-quiz-basics
+    kind: quiz
+    title: "Quiz: Ruby basics"
+    objective: Check your understanding of Ruby basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Which values are falsy in Ruby?"
+        choices: ["0, \"\" and nil", "Only nil and false", "Only false", "Empty arrays"]
+        answer: 1
+        explain: "Everything else, including 0, is truthy."
+      - q: "Why does `'Hi #{name}'` print the braces literally?"
+        choices: ["A bug", "Single-quoted strings don't interpolate", "name is nil", "Ruby has no interpolation"]
+        answer: 1
+        explain: "Use double quotes for interpolation."
+      - q: "What does `gets` return at the end of input?"
+        choices: ["\"\"", "nil", "An exception", "\"\\n\""]
+        answer: 1
+        explain: "Use gets&.chomp or check for nil."
+      - q: "What does a method name ending in ? usually return?"
+        choices: ["A string", "true or false", "nil", "A symbol"]
+        answer: 1
+        explain: "empty?, include?, nil?..."
+      - q: "What is `:status`?"
+        choices: ["A string", "A symbol — a lightweight, unique name", "A comment", "A constant"]
+        answer: 1
+        explain: "Symbols are common as hash keys."

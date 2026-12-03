@@ -316,7 +316,7 @@ function compareOutput(actual: string, check: Extract<Check, { type: 'output' }>
   }
 }
 function stripComments(language: ToolchainLanguage, src: string) {
-  if (['ruby', 'r', 'powershell'].includes(language)) return src.replace(/(^|\s)#.*$/gm, '$1').replace(/<#[\s\S]*?#>/g, '');
+  if (['ruby', 'r', 'powershell'].includes(language)) return src.replace(/<#[\s\S]*?#>/g, '').replace(/(^|\s)#(?!\{).*$/gm, '$1'); // `#{` is Ruby interpolation, not a comment
   if (language === 'lua') return src.replace(/--\[\[[\s\S]*?\]\]/g, '').replace(/--.*$/gm, '');
   if (language === 'php') return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])(\/\/|#(?!\[)).*$/gm, '$1');
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:"])\/\/.*$/gm, '$1');

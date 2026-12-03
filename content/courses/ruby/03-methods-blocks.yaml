@@ -1,0 +1,251 @@
+id: ruby-methods
+title: Methods and blocks
+level: beginner
+summary: Defining methods with default and keyword arguments, implicit returns, blocks and yield, procs and lambdas.
+lessons:
+  - id: rb-methods
+    kind: lesson
+    title: Methods
+    objective: Define methods with default, keyword and splat arguments and implicit returns.
+    minutes: 13
+    body: |
+      ```ruby
+      def area(width, height)
+        width * height          # the last expression is returned automatically
+      end
+
+      def greet(name, greeting = "Hello")      # default argument
+        "#{greeting}, #{name}!"
+      end
+
+      def order(item, quantity: 1, gift: false)  # keyword arguments
+        "#{quantity} x #{item}#{gift ? ' (gift)' : ''}"
+      end
+      order("tea", quantity: 3)
+
+      def total(*prices)          # splat: any number of arguments, as an array
+        prices.sum
+      end
+
+      def square(x) = x * x       # one-line "endless" method
+      ```
+
+      - `return` exits early: `return 0 if list.empty?`.
+      - Method names may end in `?` (questions) or `!` (dangerous / in-place versions).
+      - Brackets are optional when calling: `greet "Ada"`.
+    example:
+      code: |
+        def format_price(amount, currency: "EUR", decimals: 2)
+          "%.#{decimals}f %s" % [amount, currency]
+        end
+
+        def average(*values)
+          return 0 if values.empty?
+          values.sum.fdiv(values.size)
+        end
+
+        def adult?(age) = age >= 18
+
+        puts format_price(9.5)
+        puts format_price(1234.5678, decimals: 1)
+        puts format_price(3, currency: "GBP")
+        puts average(2, 4, 9), average
+        puts adult?(17), adult?(30)
+    exercise:
+      prompt: |
+        Write:
+
+        - `clamp_value(value, min: 0, max: 100)` — keyword arguments with defaults
+        - `join_words(*words, separator: " ", upcase: false)`
+        - `compound(principal, rate_percent, years = 1)` — compound interest, rounded to 2 decimals
+      starter: |
+        # Your methods here
+      checks:
+        - type: test
+          name: Arguments
+          code: |
+            verify(clamp_value(150) == 100 && clamp_value(-5) == 0 && clamp_value(5, max: 3) == 3 && clamp_value(50, min: 60, max: 70) == 60, "clamp_value")
+            verify(join_words("a", "b", "c") == "a b c" && join_words("go", "now", separator: "-", upcase: true) == "GO-NOW", "join_words")
+            verify(compound(1000, 5) == 1050.0 && compound(1000, 5, 3) == 1157.63, "compound: #{compound(1000, 5, 3)}")
+      hints:
+        - "`def clamp_value(value, min: 0, max: 100) = value.clamp(min, max)`"
+        - "compound: `(principal * (1 + rate_percent / 100.0) ** years).round(2)`"
+      solution: |
+        def clamp_value(value, min: 0, max: 100) = value.clamp(min, max)
+
+        def join_words(*words, separator: " ", upcase: false)
+          text = words.join(separator)
+          upcase ? text.upcase : text
+        end
+
+        def compound(principal, rate_percent, years = 1)
+          (principal * (1 + rate_percent / 100.0) ** years).round(2)
+        end
+
+        puts compound(500, 3, 2)
+      wrong:
+        - |
+          def clamp_value(value, min: 0, max: 100) = [value, max].min
+          def join_words(*words, separator: " ", upcase: false) = words.join(separator)
+          def compound(principal, rate_percent, years = 1) = principal * (1 + rate_percent / 100 * years)
+
+  - id: rb-blocks
+    kind: lesson
+    title: Blocks, yield, procs and lambdas
+    objective: Write methods that take blocks, and store code in procs and lambdas.
+    minutes: 15
+    body: |
+      A **block** is a chunk of code passed to a method. The method runs it with `yield`:
+
+      ```ruby
+      def twice
+        yield
+        yield
+      end
+      twice { puts "hi" }
+
+      def with_logging(name)
+        puts "start #{name}"
+        result = yield(name.upcase)       # pass values into the block
+        puts "end #{name}"
+        result
+      end
+      with_logging("job") { |n| n.length }
+      ```
+
+      `block_given?` tells you whether a block was passed. To keep a block as an object, name it with `&`:
+
+      ```ruby
+      def repeat(n, &action)
+        n.times { |i| action.call(i) }
+      end
+      ```
+
+      **Lambdas** and **procs** are blocks stored in variables:
+
+      ```ruby
+      square = ->(x) { x * x }       # lambda
+      square.call(4); square.(4); square[4]
+      add = lambda { |a, b| a + b }
+      ```
+
+      `&:upcase` turns a method name into a block: `words.map(&:upcase)` is `words.map { |w| w.upcase }`.
+    example:
+      code: |
+        def each_pair_of(items)
+          return enum_for(:each_pair_of, items) unless block_given?
+          items.each_cons(2) { |a, b| yield a, b }
+        end
+
+        def timed(label)
+          result = yield
+          puts "#{label} done"
+          result
+        end
+
+        each_pair_of([1, 4, 9]) { |a, b| puts "#{a} -> #{b} (+#{b - a})" }
+        total = timed("sum") { (1..100).sum }
+        puts total
+
+        double = ->(x) { x * 2 }
+        inc = ->(x) { x + 1 }
+        both = double >> inc
+        puts both.call(5)
+        puts %w[apple kiwi].map(&:upcase).inspect
+    exercise:
+      prompt: |
+        Write these methods that take blocks:
+
+        - `my_map(array)` — returns a new array with the block applied to each element (don't use `map`)
+        - `my_select(array)` — the elements for which the block returns truthy (don't use `select`/`filter`)
+        - `retry_times(n)` — calls the block up to `n` times, passing the attempt number (1-based), until it returns truthy; returns that value, or `nil` if all attempts fail
+        - `make_multiplier(k)` — returns a lambda that multiplies its argument by `k`
+      starter: |
+        # Your methods here
+      checks:
+        - type: test
+          name: my_map and my_select
+          code: |
+            verify(my_map([1, 2, 3]) { |x| x * 10 } == [10, 20, 30], "my_map")
+            verify(my_select([1, 2, 3, 4]) { |x| x.even? } == [2, 4], "my_select")
+        - type: test
+          name: retry_times and make_multiplier
+          code: |
+            tries = []
+            result = retry_times(5) { |n| tries << n; n == 3 ? "ok on #{n}" : nil }
+            verify(result == "ok on 3" && tries == [1, 2, 3], "stops at the first success")
+            verify(retry_times(2) { false }.nil?, "nil when every attempt fails")
+            triple = make_multiplier(3)
+            verify(triple.call(7) == 21 && triple.lambda?, "make_multiplier returns a lambda")
+        - { type: source, name: No built-in map/select, pattern: "\\.(map|select|filter|collect)\\b", absent: true, message: "Write the loops yourself instead of calling map or select." }
+      hints:
+        - "my_map: `result = []; array.each { |x| result << yield(x) }; result`"
+        - "retry_times: `(1..n).each { |i| value = yield(i); return value if value }; nil`"
+      solution: |
+        def my_map(array)
+          result = []
+          array.each { |x| result << yield(x) }
+          result
+        end
+
+        def my_select(array)
+          result = []
+          array.each { |x| result << x if yield(x) }
+          result
+        end
+
+        def retry_times(n)
+          (1..n).each do |attempt|
+            value = yield(attempt)
+            return value if value
+          end
+          nil
+        end
+
+        def make_multiplier(k)
+          ->(x) { x * k }
+        end
+
+        p my_map([1, 2]) { |x| x + 1 }
+      wrong:
+        - |
+          def my_map(array)
+            array.each { |x| yield(x) }
+          end
+          def my_select(array)
+            r = []
+            array.each { |x| r << yield(x) }
+            r
+          end
+          def retry_times(n)
+            yield(n)
+          end
+          def make_multiplier(k) = proc { |x| x * k }
+
+  - id: rb-quiz-methods
+    kind: quiz
+    title: "Quiz: methods and blocks"
+    objective: Check your understanding of methods and blocks.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does a Ruby method return if there's no `return`?"
+        choices: ["nil", "The value of the last expression", "true", "Nothing"]
+        answer: 1
+        explain: "Implicit return."
+      - q: "What does `yield` do inside a method?"
+        choices: ["Returns early", "Runs the block passed to the method", "Pauses the program", "Creates a thread"]
+        answer: 1
+        explain: "Values passed to yield become the block's parameters."
+      - q: "What is `words.map(&:upcase)` short for?"
+        choices: ["words.upcase", "words.map { |w| w.upcase }", "words.each(&upcase)", "An error"]
+        answer: 1
+        explain: "&:name turns a symbol into a block."
+      - q: "How do you call a lambda `f` with argument 3?"
+        choices: ["f(3)", "f.call(3)", "call f 3", "yield f, 3"]
+        answer: 1
+        explain: "f.(3) and f[3] also work."
+      - q: "How do you call `order(item, quantity: 1)` with 5 teas?"
+        choices: ["order(\"tea\", 5)", "order(\"tea\", quantity: 5)", "order(quantity = 5)", "order(\"tea\") 5"]
+        answer: 1
+        explain: "Keyword arguments are passed by name."

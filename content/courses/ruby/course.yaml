@@ -1,0 +1,16 @@
+id: ruby
+language: ruby
+title: Ruby Programming
+description: Learn Ruby, the language designed for programmer happiness — expressive syntax, blocks and iterators, arrays and hashes with Enumerable, classes, modules and mixins, exceptions, files, JSON, regular expressions and a taste of metaprogramming — ending with complete projects.
+outcomes:
+  - Write expressive, idiomatic Ruby with blocks and iterators
+  - Transform data with arrays, hashes and Enumerable methods
+  - Design classes, modules and mixins, and use Comparable and Enumerable in your own types
+  - Handle errors with exceptions and work with files, JSON and regular expressions
+  - Use Struct, Data, lazy enumerators and basic metaprogramming
+  - Build complete programs such as a recipe scaler and a Markdown converter
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-methods-blocks.yaml
+  - 04-collections.yaml

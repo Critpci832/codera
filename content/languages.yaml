@@ -154,8 +154,6 @@
 - id: ruby
   name: Ruby
   status: development
-  runtime: null
-  editor: text
   color: "#CC342D"
   abbr: Rb
   tagline: Expressive and friendly, the language behind Rails
@@ -168,6 +166,9 @@
     - { level: intermediate, title: Classes and modules, topics: [attr_accessor, inheritance, mixins, Comparable, Enumerable] }
     - { level: advanced, title: Idiomatic Ruby, topics: [procs and lambdas, exceptions, file handling, minitest] }
     - { level: advanced, title: "Project: to-do CLI", topics: [JSON persistence, refactoring] }
+  runtime: ruby
+  editor: ruby
+  courseId: ruby
 
 - id: php
   name: PHP

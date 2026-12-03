@@ -1,0 +1,312 @@
+id: ruby-control
+title: Control flow
+level: beginner
+summary: if, unless, modifiers, case/when, ranges, while/until, and iterators like times, each and step.
+lessons:
+  - id: rb-conditions
+    kind: lesson
+    title: if, unless and case
+    objective: Branch with if/elsif/else, unless, statement modifiers and case/when.
+    minutes: 14
+    body: |
+      ```ruby
+      if score >= 90
+        grade = "A"
+      elsif score >= 80
+        grade = "B"
+      else
+        grade = "C"
+      end
+      ```
+
+      Ruby extras:
+
+      - `unless` is "if not": `unless logged_in ... end`.
+      - **Modifiers** put a short condition after a statement: `puts "warning" if temp > 30`, `return unless valid`.
+      - `if` is an expression, so it returns a value: `label = if age >= 18 then "adult" else "minor" end`, or the ternary `age >= 18 ? "adult" : "minor"`.
+      - `&&`, `||`, `!` (and the lower-precedence `and`, `or`, `not`).
+
+      `case` compares one value against several patterns using `===`, so it works with ranges, classes and regexes:
+
+      ```ruby
+      kind = case value
+             when 0 then "zero"
+             when 1..9 then "small"
+             when Integer then "big"
+             when /^\d+$/ then "numeric string"
+             else "something else"
+             end
+      ```
+    example:
+      code: |
+        def classify(hour)
+          return "invalid" unless (0..23).cover?(hour)
+          case hour
+          when 0...12 then "morning"
+          when 12...18 then "afternoon"
+          else "evening"
+          end
+        end
+
+        puts [9, 15, 21, 30].map { |h| classify(h) }.join(", ")
+        temp = 34
+        puts "Stay hydrated!" if temp > 30
+        stock = 0
+        puts stock.zero? ? "sold out" : "in stock"
+        [42, "42", 3.5, nil].each do |v|
+          desc = case v
+                 when Integer then "an integer"
+                 when /^\d+$/ then "digits in a string"
+                 when nil then "nothing"
+                 else "a #{v.class}"
+                 end
+          puts "#{v.inspect} is #{desc}"
+        end
+    exercise:
+      prompt: |
+        Write:
+
+        - `days_in_month(month, year)` — February has 29 days in leap years (divisible by 4, except centuries unless divisible by 400); returns `nil` for invalid months. Use `case`.
+        - `shipping_band(kg)` — `"small"` up to 2 kg, `"medium"` up to 10, `"large"` up to 30, otherwise `"freight"`; negative weights give `"invalid"`.
+      starter: |
+        # Your methods here
+      checks:
+        - type: test
+          name: days_in_month
+          code: |
+            verify(days_in_month(1, 2023) == 31 && days_in_month(4, 2023) == 30, "January 31, April 30")
+            verify(days_in_month(2, 2024) == 29 && days_in_month(2, 1900) == 28 && days_in_month(2, 2000) == 29, "leap years")
+            verify(days_in_month(13, 2024).nil? && days_in_month(0, 2024).nil?, "invalid months give nil")
+        - type: test
+          name: shipping_band
+          code: |
+            verify(shipping_band(2) == "small" && shipping_band(2.1) == "medium" && shipping_band(30) == "large" && shipping_band(31) == "freight", "bands")
+            verify(shipping_band(-1) == "invalid", "negative weights")
+        - { type: source, name: Uses case, pattern: "\\bcase\\b", message: "Use a case expression." }
+      hints:
+        - "`leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0`"
+        - "`case month when 2 then leap ? 29 : 28 when 4, 6, 9, 11 then 30 when 1..12 then 31 end` — a case with no match returns nil."
+      solution: |
+        def days_in_month(month, year)
+          leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+          case month
+          when 2 then leap ? 29 : 28
+          when 4, 6, 9, 11 then 30
+          when 1..12 then 31
+          end
+        end
+
+        def shipping_band(kg)
+          return "invalid" if kg < 0
+          if kg <= 2 then "small"
+          elsif kg <= 10 then "medium"
+          elsif kg <= 30 then "large"
+          else "freight"
+          end
+        end
+
+        puts days_in_month(2, 2024)
+      wrong:
+        - |
+          def days_in_month(month, year)
+            case month
+            when 2 then year % 4 == 0 ? 29 : 28
+            when 4, 6, 9, 11 then 30
+            else 31
+            end
+          end
+          def shipping_band(kg)
+            if kg < 2 then "small" elsif kg < 10 then "medium" elsif kg < 30 then "large" else "freight" end
+          end
+
+  - id: rb-loops
+    kind: lesson
+    title: Loops and iterators
+    objective: Repeat code with ranges and iterators — times, each, upto, step — and while/until.
+    minutes: 13
+    body: |
+      Ruby programmers rarely write `for` loops. They call **iterator methods** with a **block**:
+
+      ```ruby
+      5.times { |i| puts i }                 # 0..4
+      1.upto(3) { |i| puts i }               # 1, 2, 3
+      10.downto(8) { |i| puts i }
+      1.step(10, 3) { |i| puts i }           # 1, 4, 7, 10
+      (1..5).each { |i| puts i }             # inclusive range
+      (1...5).each { |i| puts i }            # excludes 5
+      ["a", "b"].each_with_index { |x, i| puts "#{i}: #{x}" }
+      ```
+
+      Blocks use `{ ... }` for one line and `do ... end` for several.
+
+      `while`/`until` loop on a condition; `loop do ... end` repeats forever until `break`. `next` skips to the next iteration.
+
+      ```ruby
+      balance = 1000
+      years = 0
+      until balance >= 2000
+        balance *= 1.05
+        years += 1
+      end
+      ```
+    example:
+      code: |
+        sum = 0
+        (1..100).each do |i|
+          next unless i % 3 == 0 || i % 5 == 0
+          sum += i
+        end
+        puts "Sum of multiples of 3 or 5: #{sum}"
+
+        balance, years = 1000.0, 0
+        until balance >= 2000
+          balance *= 1.07
+          years += 1
+        end
+        puts "Doubled after #{years} years"
+
+        10.step(0, -5) { |i| print i, " " }
+        puts
+        %w[ruby python go].each_with_index { |lang, i| puts "#{i + 1}. #{lang}" }
+    exercise:
+      prompt: |
+        Write:
+
+        - `prime?(n)`
+        - `fizz_buzz(n)` — an array of strings for 1..n: `"Fizz"`, `"Buzz"`, `"FizzBuzz"` or the number
+        - `collatz_steps(n)` — steps to reach 1 (halve even numbers, `3n + 1` for odd)
+      starter: |
+        # Your methods here
+      checks:
+        - type: test
+          name: prime? and collatz_steps
+          code: |
+            verify(prime?(2) && prime?(97) && !prime?(1) && !prime?(91), "prime checks")
+            verify(collatz_steps(1) == 0 && collatz_steps(6) == 8 && collatz_steps(27) == 111, "collatz steps")
+        - type: test
+          name: fizz_buzz
+          code: |
+            verify(fizz_buzz(15) == %w[1 2 Fizz 4 Buzz Fizz 7 8 Fizz Buzz 11 Fizz 13 14 FizzBuzz], "fizz_buzz(15)")
+      hints:
+        - "prime?: `return false if n < 2`, then `(2..Math.sqrt(n)).none? { |d| n % d == 0 }`."
+        - "fizz_buzz: `(1..n).map { |i| ... }` with a case or if/elsif inside."
+      solution: |
+        def prime?(n)
+          return false if n < 2
+          (2..Integer.sqrt(n)).none? { |d| (n % d).zero? }
+        end
+
+        def fizz_buzz(n)
+          (1..n).map do |i|
+            if (i % 15).zero? then "FizzBuzz"
+            elsif (i % 3).zero? then "Fizz"
+            elsif (i % 5).zero? then "Buzz"
+            else i.to_s
+            end
+          end
+        end
+
+        def collatz_steps(n)
+          steps = 0
+          until n == 1
+            n = n.even? ? n / 2 : 3 * n + 1
+            steps += 1
+          end
+          steps
+        end
+
+        puts fizz_buzz(5).join(" ")
+      wrong:
+        - |
+          def prime?(n) = (2...n).none? { |d| n % d == 0 }
+          def fizz_buzz(n)
+            (1...n).map { |i| i % 3 == 0 ? "Fizz" : i % 5 == 0 ? "Buzz" : i.to_s }
+          end
+          def collatz_steps(n)
+            s = 0
+            while n > 1
+              n = n.even? ? n / 2 : 3 * n + 1
+              s += 1
+            end
+            s + 1
+          end
+
+  - id: rb-debug-control
+    kind: debug
+    title: "Debug: the gradebook"
+    objective: Fix string/number confusion, range and condition-order bugs.
+    minutes: 9
+    body: This script should summarise a class's marks but it crashes and gives wrong numbers. Fix it.
+    exercise:
+      prompt: |
+        A mark of 70 or more is a distinction; 40 or more is a pass (distinctions also count as passes). Fix the program so it prints:
+
+        ```
+        Passed: 3
+        Distinctions: 2
+        Average: 56.2
+        ```
+      starter: |
+        marks = ["72", "35", "40", "88", "46"]
+        passed = 0
+        distinctions = 0
+        total = 0
+        (0..marks.length).each do |i|
+          m = marks[i]
+          total += m
+          if m >= 40
+            passed += 1
+          elsif m >= 70
+            distinctions += 1
+          end
+        end
+        puts "Passed: #{passed}"
+        puts "Distinctions: #{distinctions}"
+        puts "Average: #{total / marks.length}"
+      checks:
+        - { type: output, name: Correct summary, expect: "Passed: 4\nDistinctions: 2\nAverage: 56.2" }
+      hints:
+        - "The marks are strings — convert with `to_i`. And `0..marks.length` includes one index too many; use `0...marks.length` or just `marks.each`."
+        - "`m >= 70` never runs in the elsif because 70 is already >= 40 — use two separate ifs. Use `fdiv(...).round(1)` for the average."
+      solution: |
+        marks = ["72", "35", "40", "88", "46"]
+        passed = 0
+        distinctions = 0
+        total = 0
+        marks.each do |text|
+          m = text.to_i
+          total += m
+          passed += 1 if m >= 40
+          distinctions += 1 if m >= 70
+        end
+        puts "Passed: #{passed}"
+        puts "Distinctions: #{distinctions}"
+        puts "Average: #{total.fdiv(marks.length).round(1)}"
+
+  - id: rb-quiz-control
+    kind: quiz
+    title: "Quiz: control flow"
+    objective: Check your understanding of Ruby control flow.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `(1...5)` contain?"
+        choices: ["1 to 5", "1 to 4", "0 to 5", "2 to 4"]
+        answer: 1
+        explain: "Three dots exclude the end; two dots include it."
+      - q: "What does `puts \"hot\" if temp > 30` do?"
+        choices: ["Always prints", "Prints only when temp > 30", "Syntax error", "Assigns temp"]
+        answer: 1
+        explain: "That's a statement modifier."
+      - q: "What does `unless x` mean?"
+        choices: ["if x", "if not x", "while x", "until x"]
+        answer: 1
+        explain: "Avoid unless with else — it gets confusing."
+      - q: "How does `case` compare values in `when` clauses?"
+        choices: ["==", "===, so ranges, classes and regexes work", "equal?", "<=>"]
+        answer: 1
+        explain: "(1..9) === 5 is true, Integer === 5 is true."
+      - q: "What does `3.times { |i| print i }` print?"
+        choices: ["123", "012", "0123", "333"]
+        answer: 1
+        explain: "times counts from 0."
