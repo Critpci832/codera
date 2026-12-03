@@ -10,6 +10,7 @@ import { startRun, runChecks, RuntimeMissingError, type EngineConfig } from './r
 import { killAll, sweepOldWorkspaces } from './runner/process';
 import { RuntimeManager, setBundledToolsDir, type Fetcher } from './runtimes/manager';
 import { UpdateGate } from './updater';
+import { LicenseManager, BUY_URL } from './license';
 import type { AppState, CheckRequest, RunRequest } from '../src/shared/types';
 
 const isDev = !app.isPackaged;
@@ -30,6 +31,9 @@ let runtimes: RuntimeManager;
 let gate: UpdateGate;
 const runs = new Map<string, ReturnType<typeof startRun>>();
 let gateIsOpen = false;
+let license: LicenseManager;
+/** Course data and progress are only served once the app is up to date AND the purchase is verified. */
+const ready = async () => { await gate.whenOpen(); await license.whenLicensed(); };
 
 // Downloads go through Chromium's network stack so system proxy settings are honoured.
 const electronFetcher: Fetcher = (url, headers, signal) => new Promise((resolve, reject) => {
@@ -111,10 +115,20 @@ function registerIpc() {
     else if (action === 'close') win.close();
   });
   // Course data and progress are only served once the update gate has opened.
-  ipcMain.handle('catalog:get', async () => { await gate.whenOpen(); return content.getCatalog(); });
-  ipcMain.handle('course:get', async (_e, id: string) => { await gate.whenOpen(); return content.getCourse(id); });
-  ipcMain.handle('state:get', async () => { await gate.whenOpen(); return store.get(); });
-  ipcMain.on('state:set', (_e, s: AppState) => { if (gateIsOpen) store.set(s); });
+  ipcMain.handle('catalog:get', async () => { await ready(); return content.getCatalog(); });
+  ipcMain.handle('course:get', async (_e, id: string) => { await ready(); return content.getCourse(id); });
+  ipcMain.handle('state:get', async () => { await ready(); return store.get(); });
+  ipcMain.on('state:set', (_e, s: AppState) => { if (gateIsOpen && license.isLicensed()) store.set(s); });
+
+  ipcMain.handle('license:status', async () => { await gate.whenOpen(); return license.status(); });
+  ipcMain.handle('license:verify', (_e, query: string) => license.verify(String(query || '').slice(0, 200)));
+  ipcMain.handle('license:info', () => license.info());
+  ipcMain.handle('license:deactivate', async () => {
+    const res = await license.deactivate();
+    if (res.ok) { store.flush(); setTimeout(() => app.quit(), 1800); }   // progress is kept; the app asks again on next launch
+    return res;
+  });
+  ipcMain.handle('license:buy', () => shell.openExternal(BUY_URL));
 
   ipcMain.handle('update:status', () => ({ ...gate.current, open: gateIsOpen }));
   ipcMain.on('update:retry', () => gate.retry());
@@ -177,6 +191,8 @@ else {
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     store = new StateStore(userData);
+    // Development builds skip the purchase check unless CODERA_LICENSE_TEST=1.
+    license = new LicenseManager(userData, isDev && process.env.CODERA_LICENSE_TEST !== '1');
     nativeTheme.themeSource = store.get().settings.theme;
     runtimes = new RuntimeManager(path.join(userData, 'runtimes'), electronFetcher, (p) => send('runtime:progress', p));
     if (process.env.HTTPS_PROXY && process.env.CODERA_USE_ENV_PROXY) {

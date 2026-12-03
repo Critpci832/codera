@@ -7,9 +7,18 @@ export interface UpdateStatus {
   canContinue: boolean; canRetry: boolean; updatedFrom?: string; open?: boolean;
 }
 
+export type LicenseCode = 'not_found' | 'refunded' | 'in_use' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network';
+export interface LicenseStatus { licensed: boolean; email?: string; revoked?: { code: LicenseCode; message: string } }
+export interface VerifyResult { ok: boolean; code?: LicenseCode; message?: string; email?: string }
+
 export interface WindowState { maximized: boolean; focused: boolean; fullscreen: boolean }
 export interface CoderaApi {
   platform: string;
+  licenseStatus(): Promise<LicenseStatus>;
+  verifyLicense(query: string): Promise<VerifyResult>;
+  licenseInfo(): Promise<{ email: string; verifiedAt: string } | null>;
+  deactivateLicense(): Promise<VerifyResult>;
+  buyLicense(): Promise<void>;
   windowControl(action: 'minimize' | 'maximize' | 'close'): void;
   windowState(): Promise<WindowState>;
   onWindowState(cb: (s: WindowState) => void): () => void;

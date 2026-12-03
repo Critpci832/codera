@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AppProvider, useApp, type Route } from './lib/store';
-import { api } from './api';
+import { api, type LicenseStatus } from './api';
+import { VerifyScreen } from './components/VerifyScreen';
 import type { AppState, Catalog } from '../shared/types';
 import { LogoMark, Wordmark } from './components/Logo';
 import { IconHome, IconGrid, IconChart, IconSettings, IconCode, IconMenu, IconBook } from './components/Icons';
@@ -99,6 +100,9 @@ export function App() {
   const [leaving, setLeaving] = useState(false);
   const [gone, setGone] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [lic, setLic] = useState<LicenseStatus | null>(null);
+  const [verified, setVerified] = useState(false);
+  const needsVerify = !!lic && !lic.licensed && !verified;
 
   useEffect(() => {
     // Short branded intro; never holds the app back longer than this.
@@ -108,22 +112,28 @@ export function App() {
     return () => { clearTimeout(t); off(); };
   }, []);
 
-  // The main process only serves course data and progress once the gate is open.
+  // After the update gate: check the purchase (re-checked online; works offline once verified).
   useEffect(() => {
-    if (!status?.open || boot) return;
+    if (!status?.open || lic) return;
+    api().licenseStatus().then(setLic).catch(e => setErr(String(e?.message || e)));
+  }, [status?.open]);
+
+  // The main process only serves course data and progress once both gates are open.
+  useEffect(() => {
+    if (!status?.open || boot || !(lic?.licensed || verified)) return;
     Promise.all([api().getState(), api().catalog()]).then(([state, catalog]) => {
       document.documentElement.dataset.theme = state.settings.theme;
       document.documentElement.dataset.motion = state.settings.reduceMotion ? 'reduce' : 'full';
       setBoot({ state, catalog });
     }).catch(e => setErr(String(e?.message || e)));
-  }, [status?.open]);
+  }, [status?.open, lic, verified]);
 
   useEffect(() => {
-    if (boot && minDone && !leaving) {
+    if ((boot || needsVerify) && minDone && !leaving) {
       setLeaving(true);
       setTimeout(() => setGone(true), reducedMotion() ? 0 : 420);
     }
-  }, [boot, minDone]);
+  }, [boot, needsVerify, minDone]);
 
   return (
     <>
@@ -131,6 +141,7 @@ export function App() {
       <div className="window-body">
         {err && <div className="empty"><h2>CODERA couldn’t start</h2><p>{err}</p></div>}
         {boot && <AppProvider initial={boot.state} catalog={boot.catalog}><Shell /><UpdatedNotice from={status?.updatedFrom} /></AppProvider>}
+        {needsVerify && lic && <VerifyScreen initial={lic} onGranted={() => setVerified(true)} />}
         {!gone && status && <UpdateScreen status={status} leaving={leaving} />}
       </div>
     </>

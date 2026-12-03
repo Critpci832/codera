@@ -76,6 +76,8 @@ export function Settings() {
         {rts.map(r => <RuntimeRow key={r.id} r={r} refresh={refresh} />)}
       </section>
 
+      <LicenseSection />
+
       <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-data">
         <h2 id="s-data">Your data</h2>
         <div className="setting"><div><b>Data folder</b><div className="muted small mono" style={{ wordBreak: 'break-all' }}>{info?.userData}</div></div><button className="btn" onClick={() => api().openDataFolder()}>Open folder</button></div>
@@ -102,3 +104,31 @@ const UPDATE_TEXT: Record<string, string> = {
   'up-to-date': 'Up to date', 'just-updated': 'Just updated', skipped: 'Dev build: checks off', offline: 'Offline at launch',
   error: 'Last check failed', checking: 'Checking…', downloading: 'Updating…', verifying: 'Updating…', installing: 'Updating…', restarting: 'Updating…',
 };
+
+function LicenseSection() {
+  const [lic, setLic] = useState<{ email: string; verifiedAt: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string>();
+  useEffect(() => { api().licenseInfo().then(setLic); }, []);
+  async function deactivate() {
+    if (!window.confirm('Deactivate CODERA on this computer? You can then activate your purchase on another computer. CODERA will close and ask for your order ID next time it opens here.')) return;
+    setBusy(true);
+    const res = await api().deactivateLicense();
+    setBusy(false);
+    if (res.ok) { setMsg('Deactivated. CODERA is closing — it will ask for your order ID next time it starts here.'); setLic(null); }
+    else setMsg(res.message || 'Couldn’t deactivate. Check your internet connection.');
+  }
+  return (
+    <section className="card" style={{ marginBottom: 16, scrollMarginTop: 16 }} aria-labelledby="s-licence">
+      <h2 id="s-licence">Licence</h2>
+      <div className="setting">
+        <div>
+          <b>{lic ? 'Activated on this computer' : 'Not activated'}</b>
+          <div className="muted small">{lic ? <>Licensed to {lic.email || 'your purchase'} · verified {new Date(lic.verifiedAt).toLocaleDateString()}</> : msg || 'Development build — no purchase check.'}</div>
+        </div>
+        {lic && <button className="btn" disabled={busy} onClick={deactivate}>{busy ? <span className="spinner" /> : null} Move to another computer</button>}
+      </div>
+      {lic && msg && <div className="muted small">{msg}</div>}
+    </section>
+  );
+}
