@@ -218,22 +218,16 @@
 
 - id: r
   name: R
-  status: development
   color: "#198CE7"
   abbr: R
   tagline: Statistics and data analysis
-  description: R is built for statistics. The course will cover vectors, data frames and summarising data, using base R so no packages are needed.
   goodFor: [data]
-  plannedRuntime: Portable R for Windows from CRAN, downloaded on first use (~90 MB).
-  plannedOutline:
-    - { level: beginner, title: R basics, topics: [vectors, vectorised arithmetic, c(), seq, indexing] }
-    - { level: beginner, title: Data frames, topics: [creating, selecting columns, filtering rows, summary] }
-    - { level: intermediate, title: Functions and apply, topics: [writing functions, sapply/lapply, factors] }
-    - { level: intermediate, title: Statistics, topics: [mean/median/sd, tables, correlation, simple regression with lm] }
-    - { level: advanced, title: "Project: survey analysis", topics: [reading CSV, aggregate, reporting results] }
   runtime: r
   editor: r
   courseId: r
+  status: full
+  runtimeNote: Real R interpreter (R 4.6), installed once the first time you run R code (Windows)
+  description: "R for data analysis: vectors and vectorised thinking, functions and the apply family, data frames and grouped summaries, statistics and linear models, text cleaning and dates, S3 classes and error handling — ending with complete analysis projects."
 
 - id: powershell
   name: PowerShell

@@ -14,3 +14,7 @@ modules:
   - 02-control-functions.yaml
   - 03-vectors-lists.yaml
   - 04-data-frames.yaml
+  - 05-statistics.yaml
+  - 06-text-dates.yaml
+  - 07-oop-errors.yaml
+  - 08-projects.yaml

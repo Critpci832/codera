@@ -1,0 +1,202 @@
+id: r-text
+title: Text and dates
+level: advanced
+summary: Regular expressions with grepl, sub, gsub and regmatches, cleaning messy data, sprintf and format, and working with Dates.
+lessons:
+  - id: r-regex
+    kind: lesson
+    title: Regular expressions and cleaning text
+    objective: Find, extract and replace text patterns to clean messy data.
+    minutes: 16
+    body: |
+      ```r
+      grepl("^A", names)                       # TRUE/FALSE per element
+      grep("ar", words, value = TRUE)          # the matching elements
+      sub("(\\w+)@(\\w+)", "\\2", emails)      # first match, with back-references
+      gsub("[^0-9]", "", "tel: 020-7946 0018") # remove everything except digits
+      regmatches(x, regexpr("\\d+", x))        # first match in each string
+      regmatches(x, gregexpr("\\d+", x))       # all matches (a list)
+      toupper(substr(x, 1, 1)); trimws(x)
+      sprintf("%05.1f", 3.14159)               # "003.1"
+      formatC(42, width = 6, flag = "0")       # "000042"
+      ```
+
+      In R strings, backslashes must be doubled: the regex `\d` is written `"\\d"`. (Or use raw strings: `r"(\d+)"`.)
+
+      Common classes: `\\d` digit, `\\w` word character, `\\s` whitespace, `[[:alpha:]]`, `[[:punct:]]`. Add `ignore.case = TRUE` to `grepl`/`sub`/`gsub` to ignore case.
+
+      Real data is messy — "N/A", stray spaces, "£1,200", "1.200,50" — so cleaning text is a core data skill.
+    example:
+      code: |
+        raw <- c("  Ada Lovelace ", "GRACE hopper", "alan   TURING", NA)
+        clean <- trimws(gsub("\\s+", " ", raw))
+        title <- gsub("\\b([a-z])", "\\U\\1", tolower(clean), perl = TRUE)
+        print(title)
+
+        prices <- c("£1,200", "£35.50", "free", "£7")
+        values <- suppressWarnings(as.numeric(gsub("[£,]", "", prices)))
+        cat(values, "\n")
+
+        log <- c("2024-05-01 ERROR db timeout", "2024-05-01 INFO ok", "2024-05-02 ERROR disk full")
+        errors <- grep("ERROR", log, value = TRUE)
+        cat(sub("^\\S+ ERROR ", "", errors), sep = "\n")
+        cat(unlist(regmatches("order 42 and 7 items", gregexpr("\\d+", "order 42 and 7 items"))), "\n")
+        cat(grepl("^[A-Z]{1,2}\\d", c("SW1A", "12AB"), ignore.case = TRUE), "\n")
+    exercise:
+      prompt: |
+        Write (vectorised — each takes and returns a whole vector):
+
+        - `clean_names(x)` — trims, collapses repeated spaces, and capitalises each word (`"  ada   KING "` → `"Ada King"`); NA stays NA
+        - `parse_money(x)` — strips `£`, `$`, `€` and thousands commas and returns numbers; anything else (like `"free"`) becomes NA, without warnings
+        - `extract_hashtags(text)` — for a **single** string, the unique lower-cased hashtags (`#` then word characters), in order of appearance
+        - `valid_postcode(x)` — simplified UK style: 1–2 letters, 1–2 digits, optional letter, a space, digit, two letters; case-insensitive, whole string
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Cleaning
+          code: |
+            verify(identical(clean_names(c("  ada   KING ", "grace hopper", NA)), c("Ada King", "Grace Hopper", NA)), paste("clean_names:", paste(clean_names(c("  ada   KING ", "grace hopper", NA)), collapse = " | ")))
+            verify(identical(parse_money(c("£1,200", "$35.50", "free", "€7")), c(1200, 35.5, NA, 7)), "parse_money")
+        - type: test
+          name: Patterns
+          code: |
+            verify(identical(extract_hashtags("Loving #R and #regex! #r #data_2024"), c("#r", "#regex", "#data_2024")), "hashtags")
+            verify(identical(valid_postcode(c("SW1A 1AA", "m1 1ae", "B33 8TH", "12345", "SW1A1AA", "ABC 1AA")), c(TRUE, TRUE, TRUE, FALSE, FALSE, FALSE)), "postcodes")
+      hints:
+        - "clean_names: `gsub(\"\\\\b([a-z])\", \"\\\\U\\\\1\", tolower(trimws(gsub(\"\\\\s+\", \" \", x))), perl = TRUE)`"
+        - "parse_money: `suppressWarnings(as.numeric(gsub(\"[£$€,]\", \"\", x)))`; hashtags: `unique(tolower(regmatches(text, gregexpr(\"#\\\\w+\", text))[[1]]))`."
+      solution: |
+        clean_names <- function(x) {
+          gsub("\\b([a-z])", "\\U\\1", tolower(trimws(gsub("\\s+", " ", x))), perl = TRUE)
+        }
+
+        parse_money <- function(x) suppressWarnings(as.numeric(gsub("[£$€,]", "", x)))
+
+        extract_hashtags <- function(text) {
+          unique(tolower(regmatches(text, gregexpr("#\\w+", text))[[1]]))
+        }
+
+        valid_postcode <- function(x) grepl("^[A-Z]{1,2}\\d{1,2}[A-Z]? \\d[A-Z]{2}$", x, ignore.case = TRUE)
+
+        print(clean_names("  r   LANG "))
+      wrong:
+        - |
+          clean_names <- function(x) trimws(x)
+          parse_money <- function(x) as.numeric(gsub("£", "", x))
+          extract_hashtags <- function(text) regmatches(text, gregexpr("#\\w+", text))[[1]]
+          valid_postcode <- function(x) grepl("[A-Z]{1,2}\\d", x)
+
+  - id: r-dates
+    kind: lesson
+    title: Dates
+    objective: Parse, format and calculate with Date values.
+    minutes: 14
+    body: |
+      ```r
+      d <- as.Date("2024-05-01")
+      as.Date("01/05/2024", format = "%d/%m/%Y")
+      format(d, "%A %d %B %Y")      # weekday, day, month name, year
+      format(d, "%Y-%m")            # year-month, handy for grouping
+      weekdays(d); months(d)
+      d + 30                        # dates are numbers of days: add days directly
+      as.numeric(as.Date("2024-12-25") - d)   # days between
+      seq(d, by = "month", length.out = 3)
+      Sys.Date()                    # today
+      ```
+
+      Format codes: `%Y` year, `%m` month number, `%d` day, `%B`/`%b` month name, `%A`/`%a` weekday name, `%j` day of the year, `%u` weekday number (1 = Monday).
+
+      Invalid dates become `NA` — `as.Date("2024-02-30", optional = TRUE)` returns NA instead of an error.
+
+      Month and weekday **names** depend on the computer's language settings; `%u` and `%m` numbers don't. CODERA runs R with English names, but if you share code, prefer numbers when you compare.
+    example:
+      code: |
+        orders <- data.frame(
+          date = as.Date(c("2024-05-06", "2024-05-06", "2024-05-08", "2024-06-01", "2024-06-15")),
+          amount = c(49, 24, 73, 15, 60)
+        )
+        orders$month <- format(orders$date, "%Y-%m")
+        orders$weekday <- as.integer(format(orders$date, "%u"))
+        print(aggregate(amount ~ month, data = orders, FUN = sum))
+        cat("weekend orders:", sum(orders$weekday >= 6), "\n")
+        first <- min(orders$date)
+        cat("span:", as.numeric(max(orders$date) - first), "days\n")
+        cat("due:", format(first + 30, "%d %b %Y"), "\n")
+        print(seq(as.Date("2024-01-31"), by = "week", length.out = 3))
+    exercise:
+      prompt: |
+        Write:
+
+        - `days_between(from, to)` — whole days between two `"YYYY-MM-DD"` strings (negative if `to` is earlier)
+        - `is_weekend(dates)` — vectorised, for a vector of date strings (use `%u`)
+        - `add_working_days(date, n)` — the date `n` working days (Mon–Fri) after `date`, as a `"YYYY-MM-DD"` string
+        - `monthly_totals(dates, amounts)` — a named numeric vector `"YYYY-MM"` → total, in month order
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Dates
+          code: |
+            verify(days_between("2024-05-01", "2024-12-25") == 238 && days_between("2024-03-10", "2024-03-01") == -9, "days_between")
+            verify(identical(is_weekend(c("2024-05-04", "2024-05-05", "2024-05-06")), c(TRUE, TRUE, FALSE)), "is_weekend")
+            verify(add_working_days("2024-05-03", 1) == "2024-05-06" && add_working_days("2024-05-01", 5) == "2024-05-08", "add_working_days")
+            m <- monthly_totals(c("2024-06-01", "2024-05-06", "2024-05-08"), c(15, 49, 73))
+            verify(identical(names(m), c("2024-05", "2024-06")) && identical(as.numeric(m), c(122, 15)), "monthly_totals")
+      hints:
+        - "`as.numeric(as.Date(to) - as.Date(from))`"
+        - "add_working_days: loop with `d <- d + 1` and count only days where `as.integer(format(d, \"%u\")) < 6`."
+      solution: |
+        days_between <- function(from, to) as.numeric(as.Date(to) - as.Date(from))
+
+        is_weekend <- function(dates) as.integer(format(as.Date(dates), "%u")) >= 6
+
+        add_working_days <- function(date, n) {
+          d <- as.Date(date)
+          while (n > 0) {
+            d <- d + 1
+            if (as.integer(format(d, "%u")) < 6) n <- n - 1
+          }
+          format(d, "%Y-%m-%d")
+        }
+
+        monthly_totals <- function(dates, amounts) {
+          t <- tapply(amounts, format(as.Date(dates), "%Y-%m"), sum)
+          setNames(as.numeric(t), names(t))
+        }
+
+        cat(add_working_days("2024-05-03", 1), "\n")
+      wrong:
+        - |
+          days_between <- function(from, to) abs(as.numeric(as.Date(to) - as.Date(from)))
+          is_weekend <- function(dates) weekdays(as.Date(dates)) == "Sunday"
+          add_working_days <- function(date, n) format(as.Date(date) + n, "%Y-%m-%d")
+          monthly_totals <- function(dates, amounts) sum(amounts)
+
+  - id: r-quiz-text
+    kind: quiz
+    title: "Quiz: text and dates"
+    objective: Check your understanding of regex and dates in R.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How do you write the regex \\d inside an ordinary R string?"
+        choices: ["\"\\d\"", "\"\\\\d\"", "\"d\"", "'/d'"]
+        answer: 1
+        explain: "Backslashes are doubled in R strings (or use raw strings r\"(...)\")."
+      - q: "What's the difference between sub and gsub?"
+        choices: ["None", "sub replaces the first match, gsub all matches", "gsub is for numbers", "sub ignores case"]
+        answer: 1
+        explain: "Both are vectorised over the input strings."
+      - q: "What does `as.Date(\"2024-05-01\") + 30` give?"
+        choices: ["An error", "The date 30 days later", "2054-05-01", "30"]
+        answer: 1
+        explain: "Dates are stored as days."
+      - q: "Which format code gives the weekday as a number with Monday = 1?"
+        choices: ["%A", "%w", "%u", "%d"]
+        answer: 2
+        explain: "%w uses Sunday = 0."
+      - q: "What does grepl return?"
+        choices: ["The matches", "A TRUE/FALSE for each element", "The positions", "A list"]
+        answer: 1
+        explain: "grep returns positions (or values with value = TRUE)."

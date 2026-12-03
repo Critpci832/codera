@@ -1,0 +1,219 @@
+id: r-statistics
+title: Statistics
+level: intermediate
+summary: Descriptive statistics, quantiles and outliers, z-scores, correlation, simple linear regression with lm, and a basic t-test.
+lessons:
+  - id: r-descriptive
+    kind: lesson
+    title: Descriptive statistics
+    objective: Summarise data with measures of centre and spread, quantiles and z-scores.
+    minutes: 15
+    body: |
+      ```r
+      x <- c(12, 15, 11, 19, 14, 30, 13)
+      mean(x); median(x)
+      var(x); sd(x)                    # sample variance and standard deviation
+      range(x); diff(range(x))         # min, max; and the range width
+      quantile(x)                      # 0%, 25%, 50%, 75%, 100%
+      quantile(x, 0.9)
+      IQR(x)                           # interquartile range: Q3 - Q1
+      summary(x)                       # min, quartiles, mean, max
+      scale(x)                         # z-scores: (x - mean) / sd
+      ```
+
+      A common rule flags **outliers** as values more than 1.5 × IQR below Q1 or above Q3:
+
+      ```r
+      q <- quantile(x, c(0.25, 0.75))
+      limits <- c(q[1] - 1.5 * IQR(x), q[2] + 1.5 * IQR(x))
+      x[x < limits[1] | x > limits[2]]
+      ```
+
+      The **mean** is pulled by outliers; the **median** isn't — compare them to spot skewed data.
+    example:
+      code: |
+        times <- c(12, 15, 11, 19, 14, 30, 13)
+        cat("mean", round(mean(times), 2), "median", median(times), "\n")
+        cat("sd", round(sd(times), 2), "IQR", IQR(times), "\n")
+        print(quantile(times))
+        q <- quantile(times, c(0.25, 0.75))
+        upper <- q[[2]] + 1.5 * IQR(times)
+        cat("outliers above", upper, ":", times[times > upper], "\n")
+        z <- (times - mean(times)) / sd(times)
+        cat("z-scores:", round(z, 2), "\n")
+        print(summary(times))
+    exercise:
+      prompt: |
+        Write:
+
+        - `describe(x)` — a named numeric vector `c(n = , mean = , median = , sd = , min = , max = )` with `mean` and `sd` rounded to 2 decimals; missing values (NA) are ignored
+        - `outliers(x)` — the values outside `Q1 - 1.5×IQR` … `Q3 + 1.5×IQR` (use R's default `quantile`)
+        - `z_scores(x)` — rounded to 2 decimals
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: describe
+          code: |
+            d <- describe(c(12, 15, 11, NA, 19, 14, 30, 13))
+            verify(identical(names(d), c("n", "mean", "median", "sd", "min", "max")), "names")
+            verify(identical(unname(d), c(7, 16.29, 14, 6.58, 11, 30)), paste("values:", paste(d, collapse = ", ")))
+        - type: test
+          name: outliers and z_scores
+          code: |
+            verify(identical(outliers(c(12, 15, 11, 19, 14, 30, 13)), 30), "30 is the outlier")
+            verify(length(outliers(1:10)) == 0, "no outliers")
+            verify(identical(z_scores(c(2, 4, 6)), c(-1, 0, 1)), "z-scores")
+      hints:
+        - "describe: `x <- x[!is.na(x)]` first, then `c(n = length(x), mean = round(mean(x), 2), ...)`."
+        - "outliers: `q <- quantile(x, c(0.25, 0.75)); x[x < q[[1]] - 1.5 * IQR(x) | x > q[[2]] + 1.5 * IQR(x)]`"
+      solution: |
+        describe <- function(x) {
+          x <- x[!is.na(x)]
+          c(n = length(x), mean = round(mean(x), 2), median = median(x),
+            sd = round(sd(x), 2), min = min(x), max = max(x))
+        }
+
+        outliers <- function(x) {
+          q <- quantile(x, c(0.25, 0.75))
+          spread <- 1.5 * IQR(x)
+          x[x < q[[1]] - spread | x > q[[2]] + spread]
+        }
+
+        z_scores <- function(x) round((x - mean(x)) / sd(x), 2)
+
+        print(describe(c(1, 2, 3, NA)))
+      wrong:
+        - |
+          describe <- function(x) c(n = length(x), mean = mean(x), median = median(x), sd = sd(x), min = min(x), max = max(x))
+          outliers <- function(x) x[x > mean(x) + 2 * sd(x)]
+          z_scores <- function(x) x - mean(x)
+
+  - id: r-models
+    kind: lesson
+    title: Correlation, regression and t-tests
+    objective: Measure relationships with cor, fit a straight line with lm, and compare groups with t.test.
+    minutes: 17
+    body: |
+      **Correlation** measures how strongly two variables move together, from -1 to 1:
+
+      ```r
+      cor(hours, score)          # Pearson correlation
+      cor(hours, score, method = "spearman")
+      ```
+
+      **Linear regression** fits the best straight line `y = intercept + slope × x`:
+
+      ```r
+      model <- lm(score ~ hours, data = df)      # "score explained by hours"
+      coef(model)                                 # intercept and slope
+      summary(model)$r.squared                    # how much variation the line explains
+      predict(model, newdata = data.frame(hours = c(5, 10)))
+      residuals(model)
+      ```
+
+      A **t-test** checks whether two group means differ more than chance would explain:
+
+      ```r
+      result <- t.test(group_a, group_b)
+      result$p.value            # small (e.g. < 0.05) → evidence of a real difference
+      result$estimate           # the two means
+      ```
+
+      Remember: correlation isn't causation, and a straight line is only a good model if the relationship really is roughly linear — always look at the residuals.
+    example:
+      code: |
+        study <- data.frame(
+          hours = c(1, 2, 3, 4, 5, 6, 7, 8),
+          score = c(52, 55, 61, 64, 70, 71, 78, 83)
+        )
+        cat("correlation:", round(cor(study$hours, study$score), 3), "\n")
+        model <- lm(score ~ hours, data = study)
+        b <- coef(model)
+        cat(sprintf("score = %.2f + %.2f x hours\n", b[1], b[2]))
+        cat("R-squared:", round(summary(model)$r.squared, 3), "\n")
+        cat("predicted for 10 hours:", round(predict(model, data.frame(hours = 10)), 1), "\n")
+
+        morning <- c(71, 75, 68, 80, 74, 77)
+        evening <- c(62, 66, 70, 61, 65, 68)
+        tt <- t.test(morning, evening)
+        cat("means:", round(tt$estimate, 2), " p-value:", signif(tt$p.value, 3), "\n")
+    exercise:
+      prompt: |
+        Write:
+
+        - `fit_line(x, y)` — fits `lm(y ~ x)` and returns a named vector `c(intercept = , slope = , r2 = )`, each rounded to 3 decimals
+        - `predict_y(x, y, new_x)` — predictions for `new_x` from the same model, rounded to 1 decimal
+        - `strongest_correlation(df)` — `df` has only numeric columns; return the names of the pair of different columns with the largest **absolute** correlation, as `"a~b"` with the two names in column order
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: fit_line and predict_y
+          code: |
+            x <- c(1, 2, 3, 4, 5, 6, 7, 8)
+            y <- c(52, 55, 61, 64, 70, 71, 78, 83)
+            f <- fit_line(x, y)
+            verify(identical(names(f), c("intercept", "slope", "r2")) && identical(unname(f), c(47.036, 4.381, 0.988)), paste("fit:", paste(f, collapse = ", ")))
+            verify(identical(predict_y(x, y, c(0, 10)), c(47, 90.8)), paste("predictions:", paste(predict_y(x, y, c(0, 10)), collapse = ", ")))
+        - type: test
+          name: strongest_correlation
+          code: |
+            df <- data.frame(a = c(1, 2, 3, 4, 5), b = c(2, 1, 4, 3, 5), c = c(10, 8, 6, 4, 2), d = c(3, 3, 1, 5, 2))
+            verify(strongest_correlation(df) == "a~c", paste("got", strongest_correlation(df)))
+      hints:
+        - "`m <- lm(y ~ x); b <- coef(m); round(c(intercept = b[[1]], slope = b[[2]], r2 = summary(m)$r.squared), 3)`"
+        - "strongest_correlation: `cm <- abs(cor(df)); cm[lower.tri(cm, diag = TRUE)] <- NA; idx <- which(cm == max(cm, na.rm = TRUE), arr.ind = TRUE)[1, ]`."
+      solution: |
+        fit_line <- function(x, y) {
+          m <- lm(y ~ x)
+          b <- coef(m)
+          round(c(intercept = b[[1]], slope = b[[2]], r2 = summary(m)$r.squared), 3)
+        }
+
+        predict_y <- function(x, y, new_x) {
+          m <- lm(y ~ x)
+          unname(round(predict(m, newdata = data.frame(x = new_x)), 1))
+        }
+
+        strongest_correlation <- function(df) {
+          cm <- abs(cor(df))
+          cm[lower.tri(cm, diag = TRUE)] <- NA
+          idx <- which(cm == max(cm, na.rm = TRUE), arr.ind = TRUE)[1, ]
+          paste0(names(df)[idx[[1]]], "~", names(df)[idx[[2]]])
+        }
+
+        print(fit_line(1:5, c(2, 4, 6, 8, 10)))
+      wrong:
+        - |
+          fit_line <- function(x, y) c(intercept = 0, slope = cor(x, y), r2 = cor(x, y))
+          predict_y <- function(x, y, new_x) new_x * mean(y) / mean(x)
+          strongest_correlation <- function(df) paste0(names(df)[1], "~", names(df)[2])
+
+  - id: r-quiz-stats
+    kind: quiz
+    title: "Quiz: statistics"
+    objective: Check your understanding of statistics in R.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Which measure of centre is least affected by outliers?"
+        choices: ["mean", "median", "max", "sd"]
+        answer: 1
+        explain: "The median is the middle value."
+      - q: "What does `lm(score ~ hours, data = df)` model?"
+        choices: ["hours explained by score", "score explained by hours", "Their correlation only", "A t-test"]
+        answer: 1
+        explain: "The response goes on the left of ~."
+      - q: "What does R-squared tell you?"
+        choices: ["The slope", "The share of the variation in y explained by the model", "The p-value", "The number of points"]
+        answer: 1
+        explain: "It's between 0 and 1."
+      - q: "A correlation of -0.95 means..."
+        choices: ["No relationship", "A strong negative linear relationship", "A weak relationship", "An error"]
+        answer: 1
+        explain: "As one goes up, the other goes down, almost linearly."
+      - q: "What does a small t-test p-value (say 0.001) suggest?"
+        choices: ["The means are equal", "The difference in means is unlikely to be due to chance alone", "The data is wrong", "The groups have equal size"]
+        answer: 1
+        explain: "It's evidence, not proof — and not about the size of the effect."

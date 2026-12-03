@@ -1,0 +1,650 @@
+id: r-projects
+title: Data files and projects
+level: advanced
+summary: Reading and writing CSV and text files, then two complete analyses — a student results report and a weather data study — and a final assessment.
+lessons:
+  - id: r-files
+    kind: lesson
+    title: Reading and writing data files
+    objective: Load and save CSV and text files, and handle missing values on the way in.
+    minutes: 15
+    body: |
+      ```r
+      df <- read.csv("sales.csv")                                  # header row by default
+      df <- read.csv("sales.csv", stringsAsFactors = FALSE, na.strings = c("", "NA", "n/a"))
+      str(df)                                                      # check the column types!
+      write.csv(df, "out.csv", row.names = FALSE)                  # leave out row numbers
+      lines <- readLines("notes.txt")
+      writeLines(c("first", "second"), "notes.txt")
+      cat("appended\n", file = "notes.txt", append = TRUE)
+      file.exists("notes.txt")
+      ```
+
+      `read.csv` also reads from text, which is handy for small examples and tests: `read.csv(text = "a,b\n1,2")`.
+
+      After loading, always **check the types**: a numeric column that contains a stray `"n/a"` or `"1,200"` comes in as text. Convert it explicitly and count the problems:
+
+      ```r
+      df$amount <- suppressWarnings(as.numeric(gsub(",", "", df$amount)))
+      sum(is.na(df$amount))
+      complete.cases(df)        # rows with no NA anywhere
+      ```
+
+      In CODERA your script runs in its own temporary folder, so it can create files freely.
+    example:
+      code: |
+        writeLines(c("name,score,notes", "Ada,91,top", "Bo,n/a,absent", "Cy,67,", "Di,1,200,typo"), "scores.csv")
+        df <- read.csv("scores.csv", na.strings = c("", "n/a"), stringsAsFactors = FALSE)
+        str(df)
+        cat("complete rows:", sum(complete.cases(df[, c("name", "score")])), "\n")
+        df$grade <- ifelse(is.na(df$score), "absent", ifelse(df$score >= 70, "pass+", "pass"))
+        write.csv(df[, c("name", "score", "grade")], "graded.csv", row.names = FALSE)
+        cat(readLines("graded.csv"), sep = "\n")
+        cat("summary written\n", file = "log.txt")
+        cat("second line\n", file = "log.txt", append = TRUE)
+        cat(length(readLines("log.txt")), "log lines\n")
+    exercise:
+      prompt: |
+        Write:
+
+        - `load_sales(path)` — reads a CSV with columns `date`, `product`, `qty`, `price`; converts `qty` and `price` to numbers (prices may contain `£` and commas), and returns only the rows where both are valid, with an attribute `"dropped"` giving how many rows were removed
+        - `save_summary(df, path)` — writes a CSV of product → `revenue` (qty × price, summed, highest first) without row names
+        - `append_log(path, msg)` — appends one line
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Loading and saving
+          code: |
+            writeLines(c("date,product,qty,price", "2024-05-01,Lamp,2,£24.50", "2024-05-02,Mug,x,8", "2024-05-02,Desk,1,\"£1,200\"", "2024-05-03,Mug,3,8", "2024-05-04,Pen,2,"), "s.csv")
+            s <- load_sales("s.csv")
+            verify(nrow(s) == 3 && attr(s, "dropped") == 2 && identical(s$price, c(24.5, 1200, 8)) && is.numeric(s$qty), "load_sales")
+            save_summary(s, "summary.csv")
+            verify(identical(readLines("summary.csv"), c("\"product\",\"revenue\"", "\"Desk\",1200", "\"Lamp\",49", "\"Mug\",24")), paste(readLines("summary.csv"), collapse = " | "))
+            if (file.exists("app.log")) file.remove("app.log")
+            append_log("app.log", "one"); append_log("app.log", "two")
+            verify(identical(readLines("app.log"), c("one", "two")), "append_log")
+      hints:
+        - "Prices: `suppressWarnings(as.numeric(gsub(\"[£,]\", \"\", df$price)))`; keep `ok <- !is.na(df$qty) & !is.na(df$price)`."
+        - "save_summary: `r <- aggregate(revenue ~ product, data = transform(df, revenue = qty * price), FUN = sum)`, sort by `-revenue`, then `write.csv(..., row.names = FALSE)`."
+      solution: |
+        load_sales <- function(path) {
+          df <- read.csv(path, stringsAsFactors = FALSE, colClasses = "character")
+          df$qty <- suppressWarnings(as.numeric(df$qty))
+          df$price <- suppressWarnings(as.numeric(gsub("[£,]", "", df$price)))
+          ok <- !is.na(df$qty) & !is.na(df$price)
+          out <- df[ok, ]
+          rownames(out) <- NULL
+          attr(out, "dropped") <- sum(!ok)
+          out
+        }
+
+        save_summary <- function(df, path) {
+          df$revenue <- df$qty * df$price
+          r <- aggregate(revenue ~ product, data = df, FUN = sum)
+          r <- r[order(-r$revenue, r$product), ]
+          write.csv(r, path, row.names = FALSE)
+        }
+
+        append_log <- function(path, msg) cat(msg, "\n", file = path, append = TRUE, sep = "")
+
+        append_log("demo.log", "hello")
+        cat(readLines("demo.log"), "\n")
+      wrong:
+        - |
+          load_sales <- function(path) read.csv(path)
+          save_summary <- function(df, path) write.csv(df, path)
+          append_log <- function(path, msg) writeLines(msg, path)
+
+  - id: r-project-results
+    kind: project
+    title: "Project: student results report"
+    objective: Load, clean, analyse and report on a messy results file.
+    minutes: 70
+    project:
+      entry: main.R
+      brief: |
+        A school exports exam results as CSV — with the usual problems: missing marks, stray spaces, inconsistent capitalisation. You'll build a small analysis:
+
+        - `results.R` — loading, cleaning and analysis functions (no printing)
+        - `main.R` — `source("results.R")`, then runs the analysis and prints a report
+      files:
+        results.R: |
+          # Milestones 1 and 2
+        main.R: |
+          source("results.R")
+
+          cat("TODO\n")
+      steps:
+        - title: Load and clean
+          instructions: |
+            In `results.R`, write `load_results(text)` that takes the CSV **text** (use `read.csv(text = text, ...)`) with columns `student`, `subject`, `mark`, and:
+
+            - trims spaces and title-cases `student` (`"  ada lovelace"` → `"Ada Lovelace"`) and lower-cases `subject`
+            - converts `mark` to numbers; marks that are missing, not numbers, or outside 0–100 become `NA`
+            - drops duplicate rows (same student and subject — keep the first)
+            - returns a data frame with columns `student`, `subject`, `mark`, with row names reset
+          checks:
+            - type: test
+              name: Cleaning
+              code: |
+                txt <- "student,subject,mark\n  ada lovelace ,Maths,91\nBO SMITH,maths,58\nAda Lovelace,ART,70\nbo smith,Art,abc\nCy Young,maths,120\nAda Lovelace,maths,12\n"
+                r <- load_results(txt)
+                verify(identical(names(r), c("student", "subject", "mark")) && nrow(r) == 5, paste("rows:", nrow(r)))
+                verify(identical(r$student, c("Ada Lovelace", "Bo Smith", "Ada Lovelace", "Bo Smith", "Cy Young")), paste("students:", paste(r$student, collapse = ", ")))
+                verify(identical(r$subject, c("maths", "maths", "art", "art", "maths")), "subjects")
+                verify(identical(r$mark, c(91, 58, 70, NA, NA)), paste("marks:", paste(r$mark, collapse = ", ")))
+          hints:
+            - "Title case: `gsub(\"\\\\b([a-z])\", \"\\\\U\\\\1\", tolower(trimws(x)), perl = TRUE)`."
+            - "Duplicates: `df[!duplicated(df[, c(\"student\", \"subject\")]), ]` after cleaning the names."
+          solution:
+            results.R: |
+              title_case <- function(x) gsub("\\b([a-z])", "\\U\\1", tolower(trimws(gsub("\\s+", " ", x))), perl = TRUE)
+
+              load_results <- function(text) {
+                df <- read.csv(text = text, stringsAsFactors = FALSE, colClasses = "character")
+                df$student <- title_case(df$student)
+                df$subject <- tolower(trimws(df$subject))
+                mark <- suppressWarnings(as.numeric(trimws(df$mark)))
+                mark[!is.na(mark) & (mark < 0 | mark > 100)] <- NA
+                df$mark <- mark
+                df <- df[!duplicated(df[, c("student", "subject")]), c("student", "subject", "mark")]
+                rownames(df) <- NULL
+                df
+              }
+        - title: Analysis
+          instructions: |
+            Add to `results.R`:
+
+            - `student_summary(df)` — one row per student (alphabetical) with `student`, `average` (mean of their non-missing marks, 1 decimal), `taken` (marks present) and `missing` (marks absent)
+            - `subject_stats(df)` — one row per subject (alphabetical) with `subject`, `mean` (1 decimal), `best` and `pass_rate` (percentage of present marks ≥ 50, rounded to whole numbers)
+            - `grade(avg)` — vectorised: `A` (70+), `B` (60+), `C` (50+), `D` (40+), otherwise `F`; `NA` stays `NA`
+          checks:
+            - type: test
+              name: Summaries
+              code: |
+                df <- data.frame(student = c("Ada", "Bo", "Ada", "Bo", "Cy", "Cy"), subject = c("maths", "maths", "art", "art", "maths", "art"),
+                                 mark = c(91, 58, 70, NA, 45, 62), stringsAsFactors = FALSE)
+                s <- student_summary(df)
+                verify(identical(s$student, c("Ada", "Bo", "Cy")) && identical(s$average, c(80.5, 58, 53.5)) && identical(as.integer(s$taken), c(2L, 1L, 2L)) && identical(as.integer(s$missing), c(0L, 1L, 0L)), "student_summary")
+                t <- subject_stats(df)
+                verify(identical(t$subject, c("art", "maths")) && identical(t$mean, c(66, 64.7)) && identical(t$best, c(70, 91)) && identical(t$pass_rate, c(100, 67)), "subject_stats")
+                verify(identical(grade(c(70, 69.9, 50, 39, NA)), c("A", "B", "C", "F", NA)), "grade")
+          hints:
+            - "For each student: `split(df$mark, df$student)` gives a list of mark vectors; then use `vapply` for each statistic."
+            - "grade: `as.character(cut(avg, c(-Inf, 40, 50, 60, 70, Inf), labels = c(\"F\", \"D\", \"C\", \"B\", \"A\"), right = FALSE))`"
+          solution:
+            results.R: |
+              title_case <- function(x) gsub("\\b([a-z])", "\\U\\1", tolower(trimws(gsub("\\s+", " ", x))), perl = TRUE)
+
+              load_results <- function(text) {
+                df <- read.csv(text = text, stringsAsFactors = FALSE, colClasses = "character")
+                df$student <- title_case(df$student)
+                df$subject <- tolower(trimws(df$subject))
+                mark <- suppressWarnings(as.numeric(trimws(df$mark)))
+                mark[!is.na(mark) & (mark < 0 | mark > 100)] <- NA
+                df$mark <- mark
+                df <- df[!duplicated(df[, c("student", "subject")]), c("student", "subject", "mark")]
+                rownames(df) <- NULL
+                df
+              }
+
+              student_summary <- function(df) {
+                groups <- split(df$mark, df$student)
+                data.frame(
+                  student = names(groups),
+                  average = vapply(groups, function(m) round(mean(m, na.rm = TRUE), 1), numeric(1)),
+                  taken = vapply(groups, function(m) sum(!is.na(m)), integer(1)),
+                  missing = vapply(groups, function(m) sum(is.na(m)), integer(1)),
+                  row.names = NULL
+                )
+              }
+
+              subject_stats <- function(df) {
+                groups <- split(df$mark, df$subject)
+                data.frame(
+                  subject = names(groups),
+                  mean = vapply(groups, function(m) round(mean(m, na.rm = TRUE), 1), numeric(1)),
+                  best = vapply(groups, function(m) max(m, na.rm = TRUE), numeric(1)),
+                  pass_rate = vapply(groups, function(m) round(100 * mean(m[!is.na(m)] >= 50)), numeric(1)),
+                  row.names = NULL
+                )
+              }
+
+              grade <- function(avg) {
+                as.character(cut(avg, c(-Inf, 40, 50, 60, 70, Inf), labels = c("F", "D", "C", "B", "A"), right = FALSE))
+              }
+        - title: The report
+          instructions: |
+            In `main.R`, analyse this data (put it in a string and pass it to `load_results`):
+
+            ```
+            student,subject,mark
+            ada lovelace,Maths,91
+            Ada Lovelace,Art,70
+            bo smith,Maths,58
+            BO SMITH,Art,n/a
+            cy young,Maths,45
+            cy young,Art,62
+            Cy Young,History,81
+            ```
+
+            and print exactly:
+
+            ```
+            Students
+            Ada Lovelace  80.5  A
+            Bo Smith      58.0  C  (1 missing)
+            Cy Young      62.7  B
+            Subjects
+            art      66.0  best 70  pass 100%
+            history  81.0  best 81  pass 100%
+            maths    64.7  best 91  pass 67%
+            Top student: Ada Lovelace
+            ```
+
+            Use `sprintf("%-13s%5.1f  %s", ...)` for students and `sprintf("%-8s%5.1f  best %d  pass %d%%", ...)` for subjects.
+          checks:
+            - type: output
+              name: The report
+              expect: "Students\nAda Lovelace  80.5  A\nBo Smith      58.0  C  (1 missing)\nCy Young      62.7  B\nSubjects\nart      66.0  best 70  pass 100%\nhistory  81.0  best 81  pass 100%\nmaths    64.7  best 91  pass 67%\nTop student: Ada Lovelace"
+          hints:
+            - "Build each student line, then `paste0(line, if (s$missing[i] > 0) sprintf(\"  (%d missing)\", s$missing[i]) else \"\")`."
+            - "`%d` needs whole numbers: use `as.integer(best)` and `as.integer(pass_rate)`."
+          solution:
+            main.R: |
+              source("results.R")
+
+              data <- "student,subject,mark
+              ada lovelace,Maths,91
+              Ada Lovelace,Art,70
+              bo smith,Maths,58
+              BO SMITH,Art,n/a
+              cy young,Maths,45
+              cy young,Art,62
+              Cy Young,History,81"
+              data <- gsub("\n\\s+", "\n", data)
+
+              results <- load_results(data)
+              s <- student_summary(results)
+              s$grade <- grade(s$average)
+              cat("Students\n")
+              for (i in seq_len(nrow(s))) {
+                line <- sprintf("%-13s%5.1f  %s", s$student[i], s$average[i], s$grade[i])
+                if (s$missing[i] > 0) line <- paste0(line, sprintf("  (%d missing)", s$missing[i]))
+                cat(line, "\n", sep = "")
+              }
+              t <- subject_stats(results)
+              cat("Subjects\n")
+              for (i in seq_len(nrow(t))) {
+                cat(sprintf("%-8s%5.1f  best %d  pass %d%%", t$subject[i], t$mean[i], as.integer(t$best[i]), as.integer(t$pass_rate[i])), "\n", sep = "")
+              }
+              cat("Top student:", s$student[which.max(s$average)], "\n")
+
+  - id: r-project-weather
+    kind: project
+    title: "Project: weather data study"
+    objective: Combine dates, grouping, statistics and a linear trend in a complete analysis.
+    minutes: 65
+    project:
+      entry: main.R
+      brief: |
+        You'll analyse a year of (synthetic) daily weather readings: monthly summaries, the hottest and wettest periods, a warming trend, and a comparison between seasons.
+
+        Everything is in `main.R`, built up in stages. The data is generated by a formula so it's identical on every computer.
+      files:
+        main.R: |
+          # Build the analysis here
+      steps:
+        - title: Generate and summarise
+          instructions: |
+            Write `make_weather()` returning a data frame for every day of 2023:
+
+            ```r
+            date <- seq(as.Date("2023-01-01"), as.Date("2023-12-31"), by = "day")
+            day <- seq_along(date)
+            temp <- round(11 - 8 * cos(2 * pi * (day - 15) / 365) + 2 * sin(day / 3) + day / 200, 1)
+            rain <- round(pmax(0, 4 * sin(day / 5) + 3 * cos(day / 11) - 1), 1)
+            ```
+
+            Then `monthly_summary(w)` — one row per month (`"2023-01"` …) with `month`, `mean_temp` (1 decimal), `max_temp`, `total_rain` (1 decimal) and `rainy_days` (rain > 1 mm), with row names reset.
+          checks:
+            - type: test
+              name: Data and monthly summary
+              code: |
+                w <- make_weather()
+                verify(nrow(w) == 365 && identical(names(w)[1:3], c("date", "temp", "rain")) && inherits(w$date, "Date"), "365 days with date, temp, rain")
+                m <- monthly_summary(w)
+                verify(nrow(m) == 12 && identical(m$month[c(1, 12)], c("2023-01", "2023-12")), "12 months")
+                verify(identical(names(m), c("month", "mean_temp", "max_temp", "total_rain", "rainy_days")), "columns")
+                verify(m$mean_temp[7] > m$mean_temp[1] && all(m$rainy_days <= 31), "summer is warmer than winter")
+                verify(isTRUE(all.equal(sum(m$total_rain), round(sum(w$rain), 1), tolerance = 0.2)), "rain totals add up")
+          hints:
+            - "`data.frame(date = date, temp = temp, rain = rain)`; add `month <- format(w$date, \"%Y-%m\")`."
+            - "Use `split` by month and `vapply` for each column, or several `aggregate` calls merged together."
+          solution:
+            main.R: |
+              make_weather <- function() {
+                date <- seq(as.Date("2023-01-01"), as.Date("2023-12-31"), by = "day")
+                day <- seq_along(date)
+                temp <- round(11 - 8 * cos(2 * pi * (day - 15) / 365) + 2 * sin(day / 3) + day / 200, 1)
+                rain <- round(pmax(0, 4 * sin(day / 5) + 3 * cos(day / 11) - 1), 1)
+                data.frame(date = date, temp = temp, rain = rain)
+              }
+
+              monthly_summary <- function(w) {
+                month <- format(w$date, "%Y-%m")
+                temps <- split(w$temp, month)
+                rains <- split(w$rain, month)
+                data.frame(
+                  month = names(temps),
+                  mean_temp = vapply(temps, function(t) round(mean(t), 1), numeric(1)),
+                  max_temp = vapply(temps, max, numeric(1)),
+                  total_rain = vapply(rains, function(r) round(sum(r), 1), numeric(1)),
+                  rainy_days = vapply(rains, function(r) sum(r > 1), integer(1)),
+                  row.names = NULL
+                )
+              }
+        - title: Extremes, trend and seasons
+          instructions: |
+            Add:
+
+            - `hottest_week(w)` — the start date (as `"YYYY-MM-DD"`) of the 7-day window with the highest mean temperature (use `stats::filter` with `rep(1/7, 7)` and `sides = 1`, or `cumsum`); ties: earliest
+            - `longest_dry_spell(w)` — the longest run of consecutive days with rain ≤ 1 mm (use `rle`)
+            - `trend_per_month(w)` — the slope of `lm(temp ~ day)` (where `day` is 1…365) multiplied by 30, rounded to 3 decimals
+            - `season_test(w)` — a t-test comparing temperatures in June–August with December–February; return a list with `difference` (summer mean minus winter mean, 1 decimal) and `significant` (`p.value < 0.05`)
+          checks:
+            - type: test
+              name: Analysis
+              code: |
+                w <- make_weather()
+                hw <- hottest_week(w)
+                verify(is.character(hw) && grepl("^2023-0[6-8]", hw), paste("hottest week starts in summer:", hw))
+                ds <- longest_dry_spell(w)
+                verify(is.numeric(ds) && ds >= 3 && ds <= 60, paste("dry spell:", ds))
+                verify(abs(trend_per_month(w) - round(30 * coef(lm(w$temp ~ seq_along(w$temp)))[[2]], 3)) < 1e-9, "trend_per_month")
+                st <- season_test(w)
+                verify(is.list(st) && st$difference > 10 && isTRUE(st$significant), paste("season test:", st$difference))
+          hints:
+            - "Rolling mean with cumsum: `cs <- cumsum(c(0, x)); means <- (cs[8:length(cs)] - cs[1:(length(cs) - 7)]) / 7` — window i starts on day i."
+            - "Dry spells: `r <- rle(w$rain <= 1); max(r$lengths[r$values])`."
+          solution:
+            main.R: |
+              make_weather <- function() {
+                date <- seq(as.Date("2023-01-01"), as.Date("2023-12-31"), by = "day")
+                day <- seq_along(date)
+                temp <- round(11 - 8 * cos(2 * pi * (day - 15) / 365) + 2 * sin(day / 3) + day / 200, 1)
+                rain <- round(pmax(0, 4 * sin(day / 5) + 3 * cos(day / 11) - 1), 1)
+                data.frame(date = date, temp = temp, rain = rain)
+              }
+
+              monthly_summary <- function(w) {
+                month <- format(w$date, "%Y-%m")
+                temps <- split(w$temp, month)
+                rains <- split(w$rain, month)
+                data.frame(
+                  month = names(temps),
+                  mean_temp = vapply(temps, function(t) round(mean(t), 1), numeric(1)),
+                  max_temp = vapply(temps, max, numeric(1)),
+                  total_rain = vapply(rains, function(r) round(sum(r), 1), numeric(1)),
+                  rainy_days = vapply(rains, function(r) sum(r > 1), integer(1)),
+                  row.names = NULL
+                )
+              }
+
+              hottest_week <- function(w) {
+                cs <- cumsum(c(0, w$temp))
+                n <- length(cs)
+                means <- (cs[8:n] - cs[1:(n - 7)]) / 7
+                format(w$date[which.max(means)], "%Y-%m-%d")
+              }
+
+              longest_dry_spell <- function(w) {
+                r <- rle(w$rain <= 1)
+                max(r$lengths[r$values])
+              }
+
+              trend_per_month <- function(w) {
+                day <- seq_along(w$temp)
+                round(30 * coef(lm(w$temp ~ day))[[2]], 3)
+              }
+
+              season_test <- function(w) {
+                m <- as.integer(format(w$date, "%m"))
+                summer <- w$temp[m %in% 6:8]
+                winter <- w$temp[m %in% c(12, 1, 2)]
+                tt <- t.test(summer, winter)
+                list(difference = round(mean(summer) - mean(winter), 1), significant = tt$p.value < 0.05)
+              }
+        - title: The report
+          instructions: |
+            At the bottom of `main.R`, print a report using your functions:
+
+            ```
+            Warmest month: 2023-07 (19.8 C)
+            Wettest month: 2023-MM (X mm)
+            Hottest week starts: 2023-MM-DD
+            Longest dry spell: N days
+            Trend: +X.XXX C per month
+            Summer is X C warmer than winter (significant)
+            ```
+
+            The first line's values are shown as an example of the format — compute every value from the data. Format temperatures and rain with one decimal (`%.1f`), the trend with a sign and three decimals (`%+.3f`), and write `(significant)` or `(not significant)`.
+          checks:
+            - type: output
+              name: Report format
+              expect: "Warmest month: 2023-07 (19.8 C)\nWettest month: 2023-03 (68.9 mm)\nHottest week starts: 2023-07-09\nLongest dry spell: 48 days\nTrend: +0.459 C per month\nSummer is 14.6 C warmer than winter (significant)"
+          hints:
+            - "`m <- monthly_summary(w); i <- which.max(m$mean_temp); cat(sprintf(\"Warmest month: %s (%.1f C)\\n\", m$month[i], m$mean_temp[i]))`"
+            - "`cat(sprintf(\"Trend: %+.3f C per month\\n\", trend_per_month(w)))`"
+          solution:
+            main.R: |
+              make_weather <- function() {
+                date <- seq(as.Date("2023-01-01"), as.Date("2023-12-31"), by = "day")
+                day <- seq_along(date)
+                temp <- round(11 - 8 * cos(2 * pi * (day - 15) / 365) + 2 * sin(day / 3) + day / 200, 1)
+                rain <- round(pmax(0, 4 * sin(day / 5) + 3 * cos(day / 11) - 1), 1)
+                data.frame(date = date, temp = temp, rain = rain)
+              }
+
+              monthly_summary <- function(w) {
+                month <- format(w$date, "%Y-%m")
+                temps <- split(w$temp, month)
+                rains <- split(w$rain, month)
+                data.frame(
+                  month = names(temps),
+                  mean_temp = vapply(temps, function(t) round(mean(t), 1), numeric(1)),
+                  max_temp = vapply(temps, max, numeric(1)),
+                  total_rain = vapply(rains, function(r) round(sum(r), 1), numeric(1)),
+                  rainy_days = vapply(rains, function(r) sum(r > 1), integer(1)),
+                  row.names = NULL
+                )
+              }
+
+              hottest_week <- function(w) {
+                cs <- cumsum(c(0, w$temp))
+                n <- length(cs)
+                means <- (cs[8:n] - cs[1:(n - 7)]) / 7
+                format(w$date[which.max(means)], "%Y-%m-%d")
+              }
+
+              longest_dry_spell <- function(w) {
+                r <- rle(w$rain <= 1)
+                max(r$lengths[r$values])
+              }
+
+              trend_per_month <- function(w) {
+                day <- seq_along(w$temp)
+                round(30 * coef(lm(w$temp ~ day))[[2]], 3)
+              }
+
+              season_test <- function(w) {
+                m <- as.integer(format(w$date, "%m"))
+                summer <- w$temp[m %in% 6:8]
+                winter <- w$temp[m %in% c(12, 1, 2)]
+                tt <- t.test(summer, winter)
+                list(difference = round(mean(summer) - mean(winter), 1), significant = tt$p.value < 0.05)
+              }
+
+              w <- make_weather()
+              m <- monthly_summary(w)
+              hot <- which.max(m$mean_temp)
+              wet <- which.max(m$total_rain)
+              cat(sprintf("Warmest month: %s (%.1f C)\n", m$month[hot], m$mean_temp[hot]))
+              cat(sprintf("Wettest month: %s (%.1f mm)\n", m$month[wet], m$total_rain[wet]))
+              cat(sprintf("Hottest week starts: %s\n", hottest_week(w)))
+              cat(sprintf("Longest dry spell: %d days\n", longest_dry_spell(w)))
+              cat(sprintf("Trend: %+.3f C per month\n", trend_per_month(w)))
+              st <- season_test(w)
+              cat(sprintf("Summer is %.1f C warmer than winter (%s)\n", st$difference, if (st$significant) "significant" else "not significant"))
+
+  - id: r-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 35
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "What does `x[x > 0]` return?"
+        choices: ["TRUE/FALSE values", "The positive elements of x", "Their positions", "The count"]
+        answer: 1
+        explain: "Logical indexing."
+      - q: "What does `mean(c(1, NA, 3))` return?"
+        choices: ["2", "NA", "An error", "1.33"]
+        answer: 1
+        explain: "Add na.rm = TRUE to skip NA."
+      - q: "Which returns a list whatever the function returns?"
+        choices: ["sapply", "lapply", "vapply", "apply"]
+        answer: 1
+        explain: "sapply simplifies when it can."
+      - q: "How do you select rows of df where dept is \"eng\"?"
+        choices: ["df$dept == \"eng\"", "df[df$dept == \"eng\", ]", "df[\"eng\"]", "filter(df)"]
+        answer: 1
+        explain: "Rows before the comma."
+      - q: "What does `aggregate(salary ~ dept, data = df, FUN = mean)` produce?"
+        choices: ["One number", "A data frame of mean salary per dept", "A plot", "A factor"]
+        answer: 1
+        explain: "tapply gives the same as a named vector."
+      - q: "What does `coef(lm(y ~ x))` give?"
+        choices: ["The correlation", "The intercept and slope", "R-squared", "Residuals"]
+        answer: 1
+        explain: "summary(model)$r.squared gives R²."
+      - q: "How does print(x) find print.money?"
+        choices: ["x's class is \"money\", so S3 dispatch looks up print.money", "It's registered", "It doesn't", "Through a closure"]
+        answer: 0
+        explain: "Methods are named generic.class."
+      - q: "Which handler in tryCatch runs on stop()?"
+        choices: ["warning", "error", "finally", "message"]
+        answer: 1
+        explain: "finally always runs."
+    tasks:
+      - title: Anagram groups
+        prompt: |
+          Write `anagram_groups(words)` — a list of character vectors, one for each set of words that are anagrams of each other (ignoring case), keeping input order inside each group, groups ordered by their first word's position, leaving out words with no partner. Return an unnamed list.
+        starter: |
+          # Your function here
+        checks:
+          - type: test
+            name: anagram_groups
+            code: |
+              g <- anagram_groups(c("listen", "google", "Silent", "enlist", "cat", "act", "dog"))
+              verify(identical(g, list(c("listen", "Silent", "enlist"), c("cat", "act"))), "groups")
+              verify(identical(anagram_groups(c("a", "b")), list()), "no partners")
+        hints:
+          - "Key: `vapply(words, function(w) paste(sort(strsplit(tolower(w), \"\")[[1]]), collapse = \"\"), character(1))`."
+          - "`groups <- split(words, factor(keys, levels = unique(keys)))` keeps first-appearance order; then `unname(Filter(function(g) length(g) > 1, groups))`."
+        solution: |
+          anagram_groups <- function(words) {
+            keys <- vapply(words, function(w) paste(sort(strsplit(tolower(w), "")[[1]]), collapse = ""), character(1))
+            groups <- split(unname(words), factor(keys, levels = unique(keys)))
+            unname(Filter(function(g) length(g) > 1, groups))
+          }
+
+          str(anagram_groups(c("ab", "ba")))
+      - title: Department report
+        prompt: |
+          Write `dept_report(df)` for a data frame with `name`, `dept` and `salary`. Return a data frame with one row per department, sorted by **total** salary (highest first, ties by dept name), with columns `dept`, `staff` (count), `total`, `average` (1 decimal) and `top` (the name of the highest earner; ties alphabetical). Reset the row names.
+        starter: |
+          # Your function here
+        checks:
+          - type: test
+            name: dept_report
+            code: |
+              df <- data.frame(name = c("Ada", "Bo", "Cy", "Di", "Ed", "Flo"), dept = c("eng", "ops", "eng", "eng", "ops", "hr"),
+                               salary = c(95, 60, 80, 95, 70, 55), stringsAsFactors = FALSE)
+              r <- dept_report(df)
+              verify(identical(names(r), c("dept", "staff", "total", "average", "top")), "columns")
+              verify(identical(r$dept, c("eng", "ops", "hr")) && identical(as.integer(r$staff), c(3L, 2L, 1L)), "order and staff")
+              verify(identical(as.numeric(r$total), c(270, 130, 55)) && identical(r$average, c(90, 65, 55)) && identical(r$top, c("Ada", "Ed", "Flo")), "values")
+              verify(identical(rownames(r), c("1", "2", "3")), "row names reset")
+        hints:
+          - "`groups <- split(df, df$dept)` gives a data frame per dept; build one row from each with `do.call(rbind, lapply(...))`."
+          - "Top earner: `g$name[order(-g$salary, g$name)][1]`."
+        solution: |
+          dept_report <- function(df) {
+            rows <- lapply(split(df, df$dept), function(g) {
+              data.frame(
+                dept = g$dept[1],
+                staff = nrow(g),
+                total = sum(g$salary),
+                average = round(mean(g$salary), 1),
+                top = g$name[order(-g$salary, g$name)][1],
+                stringsAsFactors = FALSE
+              )
+            })
+            out <- do.call(rbind, rows)
+            out <- out[order(-out$total, out$dept), ]
+            rownames(out) <- NULL
+            out
+          }
+
+          print(dept_report(data.frame(name = c("a", "b"), dept = c("x", "x"), salary = c(1, 2))))
+      - title: Log summary
+        prompt: |
+          Write `summarize_log(lines)`. Each line looks like `2024-05-01 10:15:02 ERROR message`. Return a list with:
+
+          - `counts` — a named integer vector level → count, sorted by level name
+          - `first_error` — the message of the first ERROR line, or `NA`
+          - `busiest_hour` — the `"HH"` with the most lines (ties: earliest), or `NA`
+          - `invalid` — the number of lines that don't match the format
+        starter: |
+          # Your function here
+        checks:
+          - type: test
+            name: summarize_log
+            code: |
+              lines <- c("2024-05-01 10:15:02 INFO started", "2024-05-01 10:20:00 ERROR db timeout", "garbage",
+                         "2024-05-01 11:01:00 WARN slow", "2024-05-01 11:02:00 ERROR disk full", "2024-05-01 10:59:59 INFO ok")
+              s <- summarize_log(lines)
+              verify(identical(s$counts, c(ERROR = 2L, INFO = 2L, WARN = 1L)), "counts")
+              verify(identical(s$first_error, "db timeout") && identical(s$busiest_hour, "10") && s$invalid == 1, "summary")
+              e <- summarize_log(character(0))
+              verify(is.na(e$first_error) && is.na(e$busiest_hour) && e$invalid == 0, "no lines")
+        hints:
+          - "`pattern <- \"^\\\\d{4}-\\\\d{2}-\\\\d{2} (\\\\d{2}):\\\\d{2}:\\\\d{2} (\\\\w+) (.*)$\"`; `ok <- grepl(pattern, lines)`; then `sub(pattern, \"\\\\1\", lines[ok])` extracts the hour."
+          - "counts: `t <- table(levels); setNames(as.integer(t), names(t))` — table sorts names already."
+        solution: |
+          summarize_log <- function(lines) {
+            pattern <- "^\\d{4}-\\d{2}-\\d{2} (\\d{2}):\\d{2}:\\d{2} (\\w+) (.*)$"
+            ok <- grepl(pattern, lines)
+            good <- lines[ok]
+            hours <- sub(pattern, "\\1", good)
+            levels <- sub(pattern, "\\2", good)
+            messages <- sub(pattern, "\\3", good)
+            t <- table(levels)
+            counts <- setNames(as.integer(t), names(t))
+            errors <- messages[levels == "ERROR"]
+            busiest <- if (length(hours) == 0) NA else {
+              h <- table(hours)
+              names(h)[which.max(h)]
+            }
+            list(
+              counts = counts,
+              first_error = if (length(errors) == 0) NA else errors[1],
+              busiest_hour = busiest,
+              invalid = sum(!ok)
+            )
+          }
+
+          str(summarize_log("2024-01-01 09:00:00 INFO hi"))

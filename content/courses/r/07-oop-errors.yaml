@@ -1,0 +1,324 @@
+id: r-oop
+title: S3 classes, closures and errors
+level: advanced
+summary: S3 classes with constructors, print and summary methods and your own generics, closures and environments, and error handling with stop, warning and tryCatch.
+lessons:
+  - id: r-s3
+    kind: lesson
+    title: S3 classes
+    objective: Create S3 objects with a constructor and methods for print, summary and your own generics.
+    minutes: 16
+    body: |
+      **S3** is R's simplest and most common object system. An S3 object is usually a list with a `class` attribute:
+
+      ```r
+      new_account <- function(owner, balance = 0) {
+        stopifnot(is.character(owner), length(owner) == 1)
+        structure(list(owner = owner, balance = balance), class = "account")
+      }
+      ```
+
+      **Methods** are functions named `generic.class`. When you call `print(x)`, R looks for `print.account`:
+
+      ```r
+      print.account <- function(x, ...) {
+        cat("Account of", x$owner, "with", format(x$balance, nsmall = 2), "\n")
+        invisible(x)              # print methods return their input invisibly
+      }
+      format.account <- function(x, ...) paste0(x$owner, ": ", x$balance)
+      ```
+
+      You can define your own **generics** with `UseMethod`:
+
+      ```r
+      deposit <- function(x, amount) UseMethod("deposit")
+      deposit.account <- function(x, amount) {
+        x$balance <- x$balance + amount
+        x                         # R objects are copied: return the updated one
+      }
+      acct <- deposit(acct, 50)
+      ```
+
+      Classes can be a vector — `class = c("savings", "account")` — so a savings account falls back to `account` methods (inheritance). `NextMethod()` calls the parent's method. `inherits(x, "account")` checks the class.
+    example:
+      code: |
+        new_temp <- function(celsius) {
+          stopifnot(is.numeric(celsius))
+          structure(list(c = celsius), class = "temperature")
+        }
+
+        print.temperature <- function(x, ...) {
+          cat(sprintf("%.1f°C (%.1f°F)\n", x$c, x$c * 9 / 5 + 32))
+          invisible(x)
+        }
+
+        warm_up <- function(x, by) UseMethod("warm_up")
+        warm_up.temperature <- function(x, by) new_temp(x$c + by)
+
+        t <- new_temp(21)
+        print(t)
+        t
+        t2 <- warm_up(t, 3.5)
+        print(t2)
+        cat(class(t2), inherits(t2, "temperature"), "\n")
+
+        new_reading <- function(celsius, sensor) {
+          obj <- new_temp(celsius)
+          obj$sensor <- sensor
+          class(obj) <- c("reading", class(obj))
+          obj
+        }
+        print.reading <- function(x, ...) {
+          cat("[", x$sensor, "] ", sep = "")
+          NextMethod()
+        }
+        print(new_reading(18.25, "kitchen"))
+    exercise:
+      prompt: |
+        Build an S3 class `money`:
+
+        - `money(cents, currency)` — the constructor; stops (with `stop`) unless `cents` is a single whole number (`cents == round(cents)`)
+        - `format.money(x, ...)` → `"12.50 EUR"` (negative: `"-3.05 EUR"`)
+        - `print.money(x, ...)` — prints `format(x)` with `cat` plus a newline, returning `x` invisibly
+        - `"+.money"(e1, e2)` — adding two money values with the same currency (stop otherwise) — this makes `a + b` work
+        - a generic `convert(x, rate, to)` with a `convert.money` method that multiplies the cents by `rate` (rounded) and changes the currency
+      starter: |
+        # Your class here
+      checks:
+        - type: test
+          name: money basics
+          code: |
+            a <- money(1025, "EUR"); b <- money(225, "EUR")
+            verify(inherits(a, "money") && format(a + b) == "12.50 EUR" && format(money(-305, "EUR")) == "-3.05 EUR", "format and +")
+            out <- capture.output(r <- print(a))
+            verify(identical(out, "10.25 EUR") && identical(r, a), "print shows the amount and returns invisibly")
+            verify(inherits(tryCatch(a + money(1, "USD"), error = function(e) e), "error"), "mixing currencies stops")
+            verify(inherits(tryCatch(money(1.5, "EUR"), error = function(e) e), "error"), "fractional cents stop")
+        - type: test
+          name: convert generic
+          code: |
+            usd <- convert(money(1000, "EUR"), 1.0837, "USD")
+            verify(format(usd) == "10.84 USD", paste("got", format(usd)))
+            verify(exists("convert") && !is.null(getS3method("convert", "money", optional = TRUE)), "convert is a generic with a money method")
+      hints:
+        - "`money <- function(cents, currency) { if (length(cents) != 1 || cents != round(cents)) stop(\"cents must be a whole number\"); structure(list(cents = cents, currency = currency), class = \"money\") }`"
+        - "`\"+.money\" <- function(e1, e2) { if (e1$currency != e2$currency) stop(\"currency mismatch\"); money(e1$cents + e2$cents, e1$currency) }`"
+      solution: |
+        money <- function(cents, currency) {
+          if (!is.numeric(cents) || length(cents) != 1 || cents != round(cents)) {
+            stop("cents must be a single whole number")
+          }
+          structure(list(cents = cents, currency = currency), class = "money")
+        }
+
+        format.money <- function(x, ...) {
+          sign <- if (x$cents < 0) "-" else ""
+          a <- abs(x$cents)
+          sprintf("%s%d.%02d %s", sign, a %/% 100, a %% 100, x$currency)
+        }
+
+        print.money <- function(x, ...) {
+          cat(format(x), "\n", sep = "")
+          invisible(x)
+        }
+
+        "+.money" <- function(e1, e2) {
+          if (e1$currency != e2$currency) stop("currency mismatch")
+          money(e1$cents + e2$cents, e1$currency)
+        }
+
+        convert <- function(x, rate, to) UseMethod("convert")
+
+        convert.money <- function(x, rate, to) money(round(x$cents * rate), to)
+
+        print(money(150, "GBP") + money(5, "GBP"))
+      wrong:
+        - |
+          money <- function(cents, currency) list(cents = cents, currency = currency)
+          format.money <- function(x, ...) paste(x$cents / 100, x$currency)
+          print.money <- function(x, ...) print(format(x))
+          convert <- function(x, rate, to) x
+
+  - id: r-closures-errors
+    kind: lesson
+    title: Closures and error handling
+    objective: Keep state in closures and handle problems with stop, warning and tryCatch.
+    minutes: 15
+    body: |
+      Functions remember the environment they were created in, so a function returned from another function is a **closure**:
+
+      ```r
+      make_counter <- function() {
+        count <- 0
+        function() {
+          count <<- count + 1      # <<- assigns in the enclosing environment
+          count
+        }
+      }
+      next_id <- make_counter()
+      next_id(); next_id()         # 1, 2
+      ```
+
+      **Signalling problems**:
+
+      ```r
+      stop("amount must be positive")          # an error: stops execution
+      warning("using default value")           # a warning: carries on
+      message("loading data...")               # a message (to stderr)
+      ```
+
+      **Handling them** with `tryCatch`:
+
+      ```r
+      result <- tryCatch(
+        risky(x),
+        error = function(e) { cat("failed:", conditionMessage(e), "\n"); NA },
+        warning = function(w) { cat("warning:", conditionMessage(w), "\n"); NA },
+        finally = cat("done\n")
+      )
+      ```
+
+      You can create your own condition classes — `stop(structure(class = c("validation_error", "error", "condition"), list(message = "...", call = NULL)))` — and catch them specifically with `tryCatch(..., validation_error = function(e) ...)`.
+    example:
+      code: |
+        make_account <- function(balance = 0) {
+          list(
+            deposit = function(x) {
+              if (x <= 0) stop("deposit must be positive")
+              balance <<- balance + x
+              invisible(balance)
+            },
+            balance = function() balance
+          )
+        }
+
+        acct <- make_account(100)
+        acct$deposit(50)
+        cat("balance:", acct$balance(), "\n")
+
+        result <- tryCatch(acct$deposit(-5), error = function(e) {
+          cat("error caught:", conditionMessage(e), "\n")
+          NULL
+        })
+
+        safe_log <- function(x) {
+          tryCatch(log(x),
+                   warning = function(w) { cat("warning for", x, "\n"); NA })
+        }
+        cat(round(safe_log(10), 3), safe_log(-1), "\n")
+
+        validation_error <- function(msg) structure(class = c("validation_error", "error", "condition"), list(message = msg, call = NULL))
+        out <- tryCatch(stop(validation_error("age must be 0-150")),
+                        validation_error = function(e) paste("invalid input:", conditionMessage(e)))
+        cat(out, "\n")
+    exercise:
+      prompt: |
+        Write:
+
+        - `make_wallet()` — returns a list of closures sharing a private balance: `deposit(x)` (stop with `"amount must be positive"` if x ≤ 0), `pay(x)` (stop with a condition of class `insufficient_funds` and the message `short by X` (two decimals) if there isn't enough), and `balance()`
+        - `try_pay(wallet, amount)` — returns `"paid, balance X"` or `"declined: MESSAGE"` (two decimals), catching only `insufficient_funds`
+        - `parse_numbers(x)` — converts a character vector with `as.numeric`, but uses `withCallingHandlers` or `tryCatch` so that, instead of a warning, it returns the numbers with an attribute `"bad"` holding the positions that failed (or `integer(0)`)
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Wallet closures
+          code: |
+            w <- make_wallet()
+            w$deposit(20)
+            w$pay(5)
+            verify(w$balance() == 15, "balance 15")
+            e <- tryCatch(w$pay(20), insufficient_funds = function(e) e)
+            verify(inherits(e, "insufficient_funds") && conditionMessage(e) == "short by 5.00" && w$balance() == 15, "a classed condition")
+            verify(inherits(tryCatch(w$deposit(-1), error = function(e) e), "error"), "negative deposits stop")
+            w2 <- make_wallet()
+            verify(w2$balance() == 0, "each wallet is separate")
+        - type: test
+          name: try_pay and parse_numbers
+          code: |
+            w <- make_wallet()
+            w$deposit(10)
+            verify(try_pay(w, 4) == "paid, balance 6.00" && try_pay(w, 7.5) == "declined: short by 1.50", "try_pay")
+            p <- parse_numbers(c("1", "x", "3.5", "four"))
+            verify(identical(as.numeric(p), c(1, NA, 3.5, NA)) && identical(attr(p, "bad"), c(2L, 4L)), "parse_numbers")
+            verify(identical(attr(parse_numbers(c("7")), "bad"), integer(0)), "no bad values")
+      hints:
+        - "The condition: `stop(structure(class = c(\"insufficient_funds\", \"error\", \"condition\"), list(message = sprintf(\"short by %.2f\", x - balance), call = NULL)))`"
+        - "parse_numbers: `out <- suppressWarnings(as.numeric(x)); attr(out, \"bad\") <- which(is.na(out) & !is.na(x)); out`"
+      solution: |
+        make_wallet <- function() {
+          balance <- 0
+          list(
+            deposit = function(x) {
+              if (x <= 0) stop("amount must be positive")
+              balance <<- balance + x
+              invisible(balance)
+            },
+            pay = function(x) {
+              if (x > balance) {
+                stop(structure(
+                  class = c("insufficient_funds", "error", "condition"),
+                  list(message = sprintf("short by %.2f", x - balance), call = NULL)
+                ))
+              }
+              balance <<- balance - x
+              invisible(balance)
+            },
+            balance = function() balance
+          )
+        }
+
+        try_pay <- function(wallet, amount) {
+          tryCatch({
+            wallet$pay(amount)
+            sprintf("paid, balance %.2f", wallet$balance())
+          }, insufficient_funds = function(e) paste("declined:", conditionMessage(e)))
+        }
+
+        parse_numbers <- function(x) {
+          out <- suppressWarnings(as.numeric(x))
+          attr(out, "bad") <- which(is.na(out) & !is.na(x))
+          out
+        }
+
+        w <- make_wallet()
+        w$deposit(5)
+        cat(try_pay(w, 9), "\n")
+      wrong:
+        - |
+          make_wallet <- function() {
+            balance <- 0
+            list(deposit = function(x) balance <- balance + x,
+                 pay = function(x) balance <- balance - x,
+                 balance = function() balance)
+          }
+          try_pay <- function(wallet, amount) { wallet$pay(amount); "paid" }
+          parse_numbers <- function(x) as.numeric(x)
+
+  - id: r-quiz-oop
+    kind: quiz
+    title: "Quiz: S3, closures and errors"
+    objective: Check your understanding of S3 classes, closures and conditions.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How does R find the method for print(x) when x has class \"account\"?"
+        choices: ["It looks for print.account", "It calls account.print", "Classes register methods", "It doesn't"]
+        answer: 0
+        explain: "Methods are named generic.class."
+      - q: "What does `<<-` do inside a closure?"
+        choices: ["Compares values", "Assigns to the variable in the enclosing environment", "Creates a global constant", "Nothing"]
+        answer: 1
+        explain: "That's how closures keep state."
+      - q: "What does UseMethod(\"deposit\") do?"
+        choices: ["Calls deposit()", "Dispatches to the deposit method for the argument's class", "Defines a class", "Checks types"]
+        answer: 1
+        explain: "It makes deposit a generic."
+      - q: "Why must an S3 'update' function return the object?"
+        choices: ["Style", "R objects are copied, so changes inside the function don't affect the caller's copy", "It's faster", "Required by UseMethod"]
+        answer: 1
+        explain: "acct <- deposit(acct, 50)"
+      - q: "Which tryCatch handler catches stop(...)?"
+        choices: ["warning", "error", "message", "finally"]
+        answer: 1
+        explain: "finally always runs, whatever happened."
