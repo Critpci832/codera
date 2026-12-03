@@ -1,0 +1,373 @@
+id: rust-structs
+title: Structs, enums and pattern matching
+level: intermediate
+summary: Structs with impl blocks and methods, associated functions, derive, enums with data, Option, match and if let.
+lessons:
+  - id: rs-structs
+    kind: lesson
+    title: Structs and methods
+    objective: Group data in structs and add methods and associated functions with impl.
+    minutes: 16
+    body: |
+      ```rust
+      #[derive(Debug, Clone, PartialEq)]       // auto-generate {:?} printing, clone() and ==
+      struct Rectangle {
+          width: f64,
+          height: f64,
+      }
+
+      impl Rectangle {
+          fn new(width: f64, height: f64) -> Self {      // associated function (no self): Rectangle::new(..)
+              Rectangle { width, height }                 // field init shorthand
+          }
+
+          fn square(side: f64) -> Self {
+              Self { width: side, height: side }
+          }
+
+          fn area(&self) -> f64 {                          // method: borrows self immutably
+              self.width * self.height
+          }
+
+          fn scale(&mut self, factor: f64) {               // method that changes self
+              self.width *= factor;
+              self.height *= factor;
+          }
+      }
+
+      let mut r = Rectangle::new(3.0, 4.0);
+      r.scale(2.0);
+      println!("{:?} area {}", r, r.area());
+      ```
+
+      - `&self` reads, `&mut self` modifies, and `self` takes ownership (consuming the value).
+      - Struct update syntax copies the rest of the fields: `Rectangle { width: 1.0, ..r }`.
+      - Tuple structs give a type a name without field names: `struct Meters(f64);`.
+      - Fields are private outside their module unless marked `pub`.
+    example:
+      code: |
+        #[derive(Debug)]
+        struct Account {
+            owner: String,
+            balance: f64,
+        }
+
+        impl Account {
+            fn new(owner: &str) -> Self {
+                Account { owner: owner.to_string(), balance: 0.0 }
+            }
+
+            fn deposit(&mut self, amount: f64) -> Result<(), String> {
+                if amount <= 0.0 {
+                    return Err(format!("invalid amount {amount}"));
+                }
+                self.balance += amount;
+                Ok(())
+            }
+
+            fn summary(&self) -> String {
+                format!("{}: {:.2}", self.owner, self.balance)
+            }
+        }
+
+        struct Celsius(f64);
+
+        fn main() {
+            let mut acct = Account::new("Ada");
+            acct.deposit(50.0).unwrap();
+            if let Err(e) = acct.deposit(-5.0) {
+                println!("error: {e}");
+            }
+            println!("{}", acct.summary());
+            println!("{:?}", acct);
+            let t = Celsius(21.5);
+            println!("{}°F", t.0 * 9.0 / 5.0 + 32.0);
+        }
+    exercise:
+      prompt: |
+        Write a struct `Cart` holding a `Vec<(String, u32, f64)>` of (item, quantity, unit price) with:
+
+        - `fn new() -> Self`
+        - `fn add(&mut self, item: &str, qty: u32, price: f64)` — if the item is already there, increase its quantity (keep the first price)
+        - `fn remove(&mut self, item: &str, qty: u32) -> bool` — false (no change) if there aren't enough; removes the line at 0
+        - `fn total(&self) -> f64`
+        - `fn item_count(&self) -> u32` — total quantity
+      starter: |
+        // Your struct and impl here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Cart
+          code: |
+            let mut cart = Cart::new();
+            cart.add("apple", 3, 0.5);
+            cart.add("pear", 1, 0.75);
+            cart.add("apple", 1, 9.99);
+            verify(cart.item_count() == 5 && (cart.total() - 2.75).abs() < 1e-9, &format!("count {} total {}", cart.item_count(), cart.total()));
+            verify(cart.remove("apple", 2) && cart.item_count() == 3, "removing 2 apples");
+            verify(!cart.remove("pear", 5) && cart.item_count() == 3, "removing too many fails");
+            verify(cart.remove("pear", 1) && cart.item_count() == 2 && (cart.total() - 1.0).abs() < 1e-9, "a line at 0 disappears");
+      hints:
+        - "add: `if let Some(line) = self.lines.iter_mut().find(|l| l.0 == item) { line.1 += qty; } else { self.lines.push((item.to_string(), qty, price)); }`"
+        - "remove: find the position with `iter().position(...)`, check the quantity, then reduce it or `self.lines.remove(pos)`."
+      solution: |
+        struct Cart {
+            lines: Vec<(String, u32, f64)>,
+        }
+
+        impl Cart {
+            fn new() -> Self {
+                Cart { lines: Vec::new() }
+            }
+
+            fn add(&mut self, item: &str, qty: u32, price: f64) {
+                if let Some(line) = self.lines.iter_mut().find(|l| l.0 == item) {
+                    line.1 += qty;
+                } else {
+                    self.lines.push((item.to_string(), qty, price));
+                }
+            }
+
+            fn remove(&mut self, item: &str, qty: u32) -> bool {
+                let Some(pos) = self.lines.iter().position(|l| l.0 == item) else {
+                    return false;
+                };
+                if self.lines[pos].1 < qty {
+                    return false;
+                }
+                self.lines[pos].1 -= qty;
+                if self.lines[pos].1 == 0 {
+                    self.lines.remove(pos);
+                }
+                true
+            }
+
+            fn total(&self) -> f64 {
+                self.lines.iter().map(|(_, q, p)| *q as f64 * p).sum()
+            }
+
+            fn item_count(&self) -> u32 {
+                self.lines.iter().map(|l| l.1).sum()
+            }
+        }
+
+        fn main() {
+            let mut c = Cart::new();
+            c.add("tea", 2, 3.5);
+            println!("{} {}", c.item_count(), c.total());
+        }
+      wrong:
+        - |
+          struct Cart { lines: Vec<(String, u32, f64)> }
+          impl Cart {
+              fn new() -> Self { Cart { lines: Vec::new() } }
+              fn add(&mut self, item: &str, qty: u32, price: f64) { self.lines.push((item.to_string(), qty, price)); }
+              fn remove(&mut self, item: &str, qty: u32) -> bool { true }
+              fn total(&self) -> f64 { self.lines.iter().map(|l| l.2).sum() }
+              fn item_count(&self) -> u32 { self.lines.len() as u32 }
+          }
+          fn main() {}
+
+  - id: rs-enums
+    kind: lesson
+    title: Enums, Option and match
+    objective: Model alternatives with enums that carry data, and handle them with match and if let.
+    minutes: 17
+    body: |
+      An **enum** is a type that is exactly one of several **variants** — and each variant can carry its own data:
+
+      ```rust
+      #[derive(Debug)]
+      enum Shape {
+          Circle { radius: f64 },
+          Rectangle { width: f64, height: f64 },
+          Triangle(f64, f64, f64),
+      }
+
+      impl Shape {
+          fn area(&self) -> f64 {
+              match self {
+                  Shape::Circle { radius } => std::f64::consts::PI * radius * radius,
+                  Shape::Rectangle { width, height } => width * height,
+                  Shape::Triangle(a, b, c) => {
+                      let s = (a + b + c) / 2.0;
+                      (s * (s - a) * (s - b) * (s - c)).sqrt()
+                  }
+              }
+          }
+      }
+      ```
+
+      `match` must handle every variant, so adding a new variant makes the compiler show you every place that needs updating.
+
+      **Option** is Rust's replacement for null — a built-in enum:
+
+      ```rust
+      enum Option<T> { Some(T), None }
+      ```
+
+      ```rust
+      let first: Option<&i32> = numbers.first();
+      match first {
+          Some(n) => println!("first is {n}"),
+          None => println!("empty"),
+      }
+      if let Some(n) = first { ... }                  // when you only care about one case
+      let n = first.copied().unwrap_or(0);            // a default
+      let doubled = first.map(|n| n * 2);             // transform inside the Option
+      ```
+
+      Because absence is part of the type, you can't forget to handle it.
+    example:
+      code: |
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        enum Light {
+            Red,
+            Amber,
+            Green,
+        }
+
+        impl Light {
+            fn next(self) -> Light {
+                match self {
+                    Light::Red => Light::Green,
+                    Light::Green => Light::Amber,
+                    Light::Amber => Light::Red,
+                }
+            }
+        }
+
+        enum Command {
+            Move { x: i32, y: i32 },
+            Say(String),
+            Quit,
+        }
+
+        fn run(cmd: &Command) -> String {
+            match cmd {
+                Command::Move { x, y } if *x == 0 && *y == 0 => "stay".to_string(),
+                Command::Move { x, y } => format!("move to ({x}, {y})"),
+                Command::Say(text) => format!("say '{text}'"),
+                Command::Quit => "quit".to_string(),
+            }
+        }
+
+        fn main() {
+            let mut light = Light::Red;
+            for _ in 0..4 {
+                print!("{:?} ", light);
+                light = light.next();
+            }
+            println!();
+            for c in [Command::Move { x: 0, y: 0 }, Command::Move { x: 2, y: 5 }, Command::Say("hi".into()), Command::Quit] {
+                println!("{}", run(&c));
+            }
+            let scores = vec![12, 7, 30];
+            println!("{:?} {:?}", scores.iter().max(), Vec::<i32>::new().iter().max());
+            if let Some(best) = scores.iter().max() {
+                println!("best {best}");
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `enum Payment { Card { last4: String }, Voucher { code: String, value: u32 }, Cash }`
+        - `fn describe(p: &Payment) -> String` — `card ending 1234`, `voucher SAVE worth 20`, `cash`
+        - `fn find_voucher<'a>(payments: &'a [Payment], code: &str) -> Option<&'a Payment>` — the voucher with that code
+        - `fn voucher_total(payments: &[Payment]) -> u32` — the sum of all voucher values
+      starter: |
+        // Your enum and functions here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Payments
+          code: |
+            let ps = vec![
+                Payment::Card { last4: "1234".to_string() },
+                Payment::Voucher { code: "SAVE".to_string(), value: 20 },
+                Payment::Cash,
+                Payment::Voucher { code: "GIFT".to_string(), value: 15 },
+            ];
+            verify(describe(&ps[0]) == "card ending 1234" && describe(&ps[1]) == "voucher SAVE worth 20" && describe(&ps[2]) == "cash", "describe");
+            verify(find_voucher(&ps, "GIFT").map(describe) == Some("voucher GIFT worth 15".to_string()), "find_voucher");
+            verify(find_voucher(&ps, "NOPE").is_none(), "missing voucher");
+            verify(voucher_total(&ps) == 35, "voucher_total");
+      hints:
+        - "describe: `match p { Payment::Card { last4 } => format!(\"card ending {last4}\"), ... }`"
+        - "find_voucher: `payments.iter().find(|p| matches!(p, Payment::Voucher { code: c, .. } if c == code))`"
+      solution: |
+        enum Payment {
+            Card { last4: String },
+            Voucher { code: String, value: u32 },
+            Cash,
+        }
+
+        fn describe(p: &Payment) -> String {
+            match p {
+                Payment::Card { last4 } => format!("card ending {last4}"),
+                Payment::Voucher { code, value } => format!("voucher {code} worth {value}"),
+                Payment::Cash => "cash".to_string(),
+            }
+        }
+
+        fn find_voucher<'a>(payments: &'a [Payment], code: &str) -> Option<&'a Payment> {
+            payments
+                .iter()
+                .find(|p| matches!(p, Payment::Voucher { code: c, .. } if c == code))
+        }
+
+        fn voucher_total(payments: &[Payment]) -> u32 {
+            let mut total = 0;
+            for p in payments {
+                if let Payment::Voucher { value, .. } = p {
+                    total += value;
+                }
+            }
+            total
+        }
+
+        fn main() {
+            println!("{}", describe(&Payment::Cash));
+        }
+      wrong:
+        - |
+          enum Payment { Card { last4: String }, Voucher { code: String, value: u32 }, Cash }
+          fn describe(p: &Payment) -> String {
+              match p { Payment::Card { .. } => "card".to_string(), Payment::Voucher { code, .. } => code.clone(), Payment::Cash => "cash".to_string() }
+          }
+          fn find_voucher<'a>(payments: &'a [Payment], code: &str) -> Option<&'a Payment> { payments.first() }
+          fn voucher_total(payments: &[Payment]) -> u32 { 0 }
+          fn main() {}
+
+  - id: rs-quiz-structs
+    kind: quiz
+    title: "Quiz: structs and enums"
+    objective: Check your understanding of structs, enums and matching.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `&mut self` in a method mean?"
+        choices: ["The method takes ownership", "The method can modify the struct", "The method is static", "self is optional"]
+        answer: 1
+        explain: "&self only reads; self consumes."
+      - q: "How do you call an associated function `new` on Rectangle?"
+        choices: ["Rectangle.new()", "Rectangle::new()", "new Rectangle()", "rect.new()"]
+        answer: 1
+        explain: "Associated functions have no self parameter."
+      - q: "What replaces null in Rust?"
+        choices: ["nil", "Option<T> with Some and None", "0", "Result"]
+        answer: 1
+        explain: "You can't use the value without handling None."
+      - q: "What does #[derive(Debug)] give you?"
+        choices: ["A debugger", "The ability to print with {:?}", "Faster code", "Clone"]
+        answer: 1
+        explain: "Derive generates trait implementations."
+      - q: "When is `if let` better than match?"
+        choices: ["Never", "When you only care about one pattern", "When matching numbers", "For enums without data"]
+        answer: 1
+        explain: "It ignores the other cases."

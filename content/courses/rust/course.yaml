@@ -1,0 +1,16 @@
+id: rust
+language: rust
+title: Rust Programming
+description: Learn Rust, the fast, memory-safe systems language — variables and types, control flow, ownership and borrowing, structs and enums with pattern matching, Vec and HashMap, error handling with Result, traits and generics, closures and iterators, lifetimes, modules and files — ending with complete projects, all compiled by the real Rust compiler.
+outcomes:
+  - Write Rust programs with confidence and read compiler errors as helpful guidance
+  - Understand ownership, borrowing and lifetimes — and why they make Rust safe
+  - Model data with structs and enums and handle every case with match
+  - Handle errors explicitly with Option, Result and the ? operator
+  - Write generic, reusable code with traits, closures and iterators
+  - Build complete multi-module programs such as an inventory manager and a text analyser
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-ownership.yaml
+  - 04-structs-enums.yaml

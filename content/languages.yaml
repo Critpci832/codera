@@ -83,8 +83,6 @@
 - id: rust
   name: Rust
   status: development
-  runtime: null
-  editor: text
   color: "#DEA584"
   abbr: Rs
   tagline: Fast, memory-safe systems programming
@@ -98,6 +96,9 @@
     - { level: intermediate, title: Collections and traits, topics: [Vec, HashMap, String vs &str, traits, generics, iterators] }
     - { level: advanced, title: Lifetimes and smart pointers, topics: [lifetime annotations, Box, Rc, RefCell, error types] }
     - { level: advanced, title: "Project: command-line text tool", topics: [modules, cargo test, file I/O, argument parsing] }
+  runtime: rust
+  editor: rust
+  courseId: rust
 
 - id: c
   name: C

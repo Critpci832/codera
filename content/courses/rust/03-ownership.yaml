@@ -1,0 +1,339 @@
+id: rust-ownership
+title: Ownership and borrowing
+level: intermediate
+summary: The ownership rules, moves and Copy types, clone, references and borrowing rules, mutable references, and slices.
+lessons:
+  - id: rs-ownership
+    kind: lesson
+    title: Ownership and moves
+    objective: Understand the three ownership rules, moves, Copy types and clone.
+    minutes: 16
+    body: |
+      Ownership is how Rust manages memory **without a garbage collector** and without manual `free`. Three rules:
+
+      1. Every value has one **owner** (a variable).
+      2. There can be only **one owner at a time**.
+      3. When the owner goes out of scope, the value is **dropped** (its memory is freed).
+
+      Assigning or passing a heap value like a `String` or `Vec` **moves** it — ownership transfers, and the old variable can no longer be used:
+
+      ```rust
+      let a = String::from("hello");
+      let b = a;                 // a is moved into b
+      // println!("{a}");        // error: borrow of moved value: `a`
+
+      fn take(s: String) { }     // the function takes ownership
+      take(b);                   // b is moved; it's dropped when take() ends
+      ```
+
+      Simple values stored entirely on the stack — integers, floats, `bool`, `char`, and tuples/arrays of them — are **Copy**: assigning copies them, and the original stays usable.
+
+      To deliberately duplicate heap data, call `.clone()` (it costs a real copy):
+
+      ```rust
+      let a = String::from("hello");
+      let b = a.clone();         // both a and b are usable
+      ```
+
+      Functions can give ownership back by returning the value. But passing ownership in and out everywhere is clumsy — that's what **borrowing** (next lesson) solves.
+    example:
+      code: |
+        fn make_greeting(name: &str) -> String {
+            format!("Hello, {name}!")              // ownership of the new String moves to the caller
+        }
+
+        fn consume(s: String) -> usize {
+            s.len()                                // s is dropped at the end of this function
+        }
+
+        fn main() {
+            let x = 5;
+            let y = x;                             // i32 is Copy
+            println!("{x} {y}");
+
+            let s1 = make_greeting("Ada");
+            let s2 = s1.clone();                   // a deep copy
+            let n = consume(s1);                   // s1 is moved
+            println!("{n} {s2}");
+
+            let v = vec![1, 2, 3];
+            let w = v;                             // the Vec moves
+            println!("{:?}", w);
+
+            {
+                let temp = String::from("scoped");
+                println!("{temp}");
+            }                                      // temp is dropped here
+        }
+    exercise:
+      prompt: |
+        This code doesn't compile because of ownership problems. Without changing the **function signatures**, fix `main` (using `.clone()` where needed, or by reordering) so it prints:
+
+        ```
+        Report for Q3 (12 chars)
+        Archived: Q3
+        Shouting: Q3 RESULTS
+        Original: Q3 results
+        ```
+      starter: |
+        fn describe(title: String) -> String {
+            format!("Report for {} ({} chars)", &title[..2], title.len() + 2)
+        }
+
+        fn archive(title: String) -> String {
+            format!("Archived: {}", &title[..2])
+        }
+
+        fn shout(title: String) -> String {
+            format!("Shouting: {}", title.to_uppercase())
+        }
+
+        fn main() {
+            let title = String::from("Q3 results");
+            println!("{}", describe(title));
+            println!("{}", archive(title));
+            println!("{}", shout(title));
+            println!("Original: {}", title);
+        }
+      checks:
+        - { type: output, name: Compiles and prints, expect: "Report for Q3 (12 chars)\nArchived: Q3\nShouting: Q3 RESULTS\nOriginal: Q3 results" }
+        - { type: source, name: Keeps the signatures, pattern: "fn describe\\(title: String\\)[\\s\\S]*fn archive\\(title: String\\)[\\s\\S]*fn shout\\(title: String\\)", message: "Don't change the function signatures — fix main instead." }
+      hints:
+        - "Each function takes ownership, so after the first call `title` is gone. Pass a copy: `describe(title.clone())`."
+        - "Clone for every call except the last use — the final `println!` still needs `title`, so all three calls need clones."
+      solution: |
+        fn describe(title: String) -> String {
+            format!("Report for {} ({} chars)", &title[..2], title.len() + 2)
+        }
+
+        fn archive(title: String) -> String {
+            format!("Archived: {}", &title[..2])
+        }
+
+        fn shout(title: String) -> String {
+            format!("Shouting: {}", title.to_uppercase())
+        }
+
+        fn main() {
+            let title = String::from("Q3 results");
+            println!("{}", describe(title.clone()));
+            println!("{}", archive(title.clone()));
+            println!("{}", shout(title.clone()));
+            println!("Original: {}", title);
+        }
+
+  - id: rs-borrowing
+    kind: lesson
+    title: References and borrowing
+    objective: Pass data by reference, change it through &mut, and follow the borrowing rules.
+    minutes: 17
+    body: |
+      A **reference** lets you use a value without taking ownership — called **borrowing**:
+
+      ```rust
+      fn length(s: &String) -> usize { s.len() }    // borrows; the caller keeps ownership
+
+      let name = String::from("Ada");
+      let n = length(&name);                        // & creates a reference
+      println!("{name} has {n} letters");           // name is still usable
+      ```
+
+      To change borrowed data, use a **mutable reference**:
+
+      ```rust
+      fn add_exclamation(s: &mut String) { s.push('!'); }
+
+      let mut greeting = String::from("hi");
+      add_exclamation(&mut greeting);
+      ```
+
+      **The borrowing rules** (checked by the compiler's *borrow checker*):
+
+      - At any time you can have **either** one mutable reference **or** any number of immutable references — not both.
+      - References must always be **valid** — you can't keep a reference to something that has been dropped.
+
+      These rules make data races and dangling pointers impossible. If the compiler rejects your borrows, the usual fixes are: shorten how long a reference is used, clone, or restructure so one part of the code owns the data.
+
+      Use `*` to read or write through a reference to a simple value: `*count += 1`.
+    example:
+      code: |
+        fn total(prices: &[f64]) -> f64 {
+            prices.iter().sum()
+        }
+
+        fn apply_discount(prices: &mut Vec<f64>, percent: f64) {
+            for p in prices.iter_mut() {
+                *p *= 1.0 - percent / 100.0;
+            }
+        }
+
+        fn longest<'a>(a: &'a str, b: &'a str) -> &'a str {
+            if a.len() >= b.len() { a } else { b }
+        }
+
+        fn main() {
+            let mut prices = vec![10.0, 25.0, 40.0];
+            println!("total {:.2}", total(&prices));
+            apply_discount(&mut prices, 10.0);
+            println!("after discount {:?} total {:.2}", prices, total(&prices));
+
+            let mut count = 0;
+            {
+                let c = &mut count;
+                *c += 5;
+            }
+            println!("count {count}");
+
+            let r1 = &prices;
+            let r2 = &prices;
+            println!("{} {}", r1.len(), r2.len());
+            println!("{}", longest("borrow", "checker"));
+        }
+    exercise:
+      prompt: |
+        Write these functions **without** taking ownership or cloning:
+
+        - `fn word_count(text: &str) -> usize`
+        - `fn longest_word(text: &str) -> &str` — the first of the longest words (an empty string if there are none)
+        - `fn capitalise_all(words: &mut Vec<String>)` — upper-cases the first letter of every word, in place
+        - `fn add_suffix(items: &mut [String], suffix: &str)` — appends `suffix` to every item, in place
+      starter: |
+        // Your functions here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Borrowing
+          code: |
+            let text = String::from("the quick brownish fox jumped");
+            verify(word_count(&text) == 5 && word_count("") == 0, "word_count");
+            verify(longest_word(&text) == "brownish" && longest_word("  ") == "", "longest_word");
+            let mut words = vec!["ada".to_string(), "bo".to_string(), "".to_string()];
+            capitalise_all(&mut words);
+            verify(words == vec!["Ada", "Bo", ""], &format!("capitalise_all: {:?}", words));
+            let mut items = vec!["a".to_string(), "b".to_string()];
+            add_suffix(&mut items, ".txt");
+            verify(items == vec!["a.txt", "b.txt"], "add_suffix");
+            verify(text.len() == 29, "the original text is still usable");
+        - { type: source, name: No clone, pattern: "\\.clone\\(\\)", absent: true, message: "Solve it with references instead of clone()." }
+      hints:
+        - "longest_word: loop over `text.split_whitespace()` keeping the best `&str` so far; only replace it when a word is strictly longer."
+        - "capitalise_all: `for w in words.iter_mut() { if let Some(first) = w.chars().next() { *w = first.to_uppercase().collect::<String>() + &w[first.len_utf8()..]; } }`"
+      solution: |
+        fn word_count(text: &str) -> usize {
+            text.split_whitespace().count()
+        }
+
+        fn longest_word(text: &str) -> &str {
+            let mut best = "";
+            for word in text.split_whitespace() {
+                if word.len() > best.len() {
+                    best = word;
+                }
+            }
+            best
+        }
+
+        fn capitalise_all(words: &mut Vec<String>) {
+            for w in words.iter_mut() {
+                if let Some(first) = w.chars().next() {
+                    let rest = &w[first.len_utf8()..];
+                    *w = first.to_uppercase().collect::<String>() + rest;
+                }
+            }
+        }
+
+        fn add_suffix(items: &mut [String], suffix: &str) {
+            for item in items.iter_mut() {
+                item.push_str(suffix);
+            }
+        }
+
+        fn main() {
+            let mut v = vec!["rust".to_string()];
+            capitalise_all(&mut v);
+            println!("{:?}", v);
+        }
+      wrong:
+        - |
+          fn word_count(text: &str) -> usize { text.split(' ').count() }
+          fn longest_word(text: &str) -> &str { text.split_whitespace().next().unwrap_or("") }
+          fn capitalise_all(words: &mut Vec<String>) {}
+          fn add_suffix(items: &mut [String], suffix: &str) {}
+          fn main() {}
+
+  - id: rs-predict-ownership
+    kind: predict
+    title: "Predict: ownership"
+    objective: Trace moves, copies, clones and mutable borrows.
+    minutes: 7
+    body: This program compiles — predict each line.
+    predict:
+      code: |
+        fn push_twice(v: &mut Vec<i32>, x: i32) {
+            v.push(x);
+            v.push(x);
+        }
+
+        fn take_len(s: String) -> usize {
+            s.len()
+        }
+
+        fn main() {
+            let a = 10;
+            let mut b = a;
+            b += 1;
+            println!("{a} {b}");
+
+            let s = String::from("rust");
+            let t = s.clone();
+            let n = take_len(s);
+            println!("{n} {t}");
+
+            let mut v = vec![1];
+            push_twice(&mut v, 7);
+            let first = &v[0];
+            println!("{:?} {first}", v);
+
+            let mut text = String::from("hi");
+            {
+                let r = &mut text;
+                r.push_str(" there");
+            }
+            text.push('!');
+            println!("{text} {}", text.len());
+        }
+      explain: |
+        - Integers are Copy, so changing `b` leaves `a` alone: **10 11**.
+        - `t` is an independent clone; `s` is moved into `take_len`: **4 rust**.
+        - Two 7s are pushed through the mutable reference: **[1, 7, 7] 1**.
+        - The mutable borrow ends with its block, so `text` can be changed again: **hi there! 9**.
+
+  - id: rs-quiz-ownership
+    kind: quiz
+    title: "Quiz: ownership and borrowing"
+    objective: Check your understanding of ownership.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What happens to `a` after `let b = a;` when a is a String?"
+        choices: ["Both are usable", "a is moved and can't be used", "a is cloned", "b is a reference"]
+        answer: 1
+        explain: "Use a.clone() to keep both."
+      - q: "Why is `let y = x;` fine for an i32 x?"
+        choices: ["It's a reference", "i32 is Copy, so it's copied", "x is moved but still usable", "Integers have no owner"]
+        answer: 1
+        explain: "Copy types live entirely on the stack."
+      - q: "What do the borrowing rules allow at one time?"
+        choices: ["Any number of mutable references", "One mutable reference OR any number of immutable ones", "One reference of any kind", "No limits"]
+        answer: 1
+        explain: "That rules out data races."
+      - q: "When is a value dropped?"
+        choices: ["When the program ends", "When its owner goes out of scope", "When you call free", "When the garbage collector runs"]
+        answer: 1
+        explain: "Rust has no garbage collector."
+      - q: "How should a function that only reads a string declare its parameter?"
+        choices: ["s: String", "s: &str", "s: &mut String", "s: Box<String>"]
+        answer: 1
+        explain: "&str accepts both String and string literals."

@@ -1,0 +1,470 @@
+id: rust-basics
+title: Rust basics
+level: beginner
+summary: println! and format strings, variables, mutability and shadowing, scalar types, String and &str, and reading input.
+lessons:
+  - id: rs-hello
+    kind: lesson
+    title: Hello, Rust
+    objective: Write, compile and run your first Rust program.
+    minutes: 9
+    body: |
+      Rust is a systems language that's as fast as C and C++ but **memory-safe**: the compiler prevents whole classes of crashes and security bugs before your program ever runs. It's used in Firefox, Windows, Linux, Android, Discord and Cloudflare. CODERA compiles your code with the real Rust compiler (`rustc`).
+
+      ```rust
+      fn main() {
+          println!("Hello, world!");
+      }
+      ```
+
+      - `fn main()` is where the program starts.
+      - `println!` ends with `!` because it's a **macro**, not a function — macros can take a variable number of arguments.
+      - Statements end with `;`. Blocks use `{ }`. Indentation is four spaces by convention.
+      - `{}` inside the string is a placeholder: `println!("{} + {} = {}", 2, 3, 2 + 3);` — or put names inside: `println!("{name}")`.
+
+      Rust's compiler is famously helpful: when something's wrong it explains why and often suggests the fix. Read its messages carefully.
+    example:
+      code: |
+        fn main() {
+            println!("Hello, world!");
+            println!("{} + {} = {}", 2, 3, 2 + 3);
+            let language = "Rust";
+            println!("I'm learning {language}!");
+            print!("Same ");
+            println!("line");
+            println!("{:>8}|{:<6}|{:^7}|", "right", "left", "mid");
+            println!("{:.2} {:05}", 3.14159, 42);
+        }
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from Rust!
+        7 x 6 = 42
+        ```
+
+        Let Rust calculate the 42 with a `{}` placeholder.
+      starter: |
+        fn main() {
+            // Your code here
+        }
+      checks:
+        - { type: output, name: Prints both lines, expect: "Hello from Rust!\n7 x 6 = 42" }
+        - { type: source, name: Calculates 7 * 6, pattern: "7\\s*\\*\\s*6", message: "Let Rust calculate 7 * 6." }
+      hints:
+        - "`println!(\"Hello from Rust!\");`"
+        - "`println!(\"7 x 6 = {}\", 7 * 6);`"
+      solution: |
+        fn main() {
+            println!("Hello from Rust!");
+            println!("7 x 6 = {}", 7 * 6);
+        }
+      wrong:
+        - |
+          fn main() {
+              println!("Hello from Rust!");
+              println!("7 x 6 = 42");
+          }
+
+  - id: rs-variables
+    kind: lesson
+    title: Variables, mutability and types
+    objective: Declare variables, understand immutability and shadowing, and use Rust's number types.
+    minutes: 15
+    body: |
+      Variables are **immutable by default**:
+
+      ```rust
+      let score = 10;
+      // score = 11;          // error: cannot assign twice to immutable variable
+      let mut lives = 3;      // mut makes it changeable
+      lives -= 1;
+      ```
+
+      **Shadowing** declares a new variable with the same name — useful for transforming a value:
+
+      ```rust
+      let input = "42";
+      let input: i32 = input.parse().unwrap();   // a new variable, a new type
+      ```
+
+      Rust infers types, but every value has a fixed type:
+
+      | Type | Meaning |
+      |---|---|
+      | `i32`, `i64`, `u8`, `u32`, `usize`… | signed (`i`) and unsigned (`u`) integers of a given size; `usize` is for indexes and lengths |
+      | `f64`, `f32` | floating point |
+      | `bool` | `true` / `false` |
+      | `char` | one Unicode character: `'é'` |
+
+      There are **no automatic conversions** between number types — convert with `as`: `let avg = total as f64 / count as f64;`.
+
+      Integer division truncates (`7 / 2` is 3). Integer **overflow** is caught: in debug builds, `255u8 + 1` crashes the program instead of silently wrapping. Use `checked_add`, `wrapping_add` or `saturating_add` when you want to handle it.
+
+      Constants: `const MAX_POINTS: u32 = 100_000;`.
+    example:
+      code: |
+        const VAT: f64 = 0.2;
+
+        fn main() {
+            let item = "Keyboard";
+            let quantity: u32 = 3;
+            let price = 24.5;
+            let total = quantity as f64 * price * (1.0 + VAT);
+            println!("{item} x{quantity} = {total:.2}");
+
+            let mut balance = 100;
+            balance -= 30;
+            println!("balance {balance}");
+
+            let spaces = "   ";
+            let spaces = spaces.len();
+            println!("{spaces} spaces");
+
+            println!("{} {} {}", 7 / 2, 7 % 2, 7.0 / 2.0);
+            let small: u8 = 250;
+            println!("{:?} {} {}", small.checked_add(10), small.wrapping_add(10), small.saturating_add(10));
+            println!("{}", i32::MAX);
+        }
+    exercise:
+      prompt: |
+        Declare `city = "Lima"`, `population: u64 = 10_000_000` and `area = 2672.3`, and a **mutable** `visitors` starting at 0 that you increase by 1500 twice. Print:
+
+        ```
+        Lima has 10000000 people
+        Density: 3742.1 per km2
+        Visitors: 3000
+        ```
+
+        Format the density with `{:.1}`.
+      starter: |
+        fn main() {
+            // Your code here
+        }
+      checks:
+        - { type: output, name: Prints the summary, expect: "Lima has 10000000 people\nDensity: 3742.1 per km2\nVisitors: 3000" }
+        - { type: source, name: Uses let mut, pattern: "let\\s+mut\\s+visitors", message: "visitors changes, so declare it with let mut." }
+      hints:
+        - "Convert before dividing: `population as f64 / area`."
+        - "`println!(\"Density: {:.1} per km2\", population as f64 / area);`"
+      solution: |
+        fn main() {
+            let city = "Lima";
+            let population: u64 = 10_000_000;
+            let area = 2672.3;
+            let mut visitors = 0;
+            visitors += 1500;
+            visitors += 1500;
+            println!("{city} has {population} people");
+            println!("Density: {:.1} per km2", population as f64 / area);
+            println!("Visitors: {visitors}");
+        }
+      wrong:
+        - |
+          fn main() {
+              let city = "Lima";
+              let population: u64 = 10_000_000;
+              let area = 2672.3;
+              let mut visitors = 0;
+              visitors += 1500;
+              println!("{city} has {population} people");
+              println!("Density: {:.1} per km2", population as f64 / area);
+              println!("Visitors: {visitors}");
+          }
+
+  - id: rs-strings
+    kind: lesson
+    title: String and &str
+    objective: Tell owned Strings from borrowed &str slices and use common string methods.
+    minutes: 15
+    body: |
+      Rust has two main string types:
+
+      - `&str` — a borrowed **string slice**: a view into text stored somewhere else. String literals like `"hello"` are `&str`.
+      - `String` — an **owned**, growable string on the heap.
+
+      ```rust
+      let greeting: &str = "hello";
+      let mut name = String::from("Ada");    // or "Ada".to_string()
+      name.push_str(" Lovelace");
+      name.push('!');
+      let full = format!("{greeting}, {name}");   // format! builds a String
+      let view: &str = &name;                // a String can be borrowed as &str
+      ```
+
+      Common methods (most work on both):
+
+      ```rust
+      s.len()                  // length in BYTES
+      s.chars().count()        // length in characters
+      s.to_uppercase(); s.to_lowercase(); s.trim()
+      s.contains("Ada"); s.starts_with("A"); s.ends_with("!")
+      s.replace("a", "o"); s.split(' '); s.split_whitespace()
+      s.chars().rev().collect::<String>()   // reverse
+      &s[0..3]                 // a slice by byte range (must fall on character boundaries)
+      s.parse::<i32>()         // text to number (returns a Result)
+      ```
+
+      Functions usually **take `&str`** (so they accept both kinds) and **return `String`** when they build new text.
+    example:
+      code: |
+        fn shout(text: &str) -> String {
+            format!("{}!", text.to_uppercase())
+        }
+
+        fn main() {
+            let title = "  the rust way  ".trim();
+            let words: Vec<&str> = title.split_whitespace().collect();
+            println!("{} words: {:?}", words.len(), words);
+
+            let mut owned = String::from(title);
+            owned.push_str(" (2nd edition)");
+            println!("{owned}");
+            println!("{}", shout(title));
+            println!("{}", shout(&owned));
+
+            let reversed: String = "racecar".chars().rev().collect();
+            println!("palindrome? {}", reversed == "racecar");
+            println!("{} bytes, {} chars", "héllo".len(), "héllo".chars().count());
+            println!("{}", &title[4..8]);
+        }
+    exercise:
+      prompt: |
+        Write these functions (above `main`):
+
+        - `fn initials(name: &str) -> String` — `"ada king lovelace"` → `"A.K.L."` (extra spaces ignored)
+        - `fn is_palindrome(s: &str) -> bool` — ignoring case and anything that isn't a letter or digit (`char::is_alphanumeric`)
+        - `fn mask_card(number: &str) -> String` — keep the last 4 characters and replace the rest with `*`; 4 characters or fewer are returned unchanged
+      starter: |
+        // Your functions here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: initials
+          code: |
+            verify(initials("ada king lovelace") == "A.K.L.", &format!("initials(\"ada king lovelace\") should be A.K.L., got {}", initials("ada king lovelace")));
+            verify(initials("  grace   hopper ") == "G.H.", "extra spaces are ignored");
+        - type: test
+          name: is_palindrome and mask_card
+          code: |
+            verify(is_palindrome("Never odd or even!") && !is_palindrome("rustc"), "palindrome checks");
+            verify(mask_card("1234567812345678") == "************5678" && mask_card("123") == "123", "mask_card");
+      hints:
+        - "initials: loop over `name.split_whitespace()`, take `word.chars().next()`, and push its uppercase form plus `'.'` onto a `String`."
+        - "is_palindrome: `let clean: Vec<char> = s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect();` then compare it with its reverse."
+      solution: |
+        fn initials(name: &str) -> String {
+            let mut result = String::new();
+            for word in name.split_whitespace() {
+                if let Some(first) = word.chars().next() {
+                    result.extend(first.to_uppercase());
+                    result.push('.');
+                }
+            }
+            result
+        }
+
+        fn is_palindrome(s: &str) -> bool {
+            let clean: Vec<char> = s
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(|c| c.to_lowercase())
+                .collect();
+            clean.iter().eq(clean.iter().rev())
+        }
+
+        fn mask_card(number: &str) -> String {
+            let len = number.chars().count();
+            if len <= 4 {
+                return number.to_string();
+            }
+            let last: String = number.chars().skip(len - 4).collect();
+            "*".repeat(len - 4) + &last
+        }
+
+        fn main() {
+            println!("{}", initials("ada lovelace"));
+        }
+      wrong:
+        - |
+          fn initials(name: &str) -> String {
+              name.split(' ').map(|w| format!("{}.", &w[0..1])).collect()
+          }
+          fn is_palindrome(s: &str) -> bool { s.chars().eq(s.chars().rev()) }
+          fn mask_card(number: &str) -> String { format!("************{}", &number[number.len() - 4..]) }
+          fn main() {}
+
+  - id: rs-input
+    kind: lesson
+    title: Reading input
+    objective: Read lines from standard input and parse them, handling invalid input.
+    minutes: 13
+    body: |
+      ```rust
+      use std::io::{self, BufRead};
+
+      fn main() {
+          let stdin = io::stdin();
+          for line in stdin.lock().lines() {
+              let line = line.unwrap();          // each line is a Result (reading can fail)
+              // ...
+          }
+      }
+      ```
+
+      Or read one line into a buffer:
+
+      ```rust
+      let mut buf = String::new();
+      io::stdin().read_line(&mut buf).expect("failed to read");
+      let name = buf.trim();
+      ```
+
+      `parse` converts text and returns a **`Result`** — `Ok(value)` or `Err(error)` — because it can fail. Handle both with `match` or `if let`:
+
+      ```rust
+      match text.trim().parse::<i32>() {
+          Ok(n) => println!("got {n}"),
+          Err(_) => println!("not a number"),
+      }
+      if let Ok(n) = text.trim().parse::<i32>() { ... }
+      ```
+
+      `.unwrap()` takes the value out but **crashes** the program on `Err` — fine for quick experiments, but handle errors properly in real code.
+    example:
+      code: |
+        use std::io::{self, BufRead};
+
+        fn main() {
+            let stdin = io::stdin();
+            let mut lines = stdin.lock().lines();
+            let name = lines.next().unwrap().unwrap();
+            let age_text = lines.next().unwrap().unwrap();
+            match age_text.trim().parse::<u32>() {
+                Ok(age) => println!("{} will be {} next year", name.trim(), age + 1),
+                Err(e) => println!("'{}' is not a number ({e})", age_text.trim()),
+            }
+        }
+      stdin: "Grace\n85\n"
+    exercise:
+      prompt: |
+        Read every line. Lines that are whole numbers (`i64`) are scores; skip anything else. Print:
+
+        ```
+        Scores: 4
+        Best: 19
+        Average: 13.25
+        Skipped: 2
+        ```
+
+        With no valid scores, print only `Scores: 0` and `Skipped: N`. Format the average with `{:.2}`.
+      starter: |
+        use std::io::{self, BufRead};
+
+        fn main() {
+            // Your code here
+        }
+      checks:
+        - { type: output, name: Mixed input, stdin: "12\nabc\n19\n7\n\n15\n", expect: "Scores: 4\nBest: 19\nAverage: 13.25\nSkipped: 2" }
+        - { type: output, name: Nothing valid, stdin: "x\n", expect: "Scores: 0\nSkipped: 1" }
+      hints:
+        - "Collect valid numbers into `let mut scores: Vec<i64> = Vec::new();` with `scores.push(n)`."
+        - "`scores.iter().max()` gives an `Option<&i64>`; the average is `scores.iter().sum::<i64>() as f64 / scores.len() as f64`."
+      solution: |
+        use std::io::{self, BufRead};
+
+        fn main() {
+            let mut scores: Vec<i64> = Vec::new();
+            let mut skipped = 0;
+            for line in io::stdin().lock().lines() {
+                let line = line.unwrap();
+                match line.trim().parse::<i64>() {
+                    Ok(n) => scores.push(n),
+                    Err(_) => skipped += 1,
+                }
+            }
+            println!("Scores: {}", scores.len());
+            if let Some(best) = scores.iter().max() {
+                let average = scores.iter().sum::<i64>() as f64 / scores.len() as f64;
+                println!("Best: {best}");
+                println!("Average: {average:.2}");
+            }
+            println!("Skipped: {skipped}");
+        }
+      wrong:
+        - |
+          use std::io::{self, BufRead};
+
+          fn main() {
+              let mut scores: Vec<i64> = Vec::new();
+              for line in io::stdin().lock().lines() {
+                  scores.push(line.unwrap().trim().parse().unwrap_or(0));
+              }
+              println!("Scores: {}", scores.len());
+              println!("Best: {}", scores.iter().max().unwrap());
+          }
+
+  - id: rs-predict-basics
+    kind: predict
+    title: "Predict: types and formatting"
+    objective: Trace integer division, casting, shadowing and format strings.
+    minutes: 6
+    body: Predict every line before you run it.
+    predict:
+      code: |
+        fn main() {
+            println!("{} {} {}", 7 / 2, -7 / 2, 7 % 3);
+            println!("{}", 7 as f64 / 2.0);
+            let x = 5;
+            let x = x * 2;
+            {
+                let x = x + 1;
+                println!("inner {x}");
+            }
+            println!("outer {x}");
+            println!("{}", 3.99_f64 as i32);
+            println!("{}", 300_i32 as u8);
+            println!("[{:>5}] [{:<5}] [{:^5}]", "ab", "ab", "ab");
+            println!("{:.3} {:+} {:#x}", 1.0 / 3.0, 5, 255);
+            println!("{}", "héllo".len());
+        }
+      explain: |
+        - Integer division truncates towards zero: **3 -3 1**.
+        - **3.5**.
+        - Shadowing: x becomes 10; the inner block shadows it again: **inner 11**, then **outer 10** (the inner x is gone).
+        - `as` from float to int truncates: **3**.
+        - 300 doesn't fit in a u8, so `as` wraps it: 300 − 256 = **44**.
+        - Padding to 5: **[   ab] [ab   ] [ ab  ]** (centred text puts the extra space on the right).
+        - **0.333 +5 0xff**.
+        - `len` counts bytes, and é takes 2 bytes in UTF-8: **6**.
+
+  - id: rs-quiz-basics
+    kind: quiz
+    title: "Quiz: Rust basics"
+    objective: Check your understanding of Rust basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Why does `println!` have an exclamation mark?"
+        choices: ["It prints loudly", "It's a macro, not a function", "It's unsafe", "It returns an error"]
+        answer: 1
+        explain: "Macros like println!, format! and vec! expand into code at compile time."
+      - q: "How do you make a variable changeable?"
+        choices: ["var x = 1", "let mut x = 1", "let x = mut 1", "Variables are always changeable"]
+        answer: 1
+        explain: "Variables are immutable by default."
+      - q: "What's the difference between String and &str?"
+        choices: ["None", "String is owned and growable; &str is a borrowed view of text", "&str is mutable", "String can't hold Unicode"]
+        answer: 1
+        explain: "Functions usually take &str and return String."
+      - q: "How do you divide an i32 total by a usize count as decimals?"
+        choices: ["total / count", "total as f64 / count as f64", "f64(total / count)", "It's automatic"]
+        answer: 1
+        explain: "Rust never converts number types implicitly."
+      - q: "What does `\"42\".parse::<i32>()` return?"
+        choices: ["42", "Ok(42) — a Result", "Some(42)", "\"42\""]
+        answer: 1
+        explain: "Parsing can fail, so it returns a Result."

@@ -1,0 +1,367 @@
+id: rust-control
+title: Control flow and functions
+level: beginner
+summary: if as an expression, loop, while and for with ranges, functions with parameters and return values, expressions vs statements, and match on values.
+lessons:
+  - id: rs-if-loops
+    kind: lesson
+    title: if and loops
+    objective: Branch with if expressions and repeat with loop, while and for.
+    minutes: 14
+    body: |
+      `if` is an **expression** — it produces a value (so there's no ternary operator):
+
+      ```rust
+      let label = if score >= 50 { "pass" } else { "fail" };
+      ```
+
+      The condition must be a `bool` — Rust doesn't treat numbers as true/false.
+
+      Loops:
+
+      ```rust
+      for i in 1..=5 { }               // 1 to 5 inclusive (1..5 excludes 5)
+      for i in (1..=10).rev().step_by(3) { }
+      for (i, item) in items.iter().enumerate() { }
+      while balance < goal { balance *= 1.05; }
+      loop {                           // forever, until break
+          if done { break; }
+      }
+      let found = loop { break 42; };  // loop can return a value with break
+      ```
+
+      `continue` skips to the next iteration. Labels like `'outer: for ...` let `break 'outer;` leave nested loops.
+    example:
+      code: |
+        fn main() {
+            let mut sum = 0;
+            for i in 1..=100 {
+                if i % 3 != 0 && i % 5 != 0 {
+                    continue;
+                }
+                sum += i;
+            }
+            println!("Sum of multiples of 3 or 5: {sum}");
+
+            let mut balance = 1000.0;
+            let mut years = 0;
+            while balance < 2000.0 {
+                balance *= 1.07;
+                years += 1;
+            }
+            println!("Doubled after {years} years");
+
+            let mut n = 1;
+            let first_big_power = loop {
+                n *= 2;
+                if n > 1000 {
+                    break n;
+                }
+            };
+            println!("{first_big_power}");
+
+            for (i, lang) in ["Rust", "Go", "Zig"].iter().enumerate() {
+                println!("{}. {lang}", i + 1);
+            }
+            let parity = if sum % 2 == 0 { "even" } else { "odd" };
+            println!("{parity}");
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `fn is_prime(n: u64) -> bool`
+        - `fn collatz_steps(n: u64) -> u32` — steps to reach 1 (halve even numbers, `3n + 1` for odd)
+        - `fn fizz_buzz(n: u32) -> Vec<String>` — for 1..=n: `"Fizz"`, `"Buzz"`, `"FizzBuzz"` or the number
+      starter: |
+        // Your functions here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: is_prime and collatz_steps
+          code: |
+            verify(is_prime(2) && is_prime(97) && !is_prime(1) && !is_prime(91), "prime checks");
+            verify(collatz_steps(1) == 0 && collatz_steps(6) == 8 && collatz_steps(27) == 111, "collatz steps");
+        - type: test
+          name: fizz_buzz
+          code: |
+            verify(fizz_buzz(15).join(",") == "1,2,Fizz,4,Buzz,Fizz,7,8,Fizz,Buzz,11,Fizz,13,14,FizzBuzz", &format!("got {}", fizz_buzz(15).join(",")));
+      hints:
+        - "is_prime: `if n < 2 { return false; }` then `let mut d = 2; while d * d <= n { ... d += 1; } true`."
+        - "fizz_buzz: `(1..=n).map(|i| if i % 15 == 0 { \"FizzBuzz\".to_string() } else if ... { i.to_string() }).collect()`"
+      solution: |
+        fn is_prime(n: u64) -> bool {
+            if n < 2 {
+                return false;
+            }
+            let mut d = 2;
+            while d * d <= n {
+                if n % d == 0 {
+                    return false;
+                }
+                d += 1;
+            }
+            true
+        }
+
+        fn collatz_steps(mut n: u64) -> u32 {
+            let mut steps = 0;
+            while n != 1 {
+                n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 };
+                steps += 1;
+            }
+            steps
+        }
+
+        fn fizz_buzz(n: u32) -> Vec<String> {
+            let mut out = Vec::new();
+            for i in 1..=n {
+                out.push(if i % 15 == 0 {
+                    "FizzBuzz".to_string()
+                } else if i % 3 == 0 {
+                    "Fizz".to_string()
+                } else if i % 5 == 0 {
+                    "Buzz".to_string()
+                } else {
+                    i.to_string()
+                });
+            }
+            out
+        }
+
+        fn main() {
+            println!("{}", fizz_buzz(5).join(" "));
+        }
+      wrong:
+        - |
+          fn is_prime(n: u64) -> bool { for d in 2..n { if n % d == 0 { return false; } } true }
+          fn collatz_steps(mut n: u64) -> u32 { let mut s = 0; while n > 1 { n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 }; s += 1; } s + 1 }
+          fn fizz_buzz(n: u32) -> Vec<String> { (1..n).map(|i| i.to_string()).collect() }
+          fn main() {}
+
+  - id: rs-functions-match
+    kind: lesson
+    title: Functions, expressions and match
+    objective: Write functions that return values from expressions, and branch with match.
+    minutes: 15
+    body: |
+      ```rust
+      fn area(width: f64, height: f64) -> f64 {
+          width * height            // no semicolon: this expression is the return value
+      }
+      ```
+
+      Rust distinguishes **expressions** (which produce a value) from **statements** (which don't). A block's last expression — without a trailing `;` — is its value. Adding a `;` turns it into a statement, and the function would return `()` (nothing) — a classic beginner error the compiler will point out.
+
+      `return value;` exits early. Parameters always need types; the return type comes after `->`.
+
+      **match** compares a value against patterns and must cover **every** possibility:
+
+      ```rust
+      let description = match n {
+          0 => "zero",
+          1..=9 => "small",
+          10 | 20 | 30 => "round",
+          x if x < 0 => "negative",       // a match guard
+          _ => "large",                   // _ matches anything else
+      };
+      ```
+
+      match works on numbers, chars, strings slices, tuples and (as you'll see) enums.
+    example:
+      code: |
+        fn classify(hour: u32) -> &'static str {
+            match hour {
+                0..=11 => "morning",
+                12..=17 => "afternoon",
+                18..=23 => "evening",
+                _ => "invalid",
+            }
+        }
+
+        fn days_in_month(month: u32) -> Option<u32> {
+            match month {
+                2 => Some(28),
+                4 | 6 | 9 | 11 => Some(30),
+                1..=12 => Some(31),
+                _ => None,
+            }
+        }
+
+        fn main() {
+            for h in [9, 15, 21, 30] {
+                println!("{h}: {}", classify(h));
+            }
+            println!("{:?} {:?}", days_in_month(4), days_in_month(13));
+            let point = (0, 7);
+            let where_is = match point {
+                (0, 0) => "origin".to_string(),
+                (0, y) => format!("on the y axis at {y}"),
+                (x, 0) => format!("on the x axis at {x}"),
+                _ => "somewhere else".to_string(),
+            };
+            println!("{where_is}");
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `fn days_in_month(month: u32, year: u32) -> Option<u32>` — `None` for invalid months; February has 29 days in leap years (divisible by 4, except centuries unless divisible by 400). Use `match`.
+        - `fn shipping_band(kg: f64) -> &'static str` — `"small"` up to 2 kg, `"medium"` up to 10, `"large"` up to 30, `"freight"` above, `"invalid"` for negatives
+      starter: |
+        // Your functions here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: days_in_month
+          code: |
+            verify(days_in_month(1, 2023) == Some(31) && days_in_month(4, 2023) == Some(30), "January 31, April 30");
+            verify(days_in_month(2, 2024) == Some(29) && days_in_month(2, 1900) == Some(28) && days_in_month(2, 2000) == Some(29), "leap years");
+            verify(days_in_month(13, 2024).is_none() && days_in_month(0, 2024).is_none(), "invalid months");
+        - type: test
+          name: shipping_band
+          code: |
+            verify(shipping_band(2.0) == "small" && shipping_band(2.1) == "medium" && shipping_band(30.0) == "large" && shipping_band(31.0) == "freight", "bands");
+            verify(shipping_band(-1.0) == "invalid", "negative weights");
+        - { type: source, name: Uses match, pattern: "\\bmatch\\b", message: "Use a match expression." }
+      hints:
+        - "`let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;` then `match month { 2 => Some(if leap { 29 } else { 28 }), ... }`"
+        - "For floats, use an if/else-if chain (match ranges on floats are awkward)."
+      solution: |
+        fn days_in_month(month: u32, year: u32) -> Option<u32> {
+            let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+            match month {
+                2 => Some(if leap { 29 } else { 28 }),
+                4 | 6 | 9 | 11 => Some(30),
+                1..=12 => Some(31),
+                _ => None,
+            }
+        }
+
+        fn shipping_band(kg: f64) -> &'static str {
+            if kg < 0.0 {
+                "invalid"
+            } else if kg <= 2.0 {
+                "small"
+            } else if kg <= 10.0 {
+                "medium"
+            } else if kg <= 30.0 {
+                "large"
+            } else {
+                "freight"
+            }
+        }
+
+        fn main() {
+            println!("{:?}", days_in_month(2, 2024));
+        }
+      wrong:
+        - |
+          fn days_in_month(month: u32, year: u32) -> Option<u32> {
+              match month { 2 => Some(if year % 4 == 0 { 29 } else { 28 }), 4 | 6 | 9 | 11 => Some(30), _ => Some(31) }
+          }
+          fn shipping_band(kg: f64) -> &'static str { if kg < 2.0 { "small" } else if kg < 10.0 { "medium" } else if kg < 30.0 { "large" } else { "freight" } }
+          fn main() {}
+
+  - id: rs-debug-control
+    kind: debug
+    title: "Debug: the temperature log"
+    objective: Read compiler errors and fix mutability, type and return-value mistakes.
+    minutes: 10
+    body: This program won't compile. Read each compiler error, fix it, and repeat until it prints the right answer.
+    exercise:
+      prompt: |
+        Fix the program so it prints:
+
+        ```
+        Average: 17.6
+        Warm days: 3
+        Warmest: 22.5
+        ```
+      starter: |
+        fn average(values: &[f64]) -> f64 {
+            let total = 0.0;
+            for v in values {
+                total += v;
+            }
+            total / values.len();
+        }
+
+        fn main() {
+            let temps = [14.0, 18.5, 22.5, 13.0, 20.0];
+            let warm = 0;
+            let mut warmest = temps[0];
+            for t in temps {
+                if t > 15 {
+                    warm += 1;
+                }
+                if t > warmest {
+                    warmest = t;
+                }
+            }
+            println!("Average: {:.1}", average(&temps));
+            println!("Warm days: {warm}");
+            println!("Warmest: {warmest}");
+        }
+      checks:
+        - { type: output, name: Correct output, expect: "Average: 17.6\nWarm days: 3\nWarmest: 22.5" }
+      hints:
+        - "`total` and `warm` change, so they need `mut`. Comparing an f64 with `15` fails — write `15.0`."
+        - "`total / values.len();` has two problems: the `;` makes it a statement (so nothing is returned), and `len()` is a usize — convert it with `as f64`."
+      solution: |
+        fn average(values: &[f64]) -> f64 {
+            let mut total = 0.0;
+            for v in values {
+                total += v;
+            }
+            total / values.len() as f64
+        }
+
+        fn main() {
+            let temps = [14.0, 18.5, 22.5, 13.0, 20.0];
+            let mut warm = 0;
+            let mut warmest = temps[0];
+            for t in temps {
+                if t > 15.0 {
+                    warm += 1;
+                }
+                if t > warmest {
+                    warmest = t;
+                }
+            }
+            println!("Average: {:.1}", average(&temps));
+            println!("Warm days: {warm}");
+            println!("Warmest: {warmest}");
+        }
+
+  - id: rs-quiz-control
+    kind: quiz
+    title: "Quiz: control flow and functions"
+    objective: Check your understanding of Rust control flow.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `1..5` contain?"
+        choices: ["1 to 5", "1 to 4", "0 to 5", "2 to 4"]
+        answer: 1
+        explain: "1..=5 includes 5."
+      - q: "What happens if you add `;` after a function's final expression?"
+        choices: ["Nothing", "It becomes a statement, so the function returns () instead of the value", "A warning only", "It returns twice"]
+        answer: 1
+        explain: "The compiler reports mismatched types."
+      - q: "Why must a match be exhaustive?"
+        choices: ["Style", "So every possible value is handled — the compiler checks it", "For speed", "It doesn't have to be"]
+        answer: 1
+        explain: "_ catches anything not listed."
+      - q: "Can you write `if count { ... }` where count is an i32?"
+        choices: ["Yes, non-zero is true", "No — conditions must be bool", "Only for u8", "Only in loops"]
+        answer: 1
+        explain: "Write if count > 0 instead."
+      - q: "How can a loop produce a value?"
+        choices: ["It can't", "break value;", "return value;", "yield value;"]
+        answer: 1
+        explain: "let x = loop { break 5; };"
