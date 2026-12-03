@@ -18,6 +18,11 @@ on:
       - 'content/**'
       - '.github/workflows/runtimes.yml'
 
+# Each push re-validates everything, so an older run is redundant once a newer one starts.
+concurrency:
+  group: runtimes-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   pin:
     runs-on: ubuntu-latest
