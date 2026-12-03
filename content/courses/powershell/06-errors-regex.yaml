@@ -1,0 +1,260 @@
+id: ps-errors
+title: Errors and regular expressions
+level: advanced
+summary: Terminating and non-terminating errors, try/catch/finally, -ErrorAction, throw and Write-Error, and regex with -match, $Matches, -replace, -split, [regex] and Select-String.
+lessons:
+  - id: ps-error-handling
+    kind: lesson
+    title: Error handling
+    objective: Handle terminating and non-terminating errors with try/catch/finally and -ErrorAction.
+    minutes: 16
+    body: |
+      PowerShell has two kinds of errors:
+
+      - **Terminating** errors (from `throw`, .NET exceptions, or cmdlets told to stop) end the current operation and can be caught with `try`/`catch`.
+      - **Non-terminating** errors (most cmdlet failures, like one missing file in a list) are reported, and the script **carries on**.
+
+      To catch a cmdlet's non-terminating error, make it terminating with `-ErrorAction Stop` (or set `$ErrorActionPreference = 'Stop'` for the whole script):
+
+      ```powershell
+      try {
+          $text = Get-Content "missing.txt" -ErrorAction Stop
+      } catch [System.Management.Automation.ItemNotFoundException] {
+          "No such file"
+      } catch {
+          "Something else went wrong: $($_.Exception.Message)"
+      } finally {
+          "always runs"
+      }
+      ```
+
+      Inside `catch`, `$_` is the error record; `$_.Exception.Message` is the message.
+
+      Raise your own errors:
+
+      ```powershell
+      throw "amount must be positive"                       # terminating
+      throw [System.ArgumentException]::new("bad amount")   # a specific .NET exception type
+      Write-Error "could not process $file"                 # non-terminating
+      ```
+
+      `-ErrorAction SilentlyContinue` hides errors; `-ErrorVariable errs` collects them in `$errs`.
+    example:
+      code: |
+        function Get-Age([string]$Text) {
+            $n = 0
+            if (-not [int]::TryParse($Text, [ref]$n)) { throw [System.FormatException]::new("not a number: '$Text'") }
+            if ($n -lt 0 -or $n -gt 150) { throw [System.ArgumentOutOfRangeException]::new("age", "out of range: $n") }
+            $n
+        }
+
+        foreach ($input in "42", "abc", "-5") {
+            try {
+                "ok: $(Get-Age $input)"
+            } catch [System.FormatException] {
+                "format problem: $($_.Exception.Message)"
+            } catch {
+                "rejected: $($_.Exception.GetType().Name)"
+            }
+        }
+
+        $files = "exists.txt", "missing1.txt", "missing2.txt"
+        Set-Content -Path "exists.txt" -Value "hi"
+        $found = Get-Content $files -ErrorAction SilentlyContinue -ErrorVariable problems
+        "read $(@($found).Count) line(s), $($problems.Count) error(s)"
+        try {
+            Get-Item "missing1.txt" -ErrorAction Stop
+        } catch {
+            "caught: $($_.Exception.GetType().Name)"
+        } finally {
+            "cleanup"
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `Invoke-Withdrawal($Account, [double]$Amount)` — `$Account` is a hashtable with a `Balance`. Throw `[System.ArgumentException]` for amounts ≤ 0 and `[System.InvalidOperationException]` with the message `short by X` (two decimals) if the balance is too low; otherwise reduce the balance.
+        - `Test-Withdrawal($Account, [double]$Amount)` — calls it and returns `"ok, balance X"`, `"declined: MESSAGE"` for InvalidOperationException, or `"invalid: MESSAGE"` for ArgumentException (amounts with two decimals)
+        - `Read-Files([string[]]$Paths)` — returns a `[pscustomobject]` with `Lines` (total lines read from the files that exist) and `Missing` (the paths that couldn't be read, in order), without stopping at the first missing file
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Withdrawals
+          code: |
+            $acct = @{ Balance = 50.0 }
+            verify ((Test-Withdrawal $acct 20) -eq "ok, balance 30.00") "success"
+            verify ((Test-Withdrawal $acct 100) -eq "declined: short by 70.00" -and $acct.Balance -eq 30) "declined"
+            verify ((Test-Withdrawal $acct -5) -like "invalid:*") "invalid amount"
+            $threw = $false
+            try { Invoke-Withdrawal $acct 1000 } catch [System.InvalidOperationException] { $threw = $true }
+            verify $threw "Invoke-Withdrawal throws InvalidOperationException"
+        - type: test
+          name: Read-Files
+          code: |
+            Set-Content -Path "one.txt" -Value "a", "b"
+            Set-Content -Path "two.txt" -Value "c"
+            $r = Read-Files @("one.txt", "nope.txt", "two.txt", "gone.txt")
+            verify ($r.Lines -eq 3 -and ($r.Missing -join ",") -eq "nope.txt,gone.txt") "Lines $($r.Lines), Missing $($r.Missing -join ',')"
+      hints:
+        - "`throw [System.InvalidOperationException]::new((\"short by {0:N2}\" -f ($Amount - $Account.Balance)))`"
+        - "Read-Files: loop over the paths and use `try { $lines += @(Get-Content $p -ErrorAction Stop).Count } catch { $missing.Add($p) }`."
+      solution: |
+        function Invoke-Withdrawal($Account, [double]$Amount) {
+            if ($Amount -le 0) { throw [System.ArgumentException]::new("amount must be positive") }
+            if ($Amount -gt $Account.Balance) {
+                throw [System.InvalidOperationException]::new(("short by {0:N2}" -f ($Amount - $Account.Balance)))
+            }
+            $Account.Balance -= $Amount
+        }
+
+        function Test-Withdrawal($Account, [double]$Amount) {
+            try {
+                Invoke-Withdrawal $Account $Amount
+                "ok, balance {0:N2}" -f $Account.Balance
+            } catch [System.InvalidOperationException] {
+                "declined: $($_.Exception.Message)"
+            } catch [System.ArgumentException] {
+                "invalid: $($_.Exception.Message)"
+            }
+        }
+
+        function Read-Files([string[]]$Paths) {
+            $lines = 0
+            $missing = [System.Collections.Generic.List[string]]::new()
+            foreach ($path in $Paths) {
+                try {
+                    $lines += @(Get-Content -Path $path -ErrorAction Stop).Count
+                } catch {
+                    $missing.Add($path)
+                }
+            }
+            [pscustomobject]@{ Lines = $lines; Missing = $missing.ToArray() }
+        }
+
+        Test-Withdrawal @{ Balance = 5.0 } 9
+      wrong:
+        - |
+          function Invoke-Withdrawal($Account, [double]$Amount) { $Account.Balance -= $Amount }
+          function Test-Withdrawal($Account, [double]$Amount) { Invoke-Withdrawal $Account $Amount; "ok, balance {0:N2}" -f $Account.Balance }
+          function Read-Files([string[]]$Paths) { [pscustomobject]@{ Lines = @(Get-Content $Paths -ErrorAction SilentlyContinue).Count; Missing = @() } }
+
+  - id: ps-regex
+    kind: lesson
+    title: Regular expressions
+    objective: Match, extract, replace and split text with PowerShell's regex operators.
+    minutes: 15
+    body: |
+      ```powershell
+      "INV-2024-0042" -match "(\d{4})-(\d+)"      # True, and fills $Matches
+      $Matches[0]; $Matches[1]                     # "2024-0042", "2024"
+      "Ada <ada@x.org>" -match "(?<name>\w+) <(?<email>[^>]+)>"
+      $Matches.email                               # named groups
+      "a1b22c333" -replace "\d+", "#"              # a#b#c#
+      "2024-05-01" -replace "(\d+)-(\d+)-(\d+)", '$3/$2/$1'   # single quotes for $1!
+      "a, b;c" -split "[,;]\s*"                    # a b c
+      [regex]::Matches("a1b22c333", "\d+") | ForEach-Object Value   # all matches
+      Get-Content app.log | Select-String "ERROR" # grep-like search with line numbers
+      ```
+
+      - `-match` and `-replace` are **case-insensitive**; use `-cmatch` and `-creplace` for case-sensitive.
+      - With an **array** on the left, `-match` returns the matching elements (and doesn't fill `$Matches`).
+      - In `-replace`, use single quotes around replacement text containing `$1`, otherwise PowerShell expands `$1` as a variable first.
+      - Anchor validation patterns with `^` and `$` (or `\A` and `\z`).
+    example:
+      code: |
+        $log = @(
+            "2024-05-01 10:15:02 ERROR db timeout after 30s"
+            "2024-05-01 10:15:09 INFO request ok"
+            "2024-05-02 08:01:44 ERROR disk full"
+        )
+        foreach ($line in $log) {
+            if ($line -match "^(?<date>\S+) (?<time>\d+:\d+):\d+ ERROR (?<msg>.+)$") {
+                "$($Matches.date) $($Matches.time) -> $($Matches.msg)"
+            }
+        }
+        ($log -match "INFO").Count
+        ([regex]::Matches("mail ada@math.org or bo@x.co.uk", "[\w.]+@[\w.]+\.\w+") | ForEach-Object Value) -join ", "
+        "too    many   spaces" -replace "\s+", " "
+        "2024-05-01" -replace "(\d+)-(\d+)-(\d+)", '$3/$2/$1'
+        ($log | Select-String "disk").LineNumber
+        "SW1A 1AA" -match "^[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}$"
+    exercise:
+      prompt: |
+        Write:
+
+        - `Test-Postcode([string]$Text)` — simplified UK style: 1–2 letters, 1–2 digits, optional letter, a space, digit, two letters; case-insensitive, whole string
+        - `Get-Hashtag([string]$Text)` — outputs the unique, lower-cased hashtags (`#` then word characters) in order of first appearance
+        - `ConvertTo-Seconds([string]$Text)` — `"1h 30m"`, `"45m"`, `"2h"`, `"1h 5m 10s"` → total seconds; `$null` if the text isn't made only of these parts
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Postcodes and hashtags
+          code: |
+            verify ((Test-Postcode "SW1A 1AA") -and (Test-Postcode "m1 1ae") -and (Test-Postcode "B33 8TH")) "valid postcodes"
+            verify (-not (Test-Postcode "12345") -and -not (Test-Postcode "SW1A1AA") -and -not (Test-Postcode "ABC 1AA")) "invalid postcodes"
+            $tags = @(Get-Hashtag "Loving #PowerShell and #regex! #powershell #code_2024")
+            verify (($tags -join ",") -eq "#powershell,#regex,#code_2024") "hashtags: $($tags -join ',')"
+        - type: test
+          name: ConvertTo-Seconds
+          code: |
+            verify ((ConvertTo-Seconds "1h 30m") -eq 5400 -and (ConvertTo-Seconds "45m") -eq 2700 -and (ConvertTo-Seconds "1h 5m 10s") -eq 3910) "durations"
+            verify ($null -eq (ConvertTo-Seconds "") -and $null -eq (ConvertTo-Seconds "ten minutes") -and $null -eq (ConvertTo-Seconds "5x")) "invalid durations give null"
+      hints:
+        - "`$Text -match \"^[A-Z]{1,2}\\d{1,2}[A-Z]? \\d[A-Z]{2}$\"`"
+        - "ConvertTo-Seconds: `if ($Text.Trim() -notmatch \"^(?:(\\d+)h)?\\s*(?:(\\d+)m)?\\s*(?:(\\d+)s)?$\" -or $Text.Trim() -eq \"\") { return $null }` — then `[int]$Matches[1]` (missing groups are $null, which converts to 0)."
+      solution: |
+        function Test-Postcode([string]$Text) {
+            $Text -match "^[A-Z]{1,2}\d{1,2}[A-Z]? \d[A-Z]{2}$"
+        }
+
+        function Get-Hashtag([string]$Text) {
+            $seen = [System.Collections.Generic.List[string]]::new()
+            foreach ($m in [regex]::Matches($Text, "#\w+")) {
+                $tag = $m.Value.ToLower()
+                if (-not $seen.Contains($tag)) { $seen.Add($tag) }
+            }
+            $seen.ToArray()
+        }
+
+        function ConvertTo-Seconds([string]$Text) {
+            $t = $Text.Trim()
+            if ($t -eq "" -or $t -notmatch "^(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?$") { return $null }
+            [int]$Matches[1] * 3600 + [int]$Matches[2] * 60 + [int]$Matches[3]
+        }
+
+        ConvertTo-Seconds "2h 15m"
+      wrong:
+        - |
+          function Test-Postcode([string]$Text) { $Text -match "[A-Z]{1,2}\d" }
+          function Get-Hashtag([string]$Text) { [regex]::Matches($Text, "#\w+") | ForEach-Object Value }
+          function ConvertTo-Seconds([string]$Text) { if ($Text -match "(\d+)h") { [int]$Matches[1] * 3600 } else { $null } }
+
+  - id: ps-quiz-errors
+    kind: quiz
+    title: "Quiz: errors and regex"
+    objective: Check your understanding of error handling and regular expressions.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Why might try/catch not catch a failing Get-Content?"
+        choices: ["try/catch is broken", "Its error is non-terminating unless you add -ErrorAction Stop", "Get-Content never fails", "catch needs a type"]
+        answer: 1
+        explain: "Or set $ErrorActionPreference = 'Stop'."
+      - q: "Inside catch { }, what is $_ ?"
+        choices: ["The last output", "The error record", "The script path", "$null"]
+        answer: 1
+        explain: "$_.Exception.Message is the message."
+      - q: "What does `\"abc123\" -match \"(\\d+)\"` put in $Matches[1]?"
+        choices: ["abc", "123", "abc123", "Nothing"]
+        answer: 1
+        explain: "$Matches[0] is the whole match."
+      - q: "Why use single quotes in `-replace \"(a)\", '$1$1'`?"
+        choices: ["Style", "So PowerShell doesn't expand $1 as a variable before the regex sees it", "Speed", "To ignore case"]
+        answer: 1
+        explain: "In double quotes, $1 would be an (empty) variable."
+      - q: "What does `@(\"cat\", \"dog\", \"cow\") -match \"^c\"` return?"
+        choices: ["True", "cat, cow", "1", "An error"]
+        answer: 1
+        explain: "With an array on the left, -match filters."

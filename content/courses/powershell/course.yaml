@@ -14,3 +14,7 @@ modules:
   - 02-control.yaml
   - 03-functions.yaml
   - 04-collections.yaml
+  - 05-classes.yaml
+  - 06-errors-regex.yaml
+  - 07-files-data.yaml
+  - 08-projects.yaml

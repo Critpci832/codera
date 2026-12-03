@@ -1,0 +1,268 @@
+id: ps-files
+title: Files, CSV, JSON and dates
+level: advanced
+summary: Paths and the file system, Get-Content, Set-Content and Add-Content, Import-Csv and Export-Csv, ConvertTo-Json and ConvertFrom-Json, and dates with Get-Date and TimeSpan.
+lessons:
+  - id: ps-filesystem
+    kind: lesson
+    title: Files and folders
+    objective: Create, read, write and list files with PowerShell's file cmdlets.
+    minutes: 15
+    body: |
+      ```powershell
+      $dir = Join-Path $PWD "reports"                  # build paths safely on any OS
+      New-Item -ItemType Directory -Path $dir -Force | Out-Null
+      Set-Content -Path "$dir/a.txt" -Value "first", "second"   # one line per value
+      Add-Content -Path "$dir/a.txt" -Value "third"
+      Get-Content "$dir/a.txt"                         # an array of lines
+      Get-Content "$dir/a.txt" -Raw                    # one string
+      Test-Path "$dir/a.txt"
+      Get-ChildItem $dir -Filter *.txt -Recurse        # list files (objects with Name, Length, LastWriteTime...)
+      Copy-Item, Move-Item, Rename-Item, Remove-Item
+      Split-Path $path -Leaf; [System.IO.Path]::GetExtension($path)
+      ```
+
+      `Get-ChildItem` returns objects, so the pipeline cmdlets work on files directly:
+
+      ```powershell
+      Get-ChildItem -File -Recurse | Sort-Object Length -Descending | Select-Object -First 5 Name, Length
+      Get-ChildItem -File | Group-Object Extension | Sort-Object Count -Descending
+      ```
+
+      `Out-Null` (or `$null = ...`) discards output you don't want, like the object `New-Item` returns.
+
+      In CODERA your script runs in its own temporary folder, so it can create files freely.
+    example:
+      code: |
+        $root = Join-Path $PWD "demo"
+        New-Item -ItemType Directory -Path (Join-Path $root "logs") -Force | Out-Null
+        Set-Content -Path (Join-Path $root "notes.txt") -Value "buy milk", "write report"
+        Add-Content -Path (Join-Path $root "notes.txt") -Value "call Sam"
+        Set-Content -Path (Join-Path $root "logs/app.log") -Value ("x" * 1500)
+        Set-Content -Path (Join-Path $root "data.csv") -Value "a,b", "1,2"
+
+        "notes: $((Get-Content (Join-Path $root 'notes.txt')).Count) lines"
+        Get-ChildItem $root -File -Recurse |
+            Sort-Object Name |
+            ForEach-Object { "{0,-10} {1,6} bytes" -f $_.Name, $_.Length }
+        (Get-ChildItem $root -File -Recurse | Group-Object Extension | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join " "
+        Test-Path (Join-Path $root "missing.txt")
+    exercise:
+      prompt: |
+        Write:
+
+        - `Add-LogLine([string]$Path, [string]$Message)` — appends the line, creating the file (and its folder) if needed
+        - `Get-FileReport([string]$Folder)` — for every file under `$Folder` (recursively), output objects with `Name`, `Extension` (without the dot, lower-cased; `""` if none) and `SizeBytes`, sorted by SizeBytes descending, then Name
+        - `Get-ExtensionSummary([string]$Folder)` — an **ordered** hashtable extension → total bytes, sorted by extension
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Logging
+          code: |
+            $log = Join-Path $PWD "out/logs/app.log"
+            Add-LogLine $log "one"
+            Add-LogLine $log "two"
+            verify ((@(Get-Content $log) -join ",") -eq "one,two") "log lines"
+        - type: test
+          name: File report
+          code: |
+            $root = Join-Path $PWD "tree"
+            New-Item -ItemType Directory -Path (Join-Path $root "sub") -Force | Out-Null
+            Set-Content -Path (Join-Path $root "a.TXT") -Value ("x" * 10) -NoNewline
+            Set-Content -Path (Join-Path $root "sub/b.csv") -Value ("x" * 30) -NoNewline
+            Set-Content -Path (Join-Path $root "sub/c.txt") -Value ("x" * 30) -NoNewline
+            Set-Content -Path (Join-Path $root "README") -Value ("x" * 5) -NoNewline
+            $r = @(Get-FileReport $root)
+            verify ($r.Count -eq 4 -and ($r.Name -join ",") -eq "b.csv,c.txt,a.TXT,README") "order: $($r.Name -join ',')"
+            verify ($r[2].Extension -eq "txt" -and $r[3].Extension -eq "" -and $r[0].SizeBytes -eq 30) "extensions and sizes"
+            $s = Get-ExtensionSummary $root
+            verify (($s.Keys -join ",") -eq ",csv,txt" -and $s["txt"] -eq 40 -and $s["csv"] -eq 30) "summary: $(($s.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')"
+      hints:
+        - "Add-LogLine: `New-Item -ItemType Directory -Path (Split-Path $Path) -Force | Out-Null` then `Add-Content`."
+        - "Extension: `$_.Extension.TrimStart('.').ToLower()`; use a calculated property in `Select-Object`."
+      solution: |
+        function Add-LogLine([string]$Path, [string]$Message) {
+            $folder = Split-Path $Path
+            if ($folder) { New-Item -ItemType Directory -Path $folder -Force | Out-Null }
+            Add-Content -Path $Path -Value $Message
+        }
+
+        function Get-FileReport([string]$Folder) {
+            Get-ChildItem -Path $Folder -File -Recurse |
+                Select-Object Name,
+                    @{ Name = "Extension"; Expression = { $_.Extension.TrimStart(".").ToLower() } },
+                    @{ Name = "SizeBytes"; Expression = { $_.Length } } |
+                Sort-Object @{ Expression = "SizeBytes"; Descending = $true }, Name
+        }
+
+        function Get-ExtensionSummary([string]$Folder) {
+            $summary = [ordered]@{}
+            Get-FileReport $Folder |
+                Group-Object Extension |
+                Sort-Object Name |
+                ForEach-Object { $summary[$_.Name] = ($_.Group | Measure-Object SizeBytes -Sum).Sum }
+            $summary
+        }
+
+        Add-LogLine (Join-Path $PWD "demo.log") "hello"
+        Get-Content (Join-Path $PWD "demo.log")
+      wrong:
+        - |
+          function Add-LogLine([string]$Path, [string]$Message) { Set-Content -Path $Path -Value $Message }
+          function Get-FileReport([string]$Folder) { Get-ChildItem $Folder | Select-Object Name, Extension, Length }
+          function Get-ExtensionSummary([string]$Folder) { @{} }
+
+  - id: ps-csv-json
+    kind: lesson
+    title: CSV, JSON and dates
+    objective: Convert between objects and CSV or JSON, and calculate with dates.
+    minutes: 16
+    body: |
+      **CSV** files become objects (every value is a string), and objects become CSV:
+
+      ```powershell
+      $people = Import-Csv "people.csv"                 # one object per row
+      $people | Where-Object { [int]$_.Age -gt 30 }     # convert numbers yourself!
+      $people | Export-Csv "out.csv" -NoTypeInformation -UseQuotes AsNeeded
+      $rows = "name,age`nAda,36" | ConvertFrom-Csv      # from text
+      ```
+
+      **JSON**:
+
+      ```powershell
+      $config = Get-Content "config.json" -Raw | ConvertFrom-Json        # objects
+      $config.Server.Port
+      $data | ConvertTo-Json -Depth 5 | Set-Content "out.json"         # -Depth for nested data!
+      ConvertFrom-Json $text -AsHashtable                                # hashtables instead
+      ```
+
+      `ConvertTo-Json` only goes 2 levels deep by default — deeper data is flattened to strings, so set `-Depth`.
+
+      **Dates**:
+
+      ```powershell
+      $d = Get-Date "2024-05-01"                          # or [datetime]"2024-05-01"
+      $d.ToString("yyyy-MM-dd"); $d.DayOfWeek; $d.AddDays(30)
+      ([datetime]"2024-12-25" - $d).Days                  # subtracting gives a TimeSpan
+      New-TimeSpan -Start $d -End (Get-Date "2024-06-01")
+      [datetime]::ParseExact("25/12/2024", "dd/MM/yyyy", $null)
+      ```
+    example:
+      code: |
+        $csv = @"
+        name,dept,salary
+        Ada,eng,95
+        Bo,ops,60
+        Cy,eng,80
+        "@
+        $staff = $csv | ConvertFrom-Csv
+        ($staff | Measure-Object { [int]$_.salary } -Sum).Sum
+        $staff | Where-Object dept -eq "eng" | Export-Csv "eng.csv" -NoTypeInformation -UseQuotes AsNeeded
+        Get-Content "eng.csv"
+
+        $config = [ordered]@{ Name = "app"; Server = @{ Host = "localhost"; Ports = @(80, 443) } }
+        $json = $config | ConvertTo-Json -Depth 5 -Compress
+        $json
+        $back = $json | ConvertFrom-Json
+        "$($back.Server.Host):$($back.Server.Ports[1])"
+
+        $start = [datetime]"2024-05-01"
+        "$($start.DayOfWeek), due $($start.AddDays(45).ToString('yyyy-MM-dd'))"
+        ([datetime]"2024-12-25" - $start).Days
+    exercise:
+      prompt: |
+        Write:
+
+        - `Import-Sales([string]$Path)` — imports a CSV with `date,product,qty,price` and outputs objects with `Date` (`[datetime]`), `Product`, `Qty` (`[int]`), `Price` (`[double]`) and `Total` (Qty × Price); skip rows where qty or price aren't numbers
+        - `Export-Summary($Sales, [string]$Path)` — writes JSON (`-Depth 3`) of `[ordered]@{ Total = ...; Products = [ordered]@{ product = revenue... } }` with products sorted by revenue (highest first)
+        - `Get-WorkingDays([datetime]$From, [datetime]$To)` — the number of Monday–Friday days from `$From` to `$To` inclusive
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Import and export
+          code: |
+            Set-Content -Path "s.csv" -Value "date,product,qty,price", "2024-05-06,Lamp,2,24.5", "2024-05-06,Mug,x,8", "2024-05-08,Desk,1,73", "2024-05-11,Mug,3,8"
+            $s = @(Import-Sales "s.csv")
+            verify ($s.Count -eq 3 -and $s[0].Date -is [datetime] -and $s[0].Qty -is [int] -and $s[0].Total -eq 49) "Import-Sales"
+            Export-Summary $s "summary.json"
+            $j = Get-Content "summary.json" -Raw | ConvertFrom-Json
+            verify ($j.Total -eq 146 -and ($j.Products.PSObject.Properties.Name -join ",") -eq "Desk,Lamp,Mug" -and $j.Products.Mug -eq 24) "summary.json"
+        - type: test
+          name: Get-WorkingDays
+          code: |
+            verify ((Get-WorkingDays "2024-05-06" "2024-05-12") -eq 5 -and (Get-WorkingDays "2024-05-04" "2024-05-05") -eq 0 -and (Get-WorkingDays "2024-05-01" "2024-05-31") -eq 23) "working days"
+      hints:
+        - "Import-Sales: `Import-Csv $Path | ForEach-Object { $q = 0; $p = 0.0; if ([int]::TryParse($_.qty, [ref]$q) -and [double]::TryParse($_.price, [ref]$p)) { [pscustomobject]@{ ... } } }`"
+        - "Get-WorkingDays: loop `for ($d = $From; $d -le $To; $d = $d.AddDays(1))` and count days whose `DayOfWeek` isn't Saturday or Sunday."
+      solution: |
+        function Import-Sales([string]$Path) {
+            Import-Csv -Path $Path | ForEach-Object {
+                $qty = 0
+                $price = 0.0
+                if ([int]::TryParse($_.qty, [ref]$qty) -and [double]::TryParse($_.price, [System.Globalization.NumberStyles]::Float, [cultureinfo]::InvariantCulture, [ref]$price)) {
+                    [pscustomobject]@{
+                        Date = [datetime]::ParseExact($_.date, "yyyy-MM-dd", [cultureinfo]::InvariantCulture)
+                        Product = $_.product
+                        Qty = $qty
+                        Price = $price
+                        Total = $qty * $price
+                    }
+                }
+            }
+        }
+
+        function Export-Summary($Sales, [string]$Path) {
+            $products = [ordered]@{}
+            $Sales |
+                Group-Object Product |
+                ForEach-Object { [pscustomobject]@{ Name = $_.Name; Revenue = ($_.Group | Measure-Object Total -Sum).Sum } } |
+                Sort-Object @{ Expression = "Revenue"; Descending = $true }, Name |
+                ForEach-Object { $products[$_.Name] = $_.Revenue }
+            $summary = [ordered]@{ Total = ($Sales | Measure-Object Total -Sum).Sum; Products = $products }
+            $summary | ConvertTo-Json -Depth 3 | Set-Content -Path $Path
+        }
+
+        function Get-WorkingDays([datetime]$From, [datetime]$To) {
+            $count = 0
+            for ($d = $From; $d -le $To; $d = $d.AddDays(1)) {
+                if ($d.DayOfWeek -ne "Saturday" -and $d.DayOfWeek -ne "Sunday") { $count++ }
+            }
+            $count
+        }
+
+        Get-WorkingDays "2024-05-01" "2024-05-07"
+      wrong:
+        - |
+          function Import-Sales([string]$Path) { Import-Csv $Path }
+          function Export-Summary($Sales, [string]$Path) { $Sales | ConvertTo-Json | Set-Content $Path }
+          function Get-WorkingDays([datetime]$From, [datetime]$To) { ($To - $From).Days }
+
+  - id: ps-quiz-files
+    kind: quiz
+    title: "Quiz: files and data"
+    objective: Check your understanding of files, CSV, JSON and dates.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does Set-Content do to an existing file?"
+        choices: ["Appends", "Replaces its contents", "Fails", "Renames it"]
+        answer: 1
+        explain: "Add-Content appends."
+      - q: "What type are the values Import-Csv gives you?"
+        choices: ["Their natural types", "Strings", "Integers", "Objects"]
+        answer: 1
+        explain: "Convert numbers and dates yourself."
+      - q: "Why pass -Depth to ConvertTo-Json?"
+        choices: ["Formatting", "By default it only serialises 2 levels; deeper data is flattened to strings", "Speed", "Required for arrays"]
+        answer: 1
+        explain: "A classic PowerShell gotcha."
+      - q: "What do you get from `[datetime]\"2024-12-25\" - [datetime]\"2024-12-01\"`?"
+        choices: ["24", "A TimeSpan", "A date", "An error"]
+        answer: 1
+        explain: ".Days gives 24."
+      - q: "Why use Join-Path instead of \"$dir\\$file\"?"
+        choices: ["It's shorter", "It builds correct paths on any operating system", "It checks the file exists", "Required"]
+        answer: 1
+        explain: "Windows uses \\, Linux and macOS use /."

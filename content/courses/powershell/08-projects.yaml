@@ -1,0 +1,607 @@
+id: ps-projects
+title: Automation projects and final assessment
+level: advanced
+summary: Two real automation scripts — a log analyser that produces a report, and an account provisioning tool driven by CSV — and a final assessment.
+lessons:
+  - id: ps-project-logs
+    kind: project
+    title: "Project: log analyser"
+    objective: Parse log files into objects, summarise them with the pipeline and produce reports.
+    minutes: 70
+    project:
+      entry: main.ps1
+      brief: |
+        Servers write logs like:
+
+        ```
+        2024-05-01 10:15:02 ERROR [db] connection timeout after 30s
+        ```
+
+        You'll turn lines into objects, summarise them, and produce a text report and a JSON file — the bread and butter of operations scripting. Everything is in `main.ps1`, built up in stages.
+      files:
+        main.ps1: |
+          # Build the analyser here
+      steps:
+        - title: Parsing
+          instructions: |
+            Write `ConvertFrom-LogLine` — a pipeline function that takes lines (`[Parameter(ValueFromPipeline)][string]$Line`) and outputs a `[pscustomobject]` for each valid line with `Time` (`[datetime]`), `Level`, `Component` and `Message`. Invalid lines are skipped with a `Write-Warning`.
+
+            Format: `yyyy-MM-dd HH:mm:ss LEVEL [component] message`, where LEVEL is one of `DEBUG`, `INFO`, `WARN`, `ERROR`.
+          checks:
+            - type: test
+              name: Parsing lines
+              code: |
+                $lines = "2024-05-01 10:15:02 ERROR [db] connection timeout after 30s", "garbage", "2024-05-01 10:16:00 INFO [web] GET /home 200", "2024-05-01 10:17:00 TRACE [x] nope"
+                $entries = @($lines | ConvertFrom-LogLine 3>$null)
+                verify ($entries.Count -eq 2) "two valid lines, got $($entries.Count)"
+                verify ($entries[0].Time -eq [datetime]"2024-05-01 10:15:02" -and $entries[0].Level -eq "ERROR" -and $entries[0].Component -eq "db" -and $entries[0].Message -eq "connection timeout after 30s") "fields"
+          hints:
+            - "`if ($Line -match '^(\\S+ \\S+) (DEBUG|INFO|WARN|ERROR) \\[(\\w+)\\] (.*)$') { ... } else { Write-Warning \"skipping: $Line\" }`"
+            - "`[datetime]::ParseExact($Matches[1], \"yyyy-MM-dd HH:mm:ss\", $null)`"
+          solution:
+            main.ps1: |
+              function ConvertFrom-LogLine {
+                  param([Parameter(ValueFromPipeline)][string]$Line)
+                  process {
+                      if ($Line -match '^(\S+ \S+) (DEBUG|INFO|WARN|ERROR) \[(\w+)\] (.*)$') {
+                          [pscustomobject]@{
+                              Time = [datetime]::ParseExact($Matches[1], "yyyy-MM-dd HH:mm:ss", [cultureinfo]::InvariantCulture)
+                              Level = $Matches[2]
+                              Component = $Matches[3]
+                              Message = $Matches[4]
+                          }
+                      } else {
+                          Write-Warning "skipping: $Line"
+                      }
+                  }
+              }
+        - title: Summaries
+          instructions: |
+            Add:
+
+            - `Get-LevelCount($Entries)` — an **ordered** hashtable with keys `ERROR`, `WARN`, `INFO`, `DEBUG` (always all four, in that order) → counts
+            - `Get-NoisyComponent($Entries, [int]$Top = 3)` — objects with `Component`, `Errors` (ERROR count) and `Warnings`, for components with at least one error or warning, sorted by Errors descending, then Warnings descending, then name; first `$Top`
+            - `Get-ErrorRate($Entries)` — objects with `Hour` (`"HH"`) and `Rate` (percentage of that hour's entries that are errors, rounded to 1 decimal), sorted by hour
+          checks:
+            - type: test
+              name: Summaries
+              code: |
+                $lines = @(
+                    "2024-05-01 09:00:00 INFO [web] start", "2024-05-01 09:05:00 ERROR [db] timeout", "2024-05-01 09:10:00 WARN [web] slow",
+                    "2024-05-01 10:00:00 ERROR [db] timeout", "2024-05-01 10:01:00 ERROR [auth] bad token", "2024-05-01 10:02:00 INFO [web] ok",
+                    "2024-05-01 10:03:00 WARN [auth] retry", "2024-05-01 10:04:00 DEBUG [web] cache hit")
+                $e = @($lines | ConvertFrom-LogLine)
+                $c = Get-LevelCount $e
+                verify (($c.Keys -join ",") -eq "ERROR,WARN,INFO,DEBUG" -and $c.ERROR -eq 3 -and $c.WARN -eq 2 -and $c.INFO -eq 2 -and $c.DEBUG -eq 1) "level counts"
+                $n = @(Get-NoisyComponent $e)
+                verify (($n.Component -join ",") -eq "db,auth,web" -and $n[0].Errors -eq 2 -and $n[1].Warnings -eq 1 -and $n[2].Errors -eq 0) "noisy: $($n.Component -join ',')"
+                $r = @(Get-ErrorRate $e)
+                verify (($r.Hour -join ",") -eq "09,10" -and $r[0].Rate -eq 33.3 -and $r[1].Rate -eq 40) "rates: $(($r | ForEach-Object { "$($_.Hour)=$($_.Rate)" }) -join ' ')"
+          hints:
+            - "Get-LevelCount: `$c = [ordered]@{ ERROR = 0; WARN = 0; INFO = 0; DEBUG = 0 }; foreach ($x in $Entries) { $c[$x.Level]++ }; $c`"
+            - "Get-ErrorRate: `$Entries | Group-Object { $_.Time.ToString(\"HH\") } | Sort-Object Name | ForEach-Object { ... }`"
+          solution:
+            main.ps1: |
+              function ConvertFrom-LogLine {
+                  param([Parameter(ValueFromPipeline)][string]$Line)
+                  process {
+                      if ($Line -match '^(\S+ \S+) (DEBUG|INFO|WARN|ERROR) \[(\w+)\] (.*)$') {
+                          [pscustomobject]@{
+                              Time = [datetime]::ParseExact($Matches[1], "yyyy-MM-dd HH:mm:ss", [cultureinfo]::InvariantCulture)
+                              Level = $Matches[2]
+                              Component = $Matches[3]
+                              Message = $Matches[4]
+                          }
+                      } else {
+                          Write-Warning "skipping: $Line"
+                      }
+                  }
+              }
+
+              function Get-LevelCount($Entries) {
+                  $counts = [ordered]@{ ERROR = 0; WARN = 0; INFO = 0; DEBUG = 0 }
+                  foreach ($entry in $Entries) { $counts[$entry.Level]++ }
+                  $counts
+              }
+
+              function Get-NoisyComponent($Entries, [int]$Top = 3) {
+                  $Entries |
+                      Group-Object Component |
+                      ForEach-Object {
+                          [pscustomobject]@{
+                              Component = $_.Name
+                              Errors = @($_.Group | Where-Object Level -eq "ERROR").Count
+                              Warnings = @($_.Group | Where-Object Level -eq "WARN").Count
+                          }
+                      } |
+                      Where-Object { $_.Errors + $_.Warnings -gt 0 } |
+                      Sort-Object @{ Expression = "Errors"; Descending = $true }, @{ Expression = "Warnings"; Descending = $true }, Component |
+                      Select-Object -First $Top
+              }
+
+              function Get-ErrorRate($Entries) {
+                  $Entries |
+                      Group-Object { $_.Time.ToString("HH") } |
+                      Sort-Object Name |
+                      ForEach-Object {
+                          $errors = @($_.Group | Where-Object Level -eq "ERROR").Count
+                          [pscustomobject]@{ Hour = $_.Name; Rate = [math]::Round(100 * $errors / $_.Count, 1) }
+                      }
+              }
+        - title: The report
+          instructions: |
+            At the bottom of `main.ps1`, read all log lines from standard input (`[Console]::In.ReadToEnd() -split "\r?\n"`, skipping empty lines), parse them (hide the warnings with `3>$null`), and output:
+
+            ```
+            Entries: 7 (1 skipped)
+            ERROR=3 WARN=2 INFO=2 DEBUG=0
+            Noisiest: db (2 errors, 0 warnings)
+            Hour 09: 50% errors
+            Hour 10: 40% errors
+            ```
+
+            and save `report.json` (`-Depth 3`) with `Levels` (the ordered counts) and `Noisy` (the component objects). Finish with the line `Saved report.json`.
+          checks:
+            - type: output
+              name: The report
+              stdin: "2024-05-01 09:00:00 INFO [web] start\n2024-05-01 09:05:00 ERROR [db] timeout\n\nnot a log line\n2024-05-01 10:00:00 ERROR [db] timeout\n2024-05-01 10:01:00 ERROR [auth] bad token\n2024-05-01 10:02:00 INFO [web] ok\n2024-05-01 10:03:00 WARN [auth] retry\n2024-05-01 10:04:00 WARN [web] slow\n"
+              expect: "Entries: 7 (1 skipped)\nERROR=3 WARN=2 INFO=2 DEBUG=0\nNoisiest: db (2 errors, 0 warnings)\nHour 09: 50% errors\nHour 10: 40% errors\nSaved report.json"
+          hints:
+            - "`$lines = @([Console]::In.ReadToEnd() -split \"\\r?\\n\" | Where-Object { $_.Trim() })` then `$entries = @($lines | ConvertFrom-LogLine 3>$null)` — skipped = lines minus entries."
+            - "`($counts.GetEnumerator() | ForEach-Object { \"$($_.Key)=$($_.Value)\" }) -join \" \"`"
+          solution:
+            main.ps1: |
+              function ConvertFrom-LogLine {
+                  param([Parameter(ValueFromPipeline)][string]$Line)
+                  process {
+                      if ($Line -match '^(\S+ \S+) (DEBUG|INFO|WARN|ERROR) \[(\w+)\] (.*)$') {
+                          [pscustomobject]@{
+                              Time = [datetime]::ParseExact($Matches[1], "yyyy-MM-dd HH:mm:ss", [cultureinfo]::InvariantCulture)
+                              Level = $Matches[2]
+                              Component = $Matches[3]
+                              Message = $Matches[4]
+                          }
+                      } else {
+                          Write-Warning "skipping: $Line"
+                      }
+                  }
+              }
+
+              function Get-LevelCount($Entries) {
+                  $counts = [ordered]@{ ERROR = 0; WARN = 0; INFO = 0; DEBUG = 0 }
+                  foreach ($entry in $Entries) { $counts[$entry.Level]++ }
+                  $counts
+              }
+
+              function Get-NoisyComponent($Entries, [int]$Top = 3) {
+                  $Entries |
+                      Group-Object Component |
+                      ForEach-Object {
+                          [pscustomobject]@{
+                              Component = $_.Name
+                              Errors = @($_.Group | Where-Object Level -eq "ERROR").Count
+                              Warnings = @($_.Group | Where-Object Level -eq "WARN").Count
+                          }
+                      } |
+                      Where-Object { $_.Errors + $_.Warnings -gt 0 } |
+                      Sort-Object @{ Expression = "Errors"; Descending = $true }, @{ Expression = "Warnings"; Descending = $true }, Component |
+                      Select-Object -First $Top
+              }
+
+              function Get-ErrorRate($Entries) {
+                  $Entries |
+                      Group-Object { $_.Time.ToString("HH") } |
+                      Sort-Object Name |
+                      ForEach-Object {
+                          $errors = @($_.Group | Where-Object Level -eq "ERROR").Count
+                          [pscustomobject]@{ Hour = $_.Name; Rate = [math]::Round(100 * $errors / $_.Count, 1) }
+                      }
+              }
+
+              $lines = @([Console]::In.ReadToEnd() -split "\r?\n" | Where-Object { $_.Trim() })
+              $entries = @($lines | ConvertFrom-LogLine 3>$null)
+              "Entries: $($entries.Count) ($($lines.Count - $entries.Count) skipped)"
+              $levels = Get-LevelCount $entries
+              ($levels.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join " "
+              $noisy = @(Get-NoisyComponent $entries)
+              if ($noisy.Count -gt 0) {
+                  "Noisiest: $($noisy[0].Component) ($($noisy[0].Errors) errors, $($noisy[0].Warnings) warnings)"
+              }
+              foreach ($r in Get-ErrorRate $entries) { "Hour $($r.Hour): $($r.Rate)% errors" }
+              [ordered]@{ Levels = $levels; Noisy = $noisy } | ConvertTo-Json -Depth 3 | Set-Content -Path "report.json"
+              "Saved report.json"
+
+  - id: ps-project-provision
+    kind: project
+    title: "Project: account provisioning"
+    objective: Build an idempotent automation script that applies changes from a CSV, with validation, -WhatIf-style dry runs and an audit log.
+    minutes: 70
+    project:
+      entry: main.ps1
+      brief: |
+        IT teams automate creating and updating user accounts from an HR spreadsheet. You'll build the core of such a tool. Instead of a real directory, the "directory" is a JSON file of accounts, so you can run it safely anywhere.
+
+        Good automation is **idempotent** (running it twice changes nothing the second time) and supports a **dry run** that reports what *would* change.
+      files:
+        main.ps1: |
+          # Build the provisioning tool here
+      steps:
+        - title: Validating input
+          instructions: |
+            Write `Test-UserRow($Row)` — `$Row` has `First`, `Last`, `Dept` and `Email` (strings from a CSV). Output an array of problem strings (empty if valid):
+
+            - `missing first name` / `missing last name` (blank after trimming)
+            - `invalid email` unless it matches `^[\w.+-]+@[\w-]+(\.[\w-]+)+$`
+            - `unknown dept X` unless Dept is one of `eng`, `ops`, `hr`, `sales` (case-insensitive)
+
+            And `New-Username($Row)` — the lower-cased first letter of First plus Last with everything that isn't a letter removed: `Ada`, `Love-Lace` → `alovelace`.
+          checks:
+            - type: test
+              name: Validation
+              code: |
+                $good = [pscustomobject]@{ First = "Ada"; Last = "Love-Lace"; Dept = "ENG"; Email = "ada.l@x.org" }
+                verify (@(Test-UserRow $good).Count -eq 0) "a valid row: $(@(Test-UserRow $good) -join '; ')"
+                $bad = [pscustomobject]@{ First = " "; Last = "Bo"; Dept = "legal"; Email = "bo@" }
+                verify ((@(Test-UserRow $bad) -join "; ") -eq "missing first name; invalid email; unknown dept legal") "problems: $(@(Test-UserRow $bad) -join '; ')"
+                verify ((New-Username $good) -eq "alovelace") "username: $(New-Username $good)"
+          hints:
+            - "Collect problems in a list and output `$problems.ToArray()` (or output each string as you find it)."
+            - "New-Username: `($Row.First.Trim().Substring(0, 1) + ($Row.Last -replace '[^A-Za-z]', '')).ToLower()`"
+          solution:
+            main.ps1: |
+              $ValidDepts = "eng", "ops", "hr", "sales"
+
+              function Test-UserRow($Row) {
+                  if ([string]::IsNullOrWhiteSpace($Row.First)) { "missing first name" }
+                  if ([string]::IsNullOrWhiteSpace($Row.Last)) { "missing last name" }
+                  if ($Row.Email -notmatch '^[\w.+-]+@[\w-]+(\.[\w-]+)+$') { "invalid email" }
+                  if ($Row.Dept -notin $ValidDepts) { "unknown dept $($Row.Dept)" }
+              }
+
+              function New-Username($Row) {
+                  ($Row.First.Trim().Substring(0, 1) + ($Row.Last -replace '[^A-Za-z]', '')).ToLower()
+              }
+        - title: Planning and applying changes
+          instructions: |
+            The directory is a hashtable username → `@{ Email = ...; Dept = ... }`. Write:
+
+            - `Get-ProvisioningPlan($Rows, [hashtable]$Directory)` — outputs one action object per valid row with `Action` (`Create`, `Update` or `None`), `Username` and `Changes` (a string like `dept ops->eng` / `email a->b`, joined with `, `; empty for Create and None). Rows that fail validation give `Action = "Skip"` and `Changes` = the problems joined with `; `.
+            - `Invoke-ProvisioningPlan($Plan, [hashtable]$Directory, $Rows, [switch]$DryRun)` — applies Create and Update actions to `$Directory` (unless `-DryRun`) and outputs audit lines: `CREATE user`, `UPDATE user: changes`, `SKIP row N: problems` (N = the row's 1-based position), or with `-DryRun` the same lines prefixed `WOULD `. `None` actions produce no line.
+          checks:
+            - type: test
+              name: Plan and apply
+              code: |
+                $dir = @{ alovelace = @{ Email = "ada@old.org"; Dept = "ops" }; bsmith = @{ Email = "bo@x.org"; Dept = "hr" } }
+                $rows = @(
+                    [pscustomobject]@{ First = "Ada"; Last = "Lovelace"; Dept = "eng"; Email = "ada@new.org" }
+                    [pscustomobject]@{ First = "Bo"; Last = "Smith"; Dept = "hr"; Email = "bo@x.org" }
+                    [pscustomobject]@{ First = "Cy"; Last = "Young"; Dept = "sales"; Email = "cy@x.org" }
+                    [pscustomobject]@{ First = ""; Last = "Nobody"; Dept = "eng"; Email = "n@x.org" }
+                )
+                $plan = @(Get-ProvisioningPlan $rows $dir)
+                verify (($plan.Action -join ",") -eq "Update,None,Create,Skip") "actions: $($plan.Action -join ',')"
+                verify ($plan[0].Changes -eq "dept ops->eng, email ada@old.org->ada@new.org") "changes: $($plan[0].Changes)"
+                $dry = @(Invoke-ProvisioningPlan $plan $dir $rows -DryRun)
+                verify ($dry[0] -like "WOULD UPDATE alovelace:*" -and $dir.alovelace.Dept -eq "ops" -and -not $dir.ContainsKey("cyoung")) "a dry run changes nothing"
+                $log = @(Invoke-ProvisioningPlan $plan $dir $rows)
+                verify (($log -join " | ") -eq "UPDATE alovelace: dept ops->eng, email ada@old.org->ada@new.org | CREATE cyoung | SKIP row 4: missing first name") "log: $($log -join ' | ')"
+                verify ($dir.alovelace.Dept -eq "eng" -and $dir.cyoung.Email -eq "cy@x.org") "changes applied"
+                $again = @(Get-ProvisioningPlan $rows $dir)
+                verify (($again.Action -join ",") -eq "None,None,None,Skip") "running again changes nothing (idempotent)"
+          hints:
+            - "For each row: validate; compute the username; if it isn't in the directory, Create; otherwise compare Dept (lower-cased) and Email to build the change list."
+            - "Keep the row index in the plan objects (e.g. a `Row` property) so the SKIP line can report it."
+          solution:
+            main.ps1: |
+              $ValidDepts = "eng", "ops", "hr", "sales"
+
+              function Test-UserRow($Row) {
+                  if ([string]::IsNullOrWhiteSpace($Row.First)) { "missing first name" }
+                  if ([string]::IsNullOrWhiteSpace($Row.Last)) { "missing last name" }
+                  if ($Row.Email -notmatch '^[\w.+-]+@[\w-]+(\.[\w-]+)+$') { "invalid email" }
+                  if ($Row.Dept -notin $ValidDepts) { "unknown dept $($Row.Dept)" }
+              }
+
+              function New-Username($Row) {
+                  ($Row.First.Trim().Substring(0, 1) + ($Row.Last -replace '[^A-Za-z]', '')).ToLower()
+              }
+
+              function Get-ProvisioningPlan($Rows, [hashtable]$Directory) {
+                  $i = 0
+                  foreach ($row in $Rows) {
+                      $i++
+                      $problems = @(Test-UserRow $row)
+                      if ($problems.Count -gt 0) {
+                          [pscustomobject]@{ Row = $i; Action = "Skip"; Username = $null; Changes = $problems -join "; " }
+                          continue
+                      }
+                      $user = New-Username $row
+                      $dept = $row.Dept.ToLower()
+                      if (-not $Directory.ContainsKey($user)) {
+                          [pscustomobject]@{ Row = $i; Action = "Create"; Username = $user; Changes = "" }
+                          continue
+                      }
+                      $current = $Directory[$user]
+                      $changes = @()
+                      if ($current.Dept -ne $dept) { $changes += "dept $($current.Dept)->$dept" }
+                      if ($current.Email -ne $row.Email) { $changes += "email $($current.Email)->$($row.Email)" }
+                      $action = if ($changes.Count -gt 0) { "Update" } else { "None" }
+                      [pscustomobject]@{ Row = $i; Action = $action; Username = $user; Changes = $changes -join ", " }
+                  }
+              }
+
+              function Invoke-ProvisioningPlan($Plan, [hashtable]$Directory, $Rows, [switch]$DryRun) {
+                  $prefix = if ($DryRun) { "WOULD " } else { "" }
+                  foreach ($step in $Plan) {
+                      $row = @($Rows)[$step.Row - 1]
+                      switch ($step.Action) {
+                          "Create" {
+                              if (-not $DryRun) { $Directory[$step.Username] = @{ Email = $row.Email; Dept = $row.Dept.ToLower() } }
+                              "${prefix}CREATE $($step.Username)"
+                          }
+                          "Update" {
+                              if (-not $DryRun) { $Directory[$step.Username] = @{ Email = $row.Email; Dept = $row.Dept.ToLower() } }
+                              "${prefix}UPDATE $($step.Username): $($step.Changes)"
+                          }
+                          "Skip" { "${prefix}SKIP row $($step.Row): $($step.Changes)" }
+                      }
+                  }
+              }
+        - title: The tool
+          instructions: |
+            At the bottom of `main.ps1`:
+
+            1. Create `directory.json` with `@{ alovelace = @{ Email = "ada@old.org"; Dept = "ops" } }` (use `ConvertTo-Json`) — this is the existing directory.
+            2. Read the CSV rows from standard input with `ConvertFrom-Csv`.
+            3. Load the directory with `ConvertFrom-Json -AsHashtable`, make a plan, and run it as a **dry run** first, then for real.
+            4. Save the directory back to `directory.json`, then output the number of accounts.
+
+            Output exactly:
+
+            ```
+            --- dry run ---
+            WOULD UPDATE alovelace: dept ops->eng
+            WOULD CREATE gmurray
+            WOULD SKIP row 3: invalid email
+            --- applying ---
+            UPDATE alovelace: dept ops->eng
+            CREATE gmurray
+            SKIP row 3: invalid email
+            Accounts: 2
+            ```
+          checks:
+            - type: output
+              name: Dry run then apply
+              stdin: "First,Last,Dept,Email\nAda,Lovelace,ENG,ada@old.org\nGrace,Murray,eng,grace@x.org\nBo,Smith,ops,bo-at-x\n"
+              expect: "--- dry run ---\nWOULD UPDATE alovelace: dept ops->eng\nWOULD CREATE gmurray\nWOULD SKIP row 3: invalid email\n--- applying ---\nUPDATE alovelace: dept ops->eng\nCREATE gmurray\nSKIP row 3: invalid email\nAccounts: 2"
+          hints:
+            - "`$rows = @([Console]::In.ReadToEnd() | ConvertFrom-Csv)` and `$dir = Get-Content directory.json -Raw | ConvertFrom-Json -AsHashtable`."
+            - "Make the plan once and pass it to both runs."
+          solution:
+            main.ps1: |
+              $ValidDepts = "eng", "ops", "hr", "sales"
+
+              function Test-UserRow($Row) {
+                  if ([string]::IsNullOrWhiteSpace($Row.First)) { "missing first name" }
+                  if ([string]::IsNullOrWhiteSpace($Row.Last)) { "missing last name" }
+                  if ($Row.Email -notmatch '^[\w.+-]+@[\w-]+(\.[\w-]+)+$') { "invalid email" }
+                  if ($Row.Dept -notin $ValidDepts) { "unknown dept $($Row.Dept)" }
+              }
+
+              function New-Username($Row) {
+                  ($Row.First.Trim().Substring(0, 1) + ($Row.Last -replace '[^A-Za-z]', '')).ToLower()
+              }
+
+              function Get-ProvisioningPlan($Rows, [hashtable]$Directory) {
+                  $i = 0
+                  foreach ($row in $Rows) {
+                      $i++
+                      $problems = @(Test-UserRow $row)
+                      if ($problems.Count -gt 0) {
+                          [pscustomobject]@{ Row = $i; Action = "Skip"; Username = $null; Changes = $problems -join "; " }
+                          continue
+                      }
+                      $user = New-Username $row
+                      $dept = $row.Dept.ToLower()
+                      if (-not $Directory.ContainsKey($user)) {
+                          [pscustomobject]@{ Row = $i; Action = "Create"; Username = $user; Changes = "" }
+                          continue
+                      }
+                      $current = $Directory[$user]
+                      $changes = @()
+                      if ($current.Dept -ne $dept) { $changes += "dept $($current.Dept)->$dept" }
+                      if ($current.Email -ne $row.Email) { $changes += "email $($current.Email)->$($row.Email)" }
+                      $action = if ($changes.Count -gt 0) { "Update" } else { "None" }
+                      [pscustomobject]@{ Row = $i; Action = $action; Username = $user; Changes = $changes -join ", " }
+                  }
+              }
+
+              function Invoke-ProvisioningPlan($Plan, [hashtable]$Directory, $Rows, [switch]$DryRun) {
+                  $prefix = if ($DryRun) { "WOULD " } else { "" }
+                  foreach ($step in $Plan) {
+                      $row = @($Rows)[$step.Row - 1]
+                      switch ($step.Action) {
+                          "Create" {
+                              if (-not $DryRun) { $Directory[$step.Username] = @{ Email = $row.Email; Dept = $row.Dept.ToLower() } }
+                              "${prefix}CREATE $($step.Username)"
+                          }
+                          "Update" {
+                              if (-not $DryRun) { $Directory[$step.Username] = @{ Email = $row.Email; Dept = $row.Dept.ToLower() } }
+                              "${prefix}UPDATE $($step.Username): $($step.Changes)"
+                          }
+                          "Skip" { "${prefix}SKIP row $($step.Row): $($step.Changes)" }
+                      }
+                  }
+              }
+
+              @{ alovelace = @{ Email = "ada@old.org"; Dept = "ops" } } | ConvertTo-Json -Depth 3 | Set-Content -Path "directory.json"
+              $rows = @([Console]::In.ReadToEnd() | ConvertFrom-Csv)
+              $directory = Get-Content -Path "directory.json" -Raw | ConvertFrom-Json -AsHashtable
+              $plan = @(Get-ProvisioningPlan $rows $directory)
+              "--- dry run ---"
+              Invoke-ProvisioningPlan $plan $directory $rows -DryRun
+              "--- applying ---"
+              Invoke-ProvisioningPlan $plan $directory $rows
+              $directory | ConvertTo-Json -Depth 3 | Set-Content -Path "directory.json"
+              "Accounts: $((Get-Content -Path 'directory.json' -Raw | ConvertFrom-Json -AsHashtable).Count)"
+
+  - id: ps-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 35
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "Which operator tests \"greater than\"?"
+        choices: [">", "-gt", "gt", ">>"]
+        answer: 1
+        explain: "> is redirection."
+      - q: "What does a function return?"
+        choices: ["Only its return value", "Everything it outputs", "$null", "The last variable assigned"]
+        answer: 1
+        explain: "Discard unwanted output with $null = ..."
+      - q: "What is $_ inside Where-Object { }?"
+        choices: ["The whole collection", "The current item", "The last error", "The script"]
+        answer: 1
+        explain: "Also called $PSItem."
+      - q: "How do you make a cmdlet's error catchable?"
+        choices: ["Use catch [Error]", "Add -ErrorAction Stop", "Use trap", "It always is"]
+        answer: 1
+        explain: "Most cmdlet errors are non-terminating."
+      - q: "What does [ordered]@{} keep?"
+        choices: ["Sorted keys", "Insertion order", "Only strings", "Nothing"]
+        answer: 1
+        explain: "A plain hashtable has no defined order."
+      - q: "What type are values from Import-Csv?"
+        choices: ["Numbers", "Strings", "Objects", "Dates"]
+        answer: 1
+        explain: "Convert them yourself."
+      - q: "Why use @(...) around a command?"
+        choices: ["To run it in parallel", "To always get an array, even with one or zero results", "To hide output", "To sort"]
+        answer: 1
+        explain: "Single results are unwrapped otherwise."
+      - q: "What should a class method use to give back a value?"
+        choices: ["Write-Output", "return", "$this", "Nothing"]
+        answer: 1
+        explain: "Methods discard other output."
+    tasks:
+      - title: Anagram groups
+        prompt: |
+          Write `Get-AnagramGroup([string[]]$Words)` — output one array (use the comma operator: `, $group`) for each set of words that are anagrams of each other (ignoring case), keeping input order inside each group; groups in order of their first word's position; words with no partner are left out.
+        starter: |
+          # Your function here
+        checks:
+          - type: test
+            name: Get-AnagramGroup
+            code: |
+              $g = @(Get-AnagramGroup "listen", "google", "Silent", "enlist", "cat", "act", "dog")
+              verify ($g.Count -eq 2 -and ($g[0] -join ",") -eq "listen,Silent,enlist" -and ($g[1] -join ",") -eq "cat,act") "groups: $(($g | ForEach-Object { $_ -join ',' }) -join ' | ')"
+              verify (@(Get-AnagramGroup "a", "b").Count -eq 0) "no partners"
+        hints:
+          - "Key: `-join ($w.ToLower().ToCharArray() | Sort-Object)`; group into an `[ordered]@{}` of lists."
+          - "Output each group with more than one word using `, $group.ToArray()` so it isn't unrolled."
+        solution: |
+          function Get-AnagramGroup([string[]]$Words) {
+              $groups = [ordered]@{}
+              foreach ($w in $Words) {
+                  $key = -join ($w.ToLower().ToCharArray() | Sort-Object)
+                  if (-not $groups.Contains($key)) { $groups[$key] = [System.Collections.Generic.List[string]]::new() }
+                  $groups[$key].Add($w)
+              }
+              foreach ($group in $groups.Values) {
+                  if ($group.Count -gt 1) { , $group.ToArray() }
+              }
+          }
+
+          (Get-AnagramGroup "ab", "ba") -join ","
+      - title: Inventory class
+        prompt: |
+          Write `class Inventory` with a hidden `[hashtable]$Stock` (initialised in the constructor), `[void] Add([string]$item, [int]$qty)` (throws for qty ≤ 0), `[bool] Remove([string]$item, [int]$qty)` (false and no change if there aren't enough; remove the key at 0), `[int] Count([string]$item)` (0 if missing) and `[string[]] LowStock([int]$threshold)` (items below the threshold, sorted).
+        starter: |
+          # Your class here
+        checks:
+          - type: test
+            name: Inventory
+            code: |
+              $inv = [Inventory]::new()
+              $inv.Add("bolt", 10); $inv.Add("nut", 2); $inv.Add("bolt", 5)
+              verify ($inv.Count("bolt") -eq 15 -and $inv.Count("gear") -eq 0) "counts"
+              verify ($inv.Remove("bolt", 14) -and $inv.Count("bolt") -eq 1 -and -not $inv.Remove("nut", 3)) "remove"
+              verify (($inv.LowStock(3) -join ",") -eq "bolt,nut") "low stock: $($inv.LowStock(3) -join ',')"
+              verify ($inv.Remove("nut", 2) -and ($inv.LowStock(3) -join ",") -eq "bolt") "a removed item disappears"
+              $threw = $false
+              try { $inv.Add("x", 0) } catch { $threw = $true }
+              verify $threw "adding 0 throws"
+        hints:
+          - "`Inventory() { $this.Stock = @{} }`"
+          - "LowStock: copy the hashtable into a local variable first (`$table = $this.Stock` — a local can't share a property's name), then `return @($table.Keys | Where-Object { $table[$_] -lt $threshold } | Sort-Object)`."
+        solution: |
+          class Inventory {
+              hidden [hashtable]$Stock
+
+              Inventory() { $this.Stock = @{} }
+
+              [void] Add([string]$item, [int]$qty) {
+                  if ($qty -le 0) { throw "quantity must be positive" }
+                  $this.Stock[$item] = $this.Count($item) + $qty
+              }
+
+              [bool] Remove([string]$item, [int]$qty) {
+                  $have = $this.Count($item)
+                  if ($qty -le 0 -or $qty -gt $have) { return $false }
+                  if ($have -eq $qty) { $this.Stock.Remove($item) } else { $this.Stock[$item] = $have - $qty }
+                  return $true
+              }
+
+              [int] Count([string]$item) {
+                  if ($this.Stock.ContainsKey($item)) { return $this.Stock[$item] }
+                  return 0
+              }
+
+              [string[]] LowStock([int]$threshold) {
+                  $table = $this.Stock
+                  return @($table.Keys | Where-Object { $table[$_] -lt $threshold } | Sort-Object)
+              }
+          }
+
+          $i = [Inventory]::new()
+          $i.Add("tea", 1)
+          $i.LowStock(5)
+      - title: Disk usage report
+        prompt: |
+          Write `Get-FolderUsage([string]$Path)` — for each **immediate subfolder** of `$Path`, output an object with `Folder` (its name), `Files` (number of files inside it, recursively) and `Bytes` (their total size), sorted by Bytes descending, then Folder. Empty folders have 0 files and 0 bytes.
+        starter: |
+          # Your function here
+        checks:
+          - type: test
+            name: Get-FolderUsage
+            code: |
+              $root = Join-Path $PWD "usage"
+              foreach ($d in "docs", "docs/old", "media", "empty") { New-Item -ItemType Directory -Path (Join-Path $root $d) -Force | Out-Null }
+              Set-Content -Path (Join-Path $root "docs/a.txt") -Value ("x" * 100) -NoNewline
+              Set-Content -Path (Join-Path $root "docs/old/b.txt") -Value ("x" * 50) -NoNewline
+              Set-Content -Path (Join-Path $root "media/c.bin") -Value ("x" * 400) -NoNewline
+              Set-Content -Path (Join-Path $root "top.txt") -Value "ignored" -NoNewline
+              $u = @(Get-FolderUsage $root)
+              verify (($u.Folder -join ",") -eq "media,docs,empty") "order: $($u.Folder -join ',')"
+              verify ($u[0].Bytes -eq 400 -and $u[1].Files -eq 2 -and $u[1].Bytes -eq 150 -and $u[2].Files -eq 0 -and $u[2].Bytes -eq 0) "sizes"
+        hints:
+          - "`Get-ChildItem -Path $Path -Directory | ForEach-Object { $files = @(Get-ChildItem $_.FullName -File -Recurse); ... }`"
+          - "Sum with `($files | Measure-Object Length -Sum).Sum` — which is $null for an empty folder, so use `[long]` or `?? 0`."
+        solution: |
+          function Get-FolderUsage([string]$Path) {
+              Get-ChildItem -Path $Path -Directory |
+                  ForEach-Object {
+                      $files = @(Get-ChildItem -Path $_.FullName -File -Recurse)
+                      [pscustomobject]@{
+                          Folder = $_.Name
+                          Files = $files.Count
+                          Bytes = [long](($files | Measure-Object Length -Sum).Sum ?? 0)
+                      }
+                  } |
+                  Sort-Object @{ Expression = "Bytes"; Descending = $true }, Folder
+          }
+
+          New-Item -ItemType Directory -Path (Join-Path $PWD "demo/a") -Force | Out-Null
+          Get-FolderUsage (Join-Path $PWD "demo") | ForEach-Object { "$($_.Folder) $($_.Files) $($_.Bytes)" }

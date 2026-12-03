@@ -1,0 +1,299 @@
+id: ps-classes
+title: Objects and classes
+level: intermediate
+summary: Object properties and methods, Add-Member and calculated properties, PowerShell classes with constructors, methods, static members and inheritance, and enums.
+lessons:
+  - id: ps-objects
+    kind: lesson
+    title: Working with objects
+    objective: Inspect objects with Get-Member and shape them with calculated properties.
+    minutes: 13
+    body: |
+      Every value in PowerShell is a .NET object with **properties** and **methods**:
+
+      ```powershell
+      $now = Get-Date
+      $now.Year; $now.DayOfWeek
+      $now.AddDays(30).ToString("yyyy-MM-dd")
+      $now | Get-Member                      # list everything an object has
+      "text" | Get-Member -MemberType Method
+      ```
+
+      You can add members to an object:
+
+      ```powershell
+      $p = [pscustomobject]@{ Name = "Ada"; Born = 1815 }
+      $p | Add-Member -NotePropertyName Field -NotePropertyValue "maths"
+      $p | Add-Member -MemberType ScriptProperty -Name Age -Value { 1852 - $this.Born }
+      ```
+
+      **Calculated properties** reshape objects on the way through a pipeline:
+
+      ```powershell
+      Get-ChildItem | Select-Object Name, @{ Name = "SizeKB"; Expression = { [math]::Round($_.Length / 1KB, 1) } }
+      ```
+
+      `1KB`, `1MB`, `1GB` are built-in numeric suffixes.
+
+      `$obj.PSObject.Properties` lists properties at runtime — handy for generic code.
+    example:
+      code: |
+        $d = Get-Date -Year 2024 -Month 5 -Day 1
+        "$($d.DayOfWeek), day $($d.DayOfYear) of $($d.Year)"
+        $d.AddMonths(2).ToString("yyyy-MM-dd")
+
+        $book = [pscustomobject]@{ Title = "Dune"; Pages = 412; Year = 1965 }
+        $book | Add-Member -MemberType ScriptProperty -Name Age -Value { 2025 - $this.Year }
+        "$($book.Title) is $($book.Age) years old"
+        ($book.PSObject.Properties.Name) -join ", "
+
+        $files = @(
+            [pscustomobject]@{ Name = "a.log"; Length = 2048 }
+            [pscustomobject]@{ Name = "b.csv"; Length = 5242880 }
+        )
+        $files | Select-Object Name, @{ Name = "SizeMB"; Expression = { [math]::Round($_.Length / 1MB, 2) } } | ForEach-Object { "$($_.Name): $($_.SizeMB) MB" }
+    exercise:
+      prompt: |
+        Write:
+
+        - `ConvertTo-SizeLabel([long]$Bytes)` — `"512 B"`, `"1.5 KB"`, `"2.25 MB"`, `"3 GB"`: use the largest unit (B, KB, MB, GB) where the value is at least 1, rounded to 2 decimals (no trailing zeros — just use `[math]::Round` and string interpolation)
+        - `Add-SizeLabel($Files)` — takes objects with `Name` and `Length` and outputs new objects with `Name`, `Length` and a calculated `Size` property using ConvertTo-SizeLabel, sorted by Length descending
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Size labels
+          code: |
+            verify ((ConvertTo-SizeLabel 512) -eq "512 B" -and (ConvertTo-SizeLabel 1536) -eq "1.5 KB" -and (ConvertTo-SizeLabel 2359296) -eq "2.25 MB" -and (ConvertTo-SizeLabel 3221225472) -eq "3 GB") "labels: $(ConvertTo-SizeLabel 1536), $(ConvertTo-SizeLabel 2359296)"
+            $files = @([pscustomobject]@{ Name = "small.txt"; Length = 100 }, [pscustomobject]@{ Name = "big.iso"; Length = 4GB })
+            $out = @(Add-SizeLabel $files)
+            verify ($out.Count -eq 2 -and $out[0].Name -eq "big.iso" -and $out[0].Size -eq "4 GB" -and $out[1].Size -eq "100 B") "Add-SizeLabel"
+            verify (($out[0].PSObject.Properties.Name -join ",") -eq "Name,Length,Size") "properties Name, Length, Size"
+      hints:
+        - "Check from the largest unit down: `if ($Bytes -ge 1GB) { \"$([math]::Round($Bytes / 1GB, 2)) GB\" } elseif ...`"
+        - "`$Files | Sort-Object Length -Descending | Select-Object Name, Length, @{ Name = \"Size\"; Expression = { ConvertTo-SizeLabel $_.Length } }`"
+      solution: |
+        function ConvertTo-SizeLabel([long]$Bytes) {
+            if ($Bytes -ge 1GB) { "$([math]::Round($Bytes / 1GB, 2)) GB" }
+            elseif ($Bytes -ge 1MB) { "$([math]::Round($Bytes / 1MB, 2)) MB" }
+            elseif ($Bytes -ge 1KB) { "$([math]::Round($Bytes / 1KB, 2)) KB" }
+            else { "$Bytes B" }
+        }
+
+        function Add-SizeLabel($Files) {
+            $Files |
+                Sort-Object Length -Descending |
+                Select-Object Name, Length, @{ Name = "Size"; Expression = { ConvertTo-SizeLabel $_.Length } }
+        }
+
+        ConvertTo-SizeLabel 123456789
+      wrong:
+        - |
+          function ConvertTo-SizeLabel([long]$Bytes) { "$([math]::Round($Bytes / 1KB, 2)) KB" }
+          function Add-SizeLabel($Files) { $Files }
+
+  - id: ps-classes-lesson
+    kind: lesson
+    title: Classes and enums
+    objective: Define classes with properties, constructors, methods, static members and inheritance, plus enums.
+    minutes: 17
+    body: |
+      PowerShell 5+ has real **classes**:
+
+      ```powershell
+      enum Priority { Low = 1; Medium = 2; High = 3 }
+
+      class Task {
+          [string]$Title
+          [Priority]$Priority = [Priority]::Medium
+          [bool]$Done
+          static [int]$Created = 0
+
+          Task([string]$title) {                 # constructor
+              if ([string]::IsNullOrWhiteSpace($title)) { throw "title is required" }
+              $this.Title = $title
+              [Task]::Created++
+          }
+
+          [void] Complete() { $this.Done = $true }
+
+          [string] ToString() {                  # methods declare a return type
+              $mark = if ($this.Done) { "x" } else { " " }
+              return "[$mark] $($this.Title) ($($this.Priority))"
+          }
+      }
+
+      $t = [Task]::new("Write report")
+      $t.Complete()
+      "$t"
+      ```
+
+      Rules that differ from functions:
+
+      - Methods must use `return` for their result, and `$this` for the object.
+      - Properties and parameters are typed; `hidden` hides a member from `Get-Member`.
+      - Inheritance: `class Bug : Task { Bug([string]$t) : base($t) { } }`. Override a method by redefining it; call the parent's with `([Task]$this).Method()`.
+      - Enums: `[Priority]::High`, `[Priority]"low"` (case-insensitive conversion), `[enum]::GetNames([Priority])`.
+    example:
+      code: |
+        enum Suit { Hearts; Spades }
+
+        class Card {
+            [string]$Rank
+            [Suit]$Suit
+            Card([string]$rank, [Suit]$suit) { $this.Rank = $rank; $this.Suit = $suit }
+            [string] ToString() { return "$($this.Rank) of $($this.Suit)" }
+            [string] Color() { return $(if ($this.Suit -eq [Suit]::Hearts) { "red" } else { "black" }) }
+        }
+
+        class Account {
+            [string]$Owner
+            hidden [double]$Balance = 0
+            Account([string]$owner) { $this.Owner = $owner }
+            [void] Deposit([double]$amount) {
+                if ($amount -le 0) { throw "amount must be positive" }
+                $this.Balance += $amount
+            }
+            [double] GetBalance() { return $this.Balance }
+        }
+
+        class Savings : Account {
+            [double]$Rate
+            Savings([string]$owner, [double]$rate) : base($owner) { $this.Rate = $rate }
+            [void] AddInterest() { $this.Deposit($this.GetBalance() * $this.Rate) }
+        }
+
+        $c = [Card]::new("Q", "Hearts")
+        "$c is $($c.Color())"
+        $s = [Savings]::new("Ada", 0.05)
+        $s.Deposit(200)
+        $s.AddInterest()
+        "$($s.Owner): $($s.GetBalance())"
+        try { $s.Deposit(-5) } catch { "Error: $($_.Exception.Message)" }
+        [enum]::GetNames([Suit]) -join ", "
+    exercise:
+      prompt: |
+        Write:
+
+        - `enum Priority { Low = 1; Medium = 2; High = 3 }`
+        - `class TodoItem` with `[string]$Title`, `[Priority]$Priority`, `[bool]$Done`; a constructor `TodoItem([string]$title, [Priority]$priority)` that throws for a blank title; `[void] Complete()`; and `[string] ToString()` → `[x] Title (High)` or `[ ] Title (Low)`
+        - `class TodoList` with a `[System.Collections.Generic.List[TodoItem]]$Items` initialised in the constructor, `[TodoItem] Add([string]$title, [Priority]$priority)`, `[int] Remaining()`, and `[TodoItem[]] ByPriority()` — not-done items, highest priority first, then by title
+      starter: |
+        # Your enum and classes here
+      checks:
+        - type: test
+          name: TodoItem
+          code: |
+            $t = [TodoItem]::new("Ship it", [Priority]::High)
+            verify ("$t" -eq "[ ] Ship it (High)") "ToString: $t"
+            $t.Complete()
+            verify ($t.Done -and "$t" -eq "[x] Ship it (High)") "Complete"
+            $threw = $false
+            try { [TodoItem]::new("  ", [Priority]::Low) } catch { $threw = $true }
+            verify $threw "a blank title throws"
+        - type: test
+          name: TodoList
+          code: |
+            $list = [TodoList]::new()
+            $null = $list.Add("b task", [Priority]::Low)
+            $null = $list.Add("a task", [Priority]::Low)
+            $urgent = $list.Add("fix bug", [Priority]::High)
+            $null = $list.Add("done one", [Priority]::Medium)
+            $list.Items[3].Complete()
+            verify ($list.Remaining() -eq 3) "3 remaining"
+            verify ((($list.ByPriority()) | ForEach-Object { $_.Title }) -join "," -eq "fix bug,a task,b task") "ByPriority: $((($list.ByPriority()) | ForEach-Object { $_.Title }) -join ',')"
+            verify ($urgent.Title -eq "fix bug") "Add returns the new item"
+      hints:
+        - "TodoList constructor: `TodoList() { $this.Items = [System.Collections.Generic.List[TodoItem]]::new() }`"
+        - "ByPriority: `return @($this.Items | Where-Object { -not $_.Done } | Sort-Object @{ Expression = { [int]$_.Priority }; Descending = $true }, Title)`"
+      solution: |
+        enum Priority { Low = 1; Medium = 2; High = 3 }
+
+        class TodoItem {
+            [string]$Title
+            [Priority]$Priority
+            [bool]$Done
+
+            TodoItem([string]$title, [Priority]$priority) {
+                if ([string]::IsNullOrWhiteSpace($title)) { throw "title is required" }
+                $this.Title = $title
+                $this.Priority = $priority
+            }
+
+            [void] Complete() { $this.Done = $true }
+
+            [string] ToString() {
+                $mark = if ($this.Done) { "x" } else { " " }
+                return "[$mark] $($this.Title) ($($this.Priority))"
+            }
+        }
+
+        class TodoList {
+            [System.Collections.Generic.List[TodoItem]]$Items
+
+            TodoList() { $this.Items = [System.Collections.Generic.List[TodoItem]]::new() }
+
+            [TodoItem] Add([string]$title, [Priority]$priority) {
+                $item = [TodoItem]::new($title, $priority)
+                $this.Items.Add($item)
+                return $item
+            }
+
+            [int] Remaining() {
+                return @($this.Items | Where-Object { -not $_.Done }).Count
+            }
+
+            [TodoItem[]] ByPriority() {
+                return @($this.Items |
+                    Where-Object { -not $_.Done } |
+                    Sort-Object @{ Expression = { [int]$_.Priority }; Descending = $true }, Title)
+            }
+        }
+
+        $l = [TodoList]::new()
+        $null = $l.Add("demo", [Priority]::High)
+        "$($l.Items[0])"
+      wrong:
+        - |
+          enum Priority { Low = 1; Medium = 2; High = 3 }
+          class TodoItem {
+              [string]$Title; [Priority]$Priority; [bool]$Done
+              TodoItem([string]$title, [Priority]$priority) { $this.Title = $title; $this.Priority = $priority }
+              [void] Complete() { $this.Done = $true }
+              [string] ToString() { return $this.Title }
+          }
+          class TodoList {
+              [System.Collections.Generic.List[TodoItem]]$Items
+              TodoList() { $this.Items = [System.Collections.Generic.List[TodoItem]]::new() }
+              [TodoItem] Add([string]$title, [Priority]$priority) { $i = [TodoItem]::new($title, $priority); $this.Items.Add($i); return $i }
+              [int] Remaining() { return $this.Items.Count }
+              [TodoItem[]] ByPriority() { return $this.Items.ToArray() }
+          }
+
+  - id: ps-quiz-classes
+    kind: quiz
+    title: "Quiz: objects and classes"
+    objective: Check your understanding of objects and classes in PowerShell.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Which cmdlet lists an object's properties and methods?"
+        choices: ["Get-Help", "Get-Member", "Get-Command", "Show-Object"]
+        answer: 1
+        explain: "Pipe any object to Get-Member."
+      - q: "How does a class method return its result?"
+        choices: ["Whatever it outputs", "With an explicit return statement", "Through $this", "It can't return values"]
+        answer: 1
+        explain: "Unlike functions, stray output in methods is discarded."
+      - q: "How do you create an instance of class Task?"
+        choices: ["new Task()", "[Task]::new()", "Task.new()", "New-Task"]
+        answer: 1
+        explain: "New-Object Task also works."
+      - q: "How does a subclass call its parent's constructor?"
+        choices: ["super()", ": base(...) after the constructor signature", "parent::__construct", "It's automatic"]
+        answer: 1
+        explain: "Bug([string]$t) : base($t) { }"
+      - q: "What does a calculated property in Select-Object need?"
+        choices: ["A class", "A hashtable with Name and Expression", "Add-Member", "A function"]
+        answer: 1
+        explain: "@{ Name = \"X\"; Expression = { ... } }"

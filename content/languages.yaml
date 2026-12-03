@@ -231,19 +231,13 @@
 
 - id: powershell
   name: PowerShell
-  status: development
   color: "#012456"
   abbr: PS
   tagline: Automate Windows administration
-  description: PowerShell is the Windows automation shell. The course will cover the object pipeline and safe scripting practices.
   goodFor: [automation]
-  plannedRuntime: PowerShell 7 portable zip from Microsoft's GitHub releases (runs in a restricted lesson folder).
-  plannedOutline:
-    - { level: beginner, title: The shell, topics: [cmdlets, Verb-Noun naming, Get-Help, variables, the pipeline] }
-    - { level: intermediate, title: Objects in the pipeline, topics: [Where-Object, Select-Object, Sort-Object, formatting output] }
-    - { level: intermediate, title: Scripting, topics: [if/switch, loops, functions, parameters, error handling] }
-    - { level: advanced, title: Files and automation, topics: [Get-ChildItem, Import-Csv, Export-Csv, scheduled tasks (concepts)] }
-    - { level: advanced, title: "Project: file organiser", topics: [-WhatIf, logging, testing with Pester] }
   runtime: powershell
   editor: powershell
   courseId: powershell
+  status: full
+  runtimeNote: Real PowerShell 7, downloaded once (~100 MB) the first time you run PowerShell code
+  description: "PowerShell 7 automation: operators and control flow, advanced functions with validated parameters and pipeline input, hashtables, objects and the pipeline cmdlets, classes, error handling, regex, files, CSV, JSON and dates — ending with real automation projects."
