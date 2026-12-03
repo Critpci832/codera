@@ -1,0 +1,413 @@
+id: lua-oop
+title: Metatables and object-oriented Lua
+level: intermediate
+summary: Methods and the colon syntax, metatables and __index, classes and constructors, inheritance, operator metamethods and modules.
+lessons:
+  - id: lua-methods
+    kind: lesson
+    title: Methods and the colon
+    objective: Put functions in tables and call them as methods with the colon syntax.
+    minutes: 12
+    body: |
+      A table can hold functions, which makes it an object:
+
+      ```lua
+      local account = {balance = 0}
+
+      function account.deposit(self, amount)
+        self.balance = self.balance + amount
+      end
+
+      account.deposit(account, 50)
+      ```
+
+      The **colon** is shorthand that passes the table itself as `self`:
+
+      ```lua
+      function account:deposit(amount)      -- same as account.deposit(self, amount)
+        self.balance = self.balance + amount
+      end
+
+      account:deposit(50)                   -- same as account.deposit(account, 50)
+      ```
+
+      Mixing them up is a classic bug: `account.deposit(50)` makes `self` equal to 50.
+    example:
+      code: |
+        local counter = {name = "clicks", value = 0}
+
+        function counter:increment(by)
+          self.value = self.value + (by or 1)
+          return self
+        end
+
+        function counter:report()
+          return self.name .. ": " .. self.value
+        end
+
+        counter:increment():increment(5)
+        print(counter:report())
+        print(counter.report(counter))
+        print(("lua"):upper())
+    exercise:
+      prompt: |
+        Create a table `stack` with an `items` field (an empty table) and these methods using the colon syntax:
+
+        - `stack:push(v)`
+        - `stack:pop()` — returns the top value, or `nil` when empty
+        - `stack:peek()`
+        - `stack:size()`
+      starter: |
+        -- Your code here
+      checks:
+        - type: test
+          name: Stack methods
+          code: |
+            verify(stack:size() == 0 and stack:pop() == nil, "starts empty")
+            stack:push("a"); stack:push("b")
+            verify(stack:peek() == "b" and stack:size() == 2, "peek shows the top")
+            verify(stack:pop() == "b" and stack:pop() == "a" and stack:size() == 0, "pop in reverse order")
+        - { type: source, name: Uses colon methods, pattern: "function\\s+stack:", message: "Define the methods with function stack:name(...)." }
+      hints:
+        - "`stack = {items = {}}` then `function stack:push(v) table.insert(self.items, v) end`"
+        - "`function stack:pop() return table.remove(self.items) end` — table.remove on an empty table returns nil."
+      solution: |
+        stack = {items = {}}
+
+        function stack:push(v)
+          table.insert(self.items, v)
+        end
+
+        function stack:pop()
+          return table.remove(self.items)
+        end
+
+        function stack:peek()
+          return self.items[#self.items]
+        end
+
+        function stack:size()
+          return #self.items
+        end
+
+        stack:push(1)
+        print(stack:size())
+        stack:pop()
+      wrong:
+        - |
+          stack = {items = {}}
+          function stack:push(v) table.insert(self.items, 1, v) end
+          function stack:pop() return table.remove(self.items) end
+          function stack:peek() return self.items[1] end
+          function stack:size() return #self.items end
+
+  - id: lua-metatables
+    kind: lesson
+    title: Metatables and classes
+    objective: Build classes with metatables, __index and constructors.
+    minutes: 16
+    body: |
+      A **metatable** changes how a table behaves. The most important field is `__index`: when a key is **missing** from a table, Lua looks it up in `__index` instead.
+
+      That's how classes work — objects store their own data, and missing keys (the methods) are found in the class table:
+
+      ```lua
+      local Dog = {}
+      Dog.__index = Dog                  -- objects look up missing keys in Dog
+
+      function Dog.new(name)             -- constructor
+        local self = setmetatable({}, Dog)
+        self.name = name
+        self.tricks = {}
+        return self
+      end
+
+      function Dog:learn(trick)
+        table.insert(self.tricks, trick)
+      end
+
+      local rex = Dog.new("Rex")
+      rex:learn("sit")                   -- rex has no "learn" key → found in Dog
+      ```
+
+      Other **metamethods** customise operators:
+
+      - `__tostring` — used by `print` and `tostring`
+      - `__eq`, `__lt`, `__le` — comparisons
+      - `__add`, `__sub`, `__mul`, `__concat`, `__len`, `__call`
+    example:
+      code: |
+        local Vector = {}
+        Vector.__index = Vector
+
+        function Vector.new(x, y)
+          return setmetatable({x = x, y = y}, Vector)
+        end
+
+        function Vector:length()
+          return math.sqrt(self.x ^ 2 + self.y ^ 2)
+        end
+
+        Vector.__add = function(a, b) return Vector.new(a.x + b.x, a.y + b.y) end
+        Vector.__eq = function(a, b) return a.x == b.x and a.y == b.y end
+        Vector.__tostring = function(v) return "(" .. v.x .. ", " .. v.y .. ")" end
+
+        local a, b = Vector.new(3, 4), Vector.new(1, 2)
+        print(a + b, a:length())
+        print(Vector.new(1, 1) == Vector.new(1, 1))
+        print(getmetatable(a) == Vector)
+    exercise:
+      prompt: |
+        Write a class `Money` (a global table) for amounts stored in whole **cents**:
+
+        - `Money.new(cents, currency)`
+        - `Money:format()` → e.g. `12.50 EUR` (negative: `-3.05 EUR`)
+        - `__add` — adds two Money values; raises an error with `error("currency mismatch")` if the currencies differ
+        - `__eq` and `__lt` (compare cents, same currency)
+        - `__tostring` — same as `format`
+      starter: |
+        -- Your class here
+      checks:
+        - type: test
+          name: Money arithmetic
+          code: |
+            local a, b = Money.new(1025, "EUR"), Money.new(225, "EUR")
+            verify(tostring(a + b) == "12.50 EUR", "10.25 + 2.25 = 12.50 EUR, got " .. tostring(a + b))
+            verify(Money.new(-305, "EUR"):format() == "-3.05 EUR", "negative amounts")
+            verify(a + b == Money.new(1250, "EUR") and b < a and not (a < b), "== and <")
+            local ok = pcall(function() return a + Money.new(1, "USD") end)
+            verify(not ok, "different currencies raise an error")
+      hints:
+        - "`Money.__index = Money` and `function Money.new(cents, currency) return setmetatable({cents = cents, currency = currency}, Money) end`"
+        - "format: `string.format(\"%s%d.%02d %s\", self.cents < 0 and \"-\" or \"\", math.abs(self.cents) // 100, math.abs(self.cents) % 100, self.currency)`"
+      solution: |
+        Money = {}
+        Money.__index = Money
+
+        function Money.new(cents, currency)
+          return setmetatable({cents = cents, currency = currency}, Money)
+        end
+
+        function Money:format()
+          local abs = math.abs(self.cents)
+          return string.format("%s%d.%02d %s", self.cents < 0 and "-" or "", abs // 100, abs % 100, self.currency)
+        end
+
+        Money.__tostring = Money.format
+
+        Money.__add = function(a, b)
+          if a.currency ~= b.currency then error("currency mismatch") end
+          return Money.new(a.cents + b.cents, a.currency)
+        end
+
+        Money.__eq = function(a, b)
+          return a.cents == b.cents and a.currency == b.currency
+        end
+
+        Money.__lt = function(a, b)
+          if a.currency ~= b.currency then error("currency mismatch") end
+          return a.cents < b.cents
+        end
+
+        print(Money.new(150, "GBP") + Money.new(5, "GBP"))
+      wrong:
+        - |
+          Money = {}
+          Money.__index = Money
+          function Money.new(cents, currency) return setmetatable({cents = cents, currency = currency}, Money) end
+          function Money:format() return (self.cents / 100) .. " " .. self.currency end
+          Money.__tostring = Money.format
+          Money.__add = function(a, b) return Money.new(a.cents + b.cents, a.currency) end
+
+  - id: lua-inheritance
+    kind: lesson
+    title: Inheritance and modules
+    objective: Create subclasses with chained metatables and organise code as modules.
+    minutes: 15
+    body: |
+      **Inheritance** chains `__index` lookups: a subclass's metatable points at its parent.
+
+      ```lua
+      local Animal = {}
+      Animal.__index = Animal
+      function Animal.new(name) return setmetatable({name = name}, Animal) end
+      function Animal:speak() return self.name .. " makes a sound" end
+
+      local Dog = setmetatable({}, {__index = Animal})   -- Dog falls back to Animal
+      Dog.__index = Dog
+      function Dog.new(name, breed)
+        local self = Animal.new(name)                   -- build the parent part
+        self.breed = breed
+        return setmetatable(self, Dog)                  -- then make it a Dog
+      end
+      function Dog:speak() return self.name .. " barks" end      -- override
+      ```
+
+      Looking up `rex:speak` checks `rex`, then `Dog`, then `Animal`. Call the parent's version explicitly with `Animal.speak(self)`.
+
+      **Modules**: a Lua file usually builds a local table and returns it, and other files load it with `require("name")`:
+
+      ```lua
+      -- shapes.lua
+      local M = {}
+      function M.area(w, h) return w * h end
+      return M
+
+      -- main.lua
+      local shapes = require("shapes")
+      ```
+    example:
+      code: |
+        local Shape = {}
+        Shape.__index = Shape
+        function Shape.new(name) return setmetatable({name = name}, Shape) end
+        function Shape:area() return 0 end
+        function Shape:describe() return string.format("%s with area %.2f", self.name, self:area()) end
+
+        local Circle = setmetatable({}, {__index = Shape})
+        Circle.__index = Circle
+        function Circle.new(r)
+          local self = Shape.new("circle")
+          self.r = r
+          return setmetatable(self, Circle)
+        end
+        function Circle:area() return math.pi * self.r ^ 2 end
+
+        local Square = setmetatable({}, {__index = Shape})
+        Square.__index = Square
+        function Square.new(side)
+          local self = Shape.new("square")
+          self.side = side
+          return setmetatable(self, Square)
+        end
+        function Square:area() return self.side ^ 2 end
+
+        for _, s in ipairs({Circle.new(1), Square.new(2), Shape.new("blob")}) do
+          print(s:describe())
+        end
+    exercise:
+      prompt: |
+        Write global classes:
+
+        - `Character` with `Character.new(name, hp)`, `Character:takeDamage(n)` (hp never below 0), `Character:isAlive()` and `Character:attackPower()` returning 5
+        - `Warrior` inheriting from Character: `Warrior.new(name)` with 40 hp, `attackPower()` returns 8
+        - `Mage` inheriting from Character: `Mage.new(name)` with 25 hp and a `mana` field of 3; `attackPower()` returns 12 while mana > 0 (each call uses 1 mana), otherwise falls back to the Character version
+      starter: |
+        -- Your classes here
+      checks:
+        - type: test
+          name: Characters
+          code: |
+            local c = Character.new("Villager", 10)
+            c:takeDamage(4)
+            verify(c.hp == 6 and c:isAlive() and c:attackPower() == 5, "base character")
+            c:takeDamage(50)
+            verify(c.hp == 0 and not c:isAlive(), "hp stops at 0")
+            local w = Warrior.new("Bo")
+            verify(w.hp == 40 and w:attackPower() == 8 and w.name == "Bo", "warrior")
+            w:takeDamage(10)
+            verify(w.hp == 30, "warriors inherit takeDamage")
+        - type: test
+          name: Mage mana
+          code: |
+            local m = Mage.new("Ada")
+            verify(m.hp == 25 and m.mana == 3, "mage stats")
+            local powers = {}
+            for i = 1, 4 do powers[i] = m:attackPower() end
+            verify(table.concat(powers, ",") == "12,12,12,5", "mana runs out after 3 spells: " .. table.concat(powers, ","))
+      hints:
+        - "`Warrior = setmetatable({}, {__index = Character}); Warrior.__index = Warrior` and in the constructor `return setmetatable(Character.new(name, 40), Warrior)`."
+        - "Mage:attackPower: `if self.mana > 0 then self.mana = self.mana - 1; return 12 end; return Character.attackPower(self)`"
+      solution: |
+        Character = {}
+        Character.__index = Character
+
+        function Character.new(name, hp)
+          return setmetatable({name = name, hp = hp}, Character)
+        end
+
+        function Character:takeDamage(n)
+          self.hp = math.max(0, self.hp - n)
+        end
+
+        function Character:isAlive()
+          return self.hp > 0
+        end
+
+        function Character:attackPower()
+          return 5
+        end
+
+        Warrior = setmetatable({}, {__index = Character})
+        Warrior.__index = Warrior
+
+        function Warrior.new(name)
+          return setmetatable(Character.new(name, 40), Warrior)
+        end
+
+        function Warrior:attackPower()
+          return 8
+        end
+
+        Mage = setmetatable({}, {__index = Character})
+        Mage.__index = Mage
+
+        function Mage.new(name)
+          local self = Character.new(name, 25)
+          self.mana = 3
+          return setmetatable(self, Mage)
+        end
+
+        function Mage:attackPower()
+          if self.mana > 0 then
+            self.mana = self.mana - 1
+            return 12
+          end
+          return Character.attackPower(self)
+        end
+
+        print(Mage.new("x"):attackPower())
+      wrong:
+        - |
+          Character = {}
+          Character.__index = Character
+          function Character.new(name, hp) return setmetatable({name = name, hp = hp}, Character) end
+          function Character:takeDamage(n) self.hp = self.hp - n end
+          function Character:isAlive() return self.hp > 0 end
+          function Character:attackPower() return 5 end
+          Warrior = setmetatable({}, {__index = Character})
+          Warrior.__index = Warrior
+          function Warrior.new(name) return setmetatable(Character.new(name, 40), Warrior) end
+          function Warrior:attackPower() return 8 end
+          Mage = setmetatable({}, {__index = Character})
+          Mage.__index = Mage
+          function Mage.new(name) local s = Character.new(name, 25); s.mana = 3; return setmetatable(s, Mage) end
+          function Mage:attackPower() return 12 end
+
+  - id: lua-quiz-oop
+    kind: quiz
+    title: "Quiz: metatables and OOP"
+    objective: Check your understanding of object-oriented Lua.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `obj:method(x)` mean?"
+        choices: ["obj.method(x)", "obj.method(obj, x)", "method(x)", "An error"]
+        answer: 1
+        explain: "The colon passes the object as self."
+      - q: "When does Lua use a metatable's __index?"
+        choices: ["On every lookup", "When a key is missing from the table", "Only for numbers", "When printing"]
+        answer: 1
+        explain: "That's how objects find their class's methods."
+      - q: "Which metamethod controls how `print(obj)` shows an object?"
+        choices: ["__index", "__print", "__tostring", "__name"]
+        answer: 2
+        explain: "tostring and print both use it."
+      - q: "How does a subclass find its parent's methods?"
+        choices: ["Copying them", "Its own metatable's __index points at the parent", "Lua has built-in inheritance", "require"]
+        answer: 1
+        explain: "Lookups chain from class to parent."
+      - q: "What does a Lua module file usually return?"
+        choices: ["Nothing", "A table of its public functions", "A string", "true"]
+        answer: 1
+        explain: "require returns that table."

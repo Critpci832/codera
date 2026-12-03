@@ -1,0 +1,280 @@
+id: lua-functions
+title: Functions
+level: beginner
+summary: Local functions, multiple return values, variadic functions, first-class functions and closures.
+lessons:
+  - id: lua-function-basics
+    kind: lesson
+    title: Functions and multiple returns
+    objective: Define functions, return several values and accept any number of arguments.
+    minutes: 14
+    body: |
+      ```lua
+      local function area(w, h)
+        return w * h
+      end
+      ```
+
+      - Prefer `local function` — just like variables.
+      - Missing arguments are `nil`; extra ones are ignored. Defaults use `or`: `size = size or 10`.
+
+      Functions can return **several values**:
+
+      ```lua
+      local function minMax(t)
+        local lo, hi = math.huge, -math.huge
+        for _, v in ipairs(t) do lo = math.min(lo, v); hi = math.max(hi, v) end
+        return lo, hi
+      end
+      local lo, hi = minMax({4, 9, 1})
+      ```
+
+      **Variadic** functions take any number of arguments with `...`:
+
+      ```lua
+      local function sum(...)
+        local total = 0
+        for _, v in ipairs({...}) do total = total + v end
+        return total
+      end
+      select("#", ...)         -- how many arguments were passed
+      ```
+    example:
+      code: |
+        local function divide(a, b)
+          if b == 0 then return nil, "division by zero" end
+          return a // b, a % b
+        end
+
+        local function greet(name, greeting)
+          greeting = greeting or "Hello"
+          return greeting .. ", " .. name .. "!"
+        end
+
+        local function average(...)
+          local n = select("#", ...)
+          if n == 0 then return 0 end
+          local total = 0
+          for _, v in ipairs({...}) do total = total + v end
+          return total / n
+        end
+
+        print(divide(17, 5))
+        print(divide(1, 0))
+        print(greet("Ada"), greet("Bo", "Hi"))
+        print(average(2, 4, 9), average())
+    exercise:
+      prompt: |
+        Write:
+
+        - `stats(...)` — returns three values: count, sum and mean of its arguments (mean is 0 when there are none)
+        - `clamp(value, low, high)` — `low` defaults to 0 and `high` to 100
+        - `splitName(full)` — returns first name and last name (the last word); a single word returns it and `nil`
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: stats and clamp
+          code: |
+            local c, s, m = stats(2, 4, 9)
+            verify(c == 3 and s == 15 and m == 5, "stats(2, 4, 9) should return 3, 15, 5")
+            local c0, s0, m0 = stats()
+            verify(c0 == 0 and s0 == 0 and m0 == 0, "stats() returns 0, 0, 0")
+            verify(clamp(150) == 100 and clamp(-5) == 0 and clamp(5, 0, 3) == 3 and clamp(50, 60) == 60, "clamp with defaults")
+        - type: test
+          name: splitName
+          code: |
+            local f, l = splitName("Ada King Lovelace")
+            verify(f == "Ada" and l == "Lovelace", "first and last name")
+            local f2, l2 = splitName("Plato")
+            verify(f2 == "Plato" and l2 == nil, "a single name")
+      hints:
+        - "stats: `local args = {...}` then loop with `ipairs`."
+        - "splitName: collect words with `for w in full:gmatch(\"%S+\")` into a table; return `words[1]` and (if more than one) `words[#words]`."
+      solution: |
+        function stats(...)
+          local args = {...}
+          local sum = 0
+          for _, v in ipairs(args) do sum = sum + v end
+          local mean = #args > 0 and sum / #args or 0
+          return #args, sum, mean
+        end
+
+        function clamp(value, low, high)
+          low = low or 0
+          high = high or 100
+          return math.max(low, math.min(high, value))
+        end
+
+        function splitName(full)
+          local words = {}
+          for w in full:gmatch("%S+") do words[#words + 1] = w end
+          if #words > 1 then return words[1], words[#words] end
+          return words[1], nil
+        end
+
+        print(stats(1, 2, 3))
+      wrong:
+        - |
+          function stats(...)
+            local s = 0
+            for _, v in ipairs({...}) do s = s + v end
+            return s
+          end
+          function clamp(value, low, high) return math.max(low, math.min(high, value)) end
+          function splitName(full) return full:match("(%S+) (%S+)") end
+
+  - id: lua-closures
+    kind: lesson
+    title: First-class functions and closures
+    objective: Pass functions around and use closures to keep private state.
+    minutes: 14
+    body: |
+      Functions are values: store them in variables and tables, pass them as arguments, return them.
+
+      ```lua
+      local function apply(t, f)
+        local out = {}
+        for i, v in ipairs(t) do out[i] = f(v) end
+        return out
+      end
+      apply({1, 2, 3}, function(x) return x * 10 end)   -- anonymous function
+      ```
+
+      A **closure** is a function that remembers the local variables around it — even after the outer function has returned:
+
+      ```lua
+      local function makeCounter()
+        local count = 0                -- private: nothing else can reach it
+        return function()
+          count = count + 1
+          return count
+        end
+      end
+
+      local next = makeCounter()
+      next(); next()                   -- 1, 2
+      ```
+
+      Each call to `makeCounter` creates a new, independent `count`. Closures are Lua's main tool for private state, callbacks and iterators.
+    example:
+      code: |
+        local function multiplier(k)
+          return function(x) return x * k end
+        end
+
+        local double, triple = multiplier(2), multiplier(3)
+        print(double(21), triple(5))
+
+        local function makeAccount(balance)
+          return {
+            deposit = function(n) balance = balance + n end,
+            balance = function() return balance end,
+          }
+        end
+
+        local acct = makeAccount(100)
+        acct.deposit(25)
+        print(acct.balance())
+
+        local names = {"bo", "ada", "cy"}
+        table.sort(names, function(a, b) return #a > #b or (#a == #b and a < b) end)
+        print(table.concat(names, ", "))
+    exercise:
+      prompt: |
+        Write:
+
+        - `map(t, f)`, `filter(t, keep)` and `reduce(t, f, start)` for array-like tables
+        - `compose(f, g)` — returns a function that applies `f`, then `g`
+        - `memoize(f)` — returns a function that caches results by argument, so `f` runs only once per distinct argument
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: map, filter and reduce
+          code: |
+            local nums = {1, 2, 3, 4, 5}
+            verify(table.concat(map(nums, function(x) return x * x end), ",") == "1,4,9,16,25", "map squares")
+            verify(table.concat(filter(nums, function(x) return x % 2 == 1 end), ",") == "1,3,5", "filter odds")
+            verify(reduce(nums, function(a, b) return a + b end, 0) == 15, "reduce sum")
+        - type: test
+          name: compose and memoize
+          code: |
+            local f = compose(function(x) return x + 1 end, function(x) return x * 10 end)
+            verify(f(4) == 50, "compose applies f then g")
+            local calls = 0
+            local slow = function(n) calls = calls + 1; return n * 2 end
+            local fast = memoize(slow)
+            verify(fast(5) == 10 and fast(5) == 10 and fast(6) == 12 and calls == 2, "the original runs once per argument (calls = " .. calls .. ")")
+      hints:
+        - "filter: keep a separate counter for the output index: `out[#out + 1] = v`."
+        - "memoize: `local cache = {}; return function(x) if cache[x] == nil then cache[x] = f(x) end; return cache[x] end`"
+      solution: |
+        function map(t, f)
+          local out = {}
+          for i, v in ipairs(t) do out[i] = f(v) end
+          return out
+        end
+
+        function filter(t, keep)
+          local out = {}
+          for _, v in ipairs(t) do
+            if keep(v) then out[#out + 1] = v end
+          end
+          return out
+        end
+
+        function reduce(t, f, start)
+          local acc = start
+          for _, v in ipairs(t) do acc = f(acc, v) end
+          return acc
+        end
+
+        function compose(f, g)
+          return function(...) return g(f(...)) end
+        end
+
+        function memoize(f)
+          local cache = {}
+          return function(x)
+            if cache[x] == nil then cache[x] = f(x) end
+            return cache[x]
+          end
+        end
+
+        print(table.concat(map({1, 2}, function(x) return x + 1 end), " "))
+      wrong:
+        - |
+          function map(t, f) local o = {}; for i, v in ipairs(t) do o[i] = f(v) end; return o end
+          function filter(t, keep) local o = {}; for i, v in ipairs(t) do if keep(v) then o[i] = v end end; return o end
+          function reduce(t, f, start) return start end
+          function compose(f, g) return function(x) return f(g(x)) end end
+          function memoize(f) return f end
+
+  - id: lua-quiz-functions
+    kind: quiz
+    title: "Quiz: functions"
+    objective: Check your understanding of Lua functions.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What happens to a missing argument?"
+        choices: ["An error", "It's nil", "It's 0", "It's an empty string"]
+        answer: 1
+        explain: "Use `x = x or default` for defaults."
+      - q: "How do you return two values?"
+        choices: ["return {a, b}", "return a, b", "return a; return b", "You can't"]
+        answer: 1
+        explain: "Receive them with local a, b = f()."
+      - q: "What is a closure?"
+        choices: ["A function that ends a program", "A function that remembers the local variables around it", "A table of functions", "A loop"]
+        answer: 1
+        explain: "Closures keep private state alive."
+      - q: "How do you collect variadic arguments into a table?"
+        choices: ["args", "{...}", "arguments()", "table.args"]
+        answer: 1
+        explain: "select(\"#\", ...) counts them, including nils."
+      - q: "Why prefer `local function f()`?"
+        choices: ["It's required", "It avoids creating a global", "It runs faster only on Windows", "It allows recursion only this way"]
+        answer: 1
+        explain: "Same reason as local variables."

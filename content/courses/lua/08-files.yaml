@@ -1,0 +1,287 @@
+id: lua-files
+title: Files and data
+level: advanced
+summary: Reading and writing files with io.open, processing lines, and saving and loading structured data.
+lessons:
+  - id: lua-file-io
+    kind: lesson
+    title: Reading and writing files
+    objective: Open, read, write and close files with the io library.
+    minutes: 14
+    body: |
+      ```lua
+      local f = assert(io.open("notes.txt", "w"))   -- modes: "r" read, "w" write (replace), "a" append
+      f:write("first line\n", "second line\n")
+      f:close()
+
+      local f = io.open("notes.txt", "r")
+      if not f then print("can't open") end         -- io.open returns nil, err on failure
+      local all = f:read("a")                        -- everything
+      f:close()
+
+      for line in io.lines("notes.txt") do ... end   -- loops and closes automatically
+      ```
+
+      `f:read` formats: `"l"` a line (default), `"n"` a number, `"a"` the rest of the file.
+
+      **Always close** files you open (or use `io.lines`, which closes for you). `os.remove(name)` deletes a file and `os.rename(a, b)` renames one.
+
+      In CODERA your program runs in its own temporary folder, so it can create files freely.
+    example:
+      code: |
+        local f = assert(io.open("scores.csv", "w"))
+        f:write("name,score\n", "ada,91\n", "bo,45\n")
+        f:close()
+
+        f = assert(io.open("scores.csv", "a"))
+        f:write("cy,67\n")
+        f:close()
+
+        local total, count = 0, 0
+        local first = true
+        for line in io.lines("scores.csv") do
+          if first then
+            first = false
+          else
+            local name, score = line:match("([^,]+),(%d+)")
+            total, count = total + tonumber(score), count + 1
+          end
+        end
+        print(string.format("%d students, average %.2f", count, total / count))
+
+        local missing, err = io.open("missing.txt", "r")
+        print(missing, err ~= nil)
+    exercise:
+      prompt: |
+        Write:
+
+        - `appendLine(path, line)` — appends the line and `"\n"`
+        - `readLines(path)` — a table of the non-blank lines (trimmed); a missing file gives an empty table
+        - `countMatches(path, word)` — lines containing `word`, ignoring case (plain search: `line:lower():find(word:lower(), 1, true)`)
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: File functions
+          code: |
+            os.remove("todo.txt")
+            appendLine("todo.txt", "Buy milk")
+            appendLine("todo.txt", "   ")
+            appendLine("todo.txt", "Call MUM about milk")
+            local f = io.open("todo.txt"); local content = f:read("a"); f:close()
+            verify(content == "Buy milk\n   \nCall MUM about milk\n", "file content")
+            local lines = readLines("todo.txt")
+            verify(#lines == 2 and lines[2] == "Call MUM about milk", "non-blank lines")
+            verify(countMatches("todo.txt", "MILK") == 2 and countMatches("todo.txt", "mum") == 1, "counts")
+            verify(#readLines("nope.txt") == 0, "a missing file gives an empty table")
+      hints:
+        - "appendLine: `local f = assert(io.open(path, \"a\")); f:write(line, \"\\n\"); f:close()`"
+        - "readLines: `local f = io.open(path, \"r\"); if not f then return {} end; f:close()` then loop with `io.lines(path)`."
+      solution: |
+        function appendLine(path, line)
+          local f = assert(io.open(path, "a"))
+          f:write(line, "\n")
+          f:close()
+        end
+
+        function readLines(path)
+          local out = {}
+          local f = io.open(path, "r")
+          if not f then return out end
+          f:close()
+          for line in io.lines(path) do
+            local trimmed = line:match("^%s*(.-)%s*$")
+            if trimmed ~= "" then out[#out + 1] = trimmed end
+          end
+          return out
+        end
+
+        function countMatches(path, word)
+          local n = 0
+          for _, line in ipairs(readLines(path)) do
+            if line:lower():find(word:lower(), 1, true) then n = n + 1 end
+          end
+          return n
+        end
+
+        appendLine("demo.txt", "hello")
+        print(#readLines("demo.txt"))
+      wrong:
+        - |
+          function appendLine(path, line) local f = io.open(path, "w"); f:write(line, "\n"); f:close() end
+          function readLines(path) local o = {}; for l in io.lines(path) do o[#o + 1] = l end; return o end
+          function countMatches(path, word) local n = 0; for _, l in ipairs(readLines(path)) do if l:find(word) then n = n + 1 end end; return n end
+
+  - id: lua-serialize
+    kind: lesson
+    title: Saving and loading data
+    objective: Serialise tables to text and parse them back.
+    minutes: 15
+    body: |
+      To save a table you must turn it into text (**serialise** it), and to load it, parse that text back.
+
+      A simple, robust format is one record per line with a separator:
+
+      ```
+      ada|36|London
+      bo|25|Paris
+      ```
+
+      ```lua
+      local function save(path, people)
+        local f = assert(io.open(path, "w"))
+        for _, p in ipairs(people) do
+          f:write(table.concat({p.name, p.age, p.city}, "|"), "\n")
+        end
+        f:close()
+      end
+      ```
+
+      When loading, **validate** each line — files get edited by hand, truncated or corrupted. Skip or report bad lines rather than crashing.
+
+      (Lua can also save data as Lua source code and load it with `load`, which is how many games store config — but loading code from files you don't control is risky, so a data format is safer.)
+
+      `%q` in `string.format` quotes a string safely, escaping quotes and newlines.
+    example:
+      code: |
+        local function save(path, items)
+          local f = assert(io.open(path, "w"))
+          for _, it in ipairs(items) do
+            f:write(string.format("%s|%d|%.2f\n", it.name, it.qty, it.price))
+          end
+          f:close()
+        end
+
+        local function load(path)
+          local items, problems = {}, {}
+          local n = 0
+          for line in io.lines(path) do
+            n = n + 1
+            local name, qty, price = line:match("^([^|]+)|(%d+)|([%d%.]+)$")
+            if name then
+              items[#items + 1] = {name = name, qty = tonumber(qty), price = tonumber(price)}
+            else
+              problems[#problems + 1] = "line " .. n
+            end
+          end
+          return items, problems
+        end
+
+        save("stock.txt", {{name = "tea", qty = 4, price = 3.5}, {name = "jam", qty = 2, price = 4.25}})
+        local f = io.open("stock.txt", "a"); f:write("broken line\n"); f:close()
+        local items, problems = load("stock.txt")
+        for _, it in ipairs(items) do print(it.name, it.qty, it.price) end
+        print("problems: " .. table.concat(problems, ", "))
+    exercise:
+      prompt: |
+        Save and load game high scores:
+
+        - `saveScores(path, scores)` — `scores` is a table of `{name=..., score=...}`; write them **sorted by score, highest first** (ties by name), one `NAME:SCORE` per line
+        - `loadScores(path)` — returns a table of records; skips lines that don't match `NAME:NUMBER` (names may contain spaces but not colons); a missing file gives an empty table
+        - `addScore(path, name, score, keep)` — loads, adds, keeps only the top `keep` and saves again; returns the new rank of the added score (1-based), or `nil` if it didn't make the list
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: Save and load
+          code: |
+            saveScores("hs.txt", {{name = "Bo", score = 50}, {name = "Ada", score = 90}, {name = "Cy", score = 50}})
+            local f = io.open("hs.txt"); local text = f:read("a"); f:close()
+            verify(text == "Ada:90\nBo:50\nCy:50\n", "file: " .. text)
+            f = io.open("hs.txt", "a"); f:write("garbage\nDee Dee:70\n"); f:close()
+            local s = loadScores("hs.txt")
+            verify(#s == 4 and s[4].name == "Dee Dee" and s[4].score == 70, "bad lines are skipped")
+            verify(#loadScores("none.txt") == 0, "missing file")
+        - type: test
+          name: addScore
+          code: |
+            os.remove("top.txt")
+            verify(addScore("top.txt", "Ada", 10, 3) == 1, "the first score ranks 1")
+            addScore("top.txt", "Bo", 30, 3)
+            verify(addScore("top.txt", "Cy", 20, 3) == 2, "20 ranks second")
+            verify(addScore("top.txt", "Dee", 5, 3) == nil, "5 doesn't make the top 3")
+            local s = loadScores("top.txt")
+            verify(#s == 3 and s[1].name == "Bo" and s[3].name == "Ada", "the file keeps the top 3")
+      hints:
+        - "Sort a copy with `table.sort(copy, function(a, b) if a.score ~= b.score then return a.score > b.score end; return a.name < b.name end)`."
+        - "addScore: add a new record table, sort, then find that exact table's position (compare with `==`, which checks identity for tables)."
+      solution: |
+        local function byScore(a, b)
+          if a.score ~= b.score then return a.score > b.score end
+          return a.name < b.name
+        end
+
+        function saveScores(path, scores)
+          local copy = {}
+          for i, s in ipairs(scores) do copy[i] = s end
+          table.sort(copy, byScore)
+          local f = assert(io.open(path, "w"))
+          for _, s in ipairs(copy) do f:write(s.name, ":", s.score, "\n") end
+          f:close()
+        end
+
+        function loadScores(path)
+          local out = {}
+          local f = io.open(path, "r")
+          if not f then return out end
+          f:close()
+          for line in io.lines(path) do
+            local name, score = line:match("^([^:]+):(%d+)$")
+            if name then out[#out + 1] = {name = name, score = tonumber(score)} end
+          end
+          return out
+        end
+
+        function addScore(path, name, score, keep)
+          local scores = loadScores(path)
+          local entry = {name = name, score = score}
+          scores[#scores + 1] = entry
+          table.sort(scores, byScore)
+          local rank = nil
+          local kept = {}
+          for i = 1, math.min(keep, #scores) do
+            kept[i] = scores[i]
+            if scores[i] == entry then rank = i end
+          end
+          saveScores(path, kept)
+          return rank
+        end
+
+        print(addScore("demo.txt", "me", 1, 5))
+      wrong:
+        - |
+          function saveScores(path, scores)
+            local f = io.open(path, "w")
+            for _, s in ipairs(scores) do f:write(s.name, ":", s.score, "\n") end
+            f:close()
+          end
+          function loadScores(path)
+            local o = {}
+            for line in io.lines(path) do local n, s = line:match("(%w+):(%d+)"); o[#o + 1] = {name = n, score = tonumber(s)} end
+            return o
+          end
+          function addScore(path, name, score, keep) return 1 end
+
+  - id: lua-quiz-files
+    kind: quiz
+    title: "Quiz: files and data"
+    objective: Check your understanding of files in Lua.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `io.open(\"x.txt\", \"w\")` do if the file exists?"
+        choices: ["Appends", "Replaces its contents", "Fails", "Reads it"]
+        answer: 1
+        explain: "Use \"a\" to append."
+      - q: "What does io.open return when the file can't be opened?"
+        choices: ["It raises an error", "nil and an error message", "An empty file", "false"]
+        answer: 1
+        explain: "Wrap it in assert to turn that into an error."
+      - q: "Which loop reads a file line by line and closes it for you?"
+        choices: ["for line in io.lines(path)", "while f:read()", "for line in f", "io.read loop"]
+        answer: 0
+        explain: "io.lines(path) closes the file at the end."
+      - q: "Why validate lines when loading saved data?"
+        choices: ["It's faster", "Files can be edited by hand, truncated or corrupted", "Lua requires it", "To sort them"]
+        answer: 1
+        explain: "Skip or report bad lines instead of crashing."

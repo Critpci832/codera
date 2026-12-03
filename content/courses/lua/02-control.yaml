@@ -1,0 +1,291 @@
+id: lua-control
+title: Control flow
+level: beginner
+summary: if/elseif/else, logical operators, while, repeat-until, numeric for and goto continue.
+lessons:
+  - id: lua-if
+    kind: lesson
+    title: if, and, or, not
+    objective: Make decisions with if/elseif/else and logical operators.
+    minutes: 12
+    body: |
+      ```lua
+      if score >= 90 then
+        grade = "A"
+      elseif score >= 80 then
+        grade = "B"
+      else
+        grade = "C"
+      end
+      ```
+
+      - Blocks end with `end`.
+      - Comparisons: `==`, `~=` (not equal!), `<`, `>`, `<=`, `>=`.
+      - Logic: `and`, `or`, `not`.
+
+      `and` and `or` return one of their operands, which gives a handy idiom:
+
+      ```lua
+      local label = (age >= 18) and "adult" or "minor"   -- like a ternary
+      local name = input or "guest"                     -- default when input is nil
+      ```
+
+      (The idiom fails if the middle value is `false` or `nil` — then use a real `if`.)
+    example:
+      code: |
+        local function classify(hour)
+          if hour < 0 or hour > 23 then
+            return "invalid"
+          elseif hour < 12 then
+            return "morning"
+          elseif hour < 18 then
+            return "afternoon"
+          else
+            return "evening"
+          end
+        end
+
+        print(classify(9), classify(15), classify(30))
+        local stock = 0
+        print(stock > 0 and "in stock" or "sold out")
+        local nickname = nil
+        print("Hi " .. (nickname or "friend"))
+        print(3 ~= 4, not true)
+    exercise:
+      prompt: |
+        Write:
+
+        - `daysInMonth(month, year)` — February has 29 days in leap years (divisible by 4, except centuries unless divisible by 400); returns `nil` for invalid months
+        - `shippingBand(kg)` — `"small"` up to 2 kg, `"medium"` up to 10, `"large"` up to 30, otherwise `"freight"`; negative weights give `"invalid"`
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: daysInMonth
+          code: |
+            verify(daysInMonth(1, 2023) == 31 and daysInMonth(4, 2023) == 30, "January 31, April 30")
+            verify(daysInMonth(2, 2024) == 29 and daysInMonth(2, 1900) == 28 and daysInMonth(2, 2000) == 29, "leap years")
+            verify(daysInMonth(13, 2024) == nil and daysInMonth(0, 2024) == nil, "invalid months give nil")
+        - type: test
+          name: shippingBand
+          code: |
+            verify(shippingBand(2) == "small" and shippingBand(2.1) == "medium" and shippingBand(30) == "large" and shippingBand(31) == "freight", "bands")
+            verify(shippingBand(-1) == "invalid", "negative weights")
+      hints:
+        - "`local leap = (year % 4 == 0 and year % 100 ~= 0) or year % 400 == 0`"
+        - "`if month == 2 then ... elseif month == 4 or month == 6 or month == 9 or month == 11 then return 30 elseif month >= 1 and month <= 12 then return 31 end`"
+      solution: |
+        function daysInMonth(month, year)
+          local leap = (year % 4 == 0 and year % 100 ~= 0) or year % 400 == 0
+          if month == 2 then
+            return leap and 29 or 28
+          elseif month == 4 or month == 6 or month == 9 or month == 11 then
+            return 30
+          elseif month >= 1 and month <= 12 then
+            return 31
+          end
+          return nil
+        end
+
+        function shippingBand(kg)
+          if kg < 0 then return "invalid"
+          elseif kg <= 2 then return "small"
+          elseif kg <= 10 then return "medium"
+          elseif kg <= 30 then return "large"
+          else return "freight" end
+        end
+
+        print(daysInMonth(2, 2024))
+      wrong:
+        - |
+          function daysInMonth(month, year)
+            if month == 2 then return year % 4 == 0 and 29 or 28 end
+            if month == 4 or month == 6 or month == 9 or month == 11 then return 30 end
+            return 31
+          end
+          function shippingBand(kg)
+            if kg < 2 then return "small" elseif kg < 10 then return "medium" elseif kg < 30 then return "large" end
+            return "freight"
+          end
+
+  - id: lua-loops
+    kind: lesson
+    title: Loops
+    objective: Repeat code with numeric for, while and repeat-until.
+    minutes: 13
+    body: |
+      ```lua
+      for i = 1, 5 do print(i) end          -- 1 to 5 inclusive
+      for i = 10, 1, -3 do print(i) end     -- 10, 7, 4, 1 (a step)
+
+      while balance < goal do
+        balance = balance * 1.05
+      end
+
+      repeat                                -- body runs at least once
+        line = io.read()
+      until line == nil or line == "quit"
+      ```
+
+      - The loop variable of a `for` is local to the loop.
+      - `break` exits the innermost loop.
+      - Lua has no `continue`; use `goto continue` with a label `::continue::` at the end of the loop body, or restructure with `if`.
+    example:
+      code: |
+        local sum = 0
+        for i = 1, 100 do
+          if i % 3 ~= 0 and i % 5 ~= 0 then goto continue end
+          sum = sum + i
+          ::continue::
+        end
+        print("Sum of multiples of 3 or 5: " .. sum)
+
+        local balance, years = 1000, 0
+        while balance < 2000 do
+          balance = balance * 1.05
+          years = years + 1
+        end
+        print("Doubles in " .. years .. " years")
+
+        local n = 1
+        repeat n = n * 2 until n > 100
+        print(n)
+        for i = 3, 1, -1 do io.write(i, " ") end
+        print("liftoff!")
+    exercise:
+      prompt: |
+        Write:
+
+        - `isPrime(n)`
+        - `collatzSteps(n)` — steps to reach 1 (halve even numbers, `3n + 1` for odd); `collatzSteps(1)` is 0
+        - `triangle(h)` — rows of `*` from 1 to `h` stars, joined with `"\n"` (no trailing newline)
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: isPrime and collatzSteps
+          code: |
+            verify(isPrime(2) and isPrime(97) and not isPrime(1) and not isPrime(91), "prime checks")
+            verify(collatzSteps(1) == 0 and collatzSteps(6) == 8 and collatzSteps(27) == 111, "collatz steps")
+        - type: test
+          name: triangle
+          code: |
+            verify(triangle(3) == "*\n**\n***" and triangle(1) == "*", "triangle")
+      hints:
+        - "isPrime: `if n < 2 then return false end`, then try divisors `d` while `d * d <= n`."
+        - "collatz: use `n // 2` to keep integers (plain `/` makes floats)."
+      solution: |
+        function isPrime(n)
+          if n < 2 then return false end
+          local d = 2
+          while d * d <= n do
+            if n % d == 0 then return false end
+            d = d + 1
+          end
+          return true
+        end
+
+        function collatzSteps(n)
+          local steps = 0
+          while n ~= 1 do
+            if n % 2 == 0 then n = n // 2 else n = 3 * n + 1 end
+            steps = steps + 1
+          end
+          return steps
+        end
+
+        function triangle(h)
+          local rows = {}
+          for i = 1, h do rows[i] = ("*"):rep(i) end
+          return table.concat(rows, "\n")
+        end
+
+        print(triangle(4))
+      wrong:
+        - |
+          function isPrime(n)
+            for d = 2, n - 1 do if n % d == 0 then return false end end
+            return true
+          end
+          function collatzSteps(n)
+            local s = 0
+            while n > 1 do if n % 2 == 0 then n = n / 2 else n = 3 * n + 1 end; s = s + 1 end
+            return s + 1
+          end
+          function triangle(h)
+            local out = ""
+            for i = 1, h do out = out .. ("*"):rep(i) .. "\n" end
+            return out
+          end
+
+  - id: lua-debug-control
+    kind: debug
+    title: "Debug: the high score table"
+    objective: Fix ~= vs !=, off-by-one and string/number mistakes.
+    minutes: 9
+    body: This script should report the scores above a threshold, but it won't even run. Fix all the bugs.
+    exercise:
+      prompt: |
+        The scores are stored as strings. Fix the program so it prints:
+
+        ```
+        Above 50: 3
+        Highest: 92
+        ```
+      starter: |
+        local scores = {"45", "92", "51", "88", "12"}
+        local above, highest = 0, 0
+        for i = 1, #scores - 1 do
+          local s = scores[i]
+          if s != nil and s > 50 then
+            above = above + 1
+          end
+          if s > highest then highest = s end
+        end
+        print("Above 50: " .. above)
+        print("Highest: " .. highest)
+      checks:
+        - { type: output, name: Correct report, expect: "Above 50: 3\nHighest: 92" }
+      hints:
+        - "Lua's not-equal is `~=`, and the loop should run to `#scores`, not `#scores - 1`."
+        - "Comparing a string with a number is an error — convert first: `local s = tonumber(scores[i])`."
+      solution: |
+        local scores = {"45", "92", "51", "88", "12"}
+        local above, highest = 0, 0
+        for i = 1, #scores do
+          local s = tonumber(scores[i])
+          if s ~= nil and s > 50 then
+            above = above + 1
+          end
+          if s > highest then highest = s end
+        end
+        print("Above 50: " .. above)
+        print("Highest: " .. highest)
+
+  - id: lua-quiz-control
+    kind: quiz
+    title: "Quiz: control flow"
+    objective: Check your understanding of Lua control flow.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How do you write \"not equal\" in Lua?"
+        choices: ["!=", "<>", "~=", "=/="]
+        answer: 2
+        explain: "~= is Lua's not-equal operator."
+      - q: "What does `for i = 1, 3 do` loop over?"
+        choices: ["1, 2", "1, 2, 3", "0, 1, 2", "1 to 4"]
+        answer: 1
+        explain: "Both ends are inclusive."
+      - q: "What does `x and \"y\" or \"z\"` give when x is nil?"
+        choices: ["\"y\"", "\"z\"", "nil", "An error"]
+        answer: 1
+        explain: "nil and anything is nil, so or picks \"z\"."
+      - q: "How do you skip to the next loop repetition?"
+        choices: ["continue", "next", "goto continue with a ::continue:: label", "skip"]
+        answer: 2
+        explain: "Lua has no continue keyword."
+      - q: "Which loop always runs its body at least once?"
+        choices: ["while", "for", "repeat ... until", "None"]
+        answer: 2
+        explain: "until is checked after the body."

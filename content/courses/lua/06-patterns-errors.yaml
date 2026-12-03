@@ -1,0 +1,259 @@
+id: lua-patterns
+title: Patterns and errors
+level: advanced
+summary: Lua patterns with match, gmatch and gsub, captures, string.format, and error handling with error, pcall and assert.
+lessons:
+  - id: lua-patterns-lesson
+    kind: lesson
+    title: Lua patterns
+    objective: Find, extract and replace text with Lua patterns.
+    minutes: 16
+    body: |
+      Lua has its own lightweight **patterns** (simpler than regular expressions):
+
+      | Class | Matches |
+      |---|---|
+      | `%a` | letters |
+      | `%d` | digits |
+      | `%s` | whitespace |
+      | `%w` | letters and digits |
+      | `%p` | punctuation |
+      | `.` | any character |
+      | `%A`, `%D`, ... | the opposite (upper case) |
+
+      Repetition: `+` one or more, `*` zero or more (longest), `-` zero or more (shortest), `?` optional. Anchors `^` and `$`. Sets `[aeiou]`, `[^0-9]`. Escape special characters with `%`: `%.` matches a dot.
+
+      ```lua
+      ("order 42 shipped"):match("%d+")              -- "42"
+      local y, m, d = ("2024-05-01"):match("(%d+)-(%d+)-(%d+)")   -- captures
+      for word in text:gmatch("%a+") do ... end      -- every match
+      local s, n = text:gsub("%s+", " ")             -- replace; n = number of replacements
+      text:gsub("%w+", function(w) return w:upper() end)
+      text:gsub("(%w+)@(%w+)", "%2 at %1")           -- %1, %2 refer to captures
+      ```
+
+      `match` returns `nil` if nothing matches.
+    example:
+      code: |
+        local log = [[
+        2024-05-01 10:15 ERROR db timeout after 30s
+        2024-05-01 10:16 INFO request ok
+        2024-05-02 08:01 ERROR disk full
+        ]]
+
+        for date, time, level, msg in log:gmatch("(%d+%-%d+%-%d+) (%d+:%d+) (%u+) ([^\n]+)") do
+          if level == "ERROR" then print(date .. " " .. time .. " -> " .. msg) end
+        end
+
+        local text = "too    many   spaces"
+        local clean, n = text:gsub("%s+", " ")
+        print(clean, n)
+        print(("hello world"):gsub("(%w+)", "<%1>"))
+        print(("price: $42.50"):match("%$(%d+%.%d+)"))
+    exercise:
+      prompt: |
+        Write:
+
+        - `extractNumbers(s)` — every integer in the text as numbers in a table: `"5 apples, 12 pears"` → `{5, 12}`
+        - `parseKeyValues(s)` — `"name=Ada; age=36;city = Paris"` → `{name="Ada", age="36", city="Paris"}` (trim spaces around keys and values)
+        - `slugify(s)` — lower-case, runs of non-alphanumerics become single `-`, no leading/trailing `-`: `"  Hello, World! 2024 "` → `"hello-world-2024"`
+        - `isValidTime(s)` — `HH:MM` 24-hour time, e.g. `"09:30"` and `"23:59"` valid, `"24:00"`, `"9:30"` and `"12:60"` invalid
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: Numbers and key-values
+          code: |
+            verify(table.concat(extractNumbers("5 apples, 12 pears and 300 plums"), ",") == "5,12,300", "extractNumbers")
+            verify(#extractNumbers("none") == 0, "no numbers")
+            local kv = parseKeyValues("name=Ada; age=36;city = Paris")
+            verify(kv.name == "Ada" and kv.age == "36" and kv.city == "Paris", "parseKeyValues")
+        - type: test
+          name: slugify and isValidTime
+          code: |
+            verify(slugify("  Hello, World! 2024 ") == "hello-world-2024", "slugify: " .. slugify("  Hello, World! 2024 "))
+            verify(isValidTime("09:30") and isValidTime("23:59") and isValidTime("00:00"), "valid times")
+            verify(not isValidTime("24:00") and not isValidTime("9:30") and not isValidTime("12:60") and not isValidTime("12:30pm"), "invalid times")
+      hints:
+        - "parseKeyValues: `for k, v in s:gmatch(\"([^=;]+)=([^;]+)\") do out[k:match(\"^%s*(.-)%s*$\")] = v:match(\"^%s*(.-)%s*$\") end`"
+        - "isValidTime: `local h, m = s:match(\"^(%d%d):(%d%d)$\")`, then check the ranges with tonumber."
+      solution: |
+        function extractNumbers(s)
+          local out = {}
+          for n in s:gmatch("%d+") do out[#out + 1] = tonumber(n) end
+          return out
+        end
+
+        local function trim(s)
+          return s:match("^%s*(.-)%s*$")
+        end
+
+        function parseKeyValues(s)
+          local out = {}
+          for k, v in s:gmatch("([^=;]+)=([^;]+)") do
+            out[trim(k)] = trim(v)
+          end
+          return out
+        end
+
+        function slugify(s)
+          local slug = s:lower():gsub("[^%w]+", "-")
+          slug = slug:gsub("^%-+", ""):gsub("%-+$", "")
+          return slug
+        end
+
+        function isValidTime(s)
+          local h, m = s:match("^(%d%d):(%d%d)$")
+          if not h then return false end
+          return tonumber(h) <= 23 and tonumber(m) <= 59
+        end
+
+        print(slugify("Lua Patterns 101"))
+      wrong:
+        - |
+          function extractNumbers(s) local o = {}; for n in s:gmatch("%d") do o[#o + 1] = tonumber(n) end; return o end
+          function parseKeyValues(s) local o = {}; for k, v in s:gmatch("(%w+)=(%w+)") do o[k] = v end; return o end
+          function slugify(s) return (s:lower():gsub(" ", "-")) end
+          function isValidTime(s) return s:match("%d+:%d+") ~= nil end
+
+  - id: lua-errors
+    kind: lesson
+    title: Errors with error, pcall and assert
+    objective: Raise errors and handle them safely with pcall.
+    minutes: 13
+    body: |
+      Raise an error with `error`:
+
+      ```lua
+      local function withdraw(balance, amount)
+        if amount > balance then
+          error("insufficient funds", 2)     -- level 2: blame the caller's line
+        end
+        return balance - amount
+      end
+      ```
+
+      Errors can be **tables** too, carrying structured information: `error({code = 404, msg = "not found"})`.
+
+      **`pcall`** (protected call) runs a function and catches errors instead of crashing:
+
+      ```lua
+      local ok, result = pcall(withdraw, 10, 50)
+      if ok then print("new balance", result) else print("failed:", result) end
+      ```
+
+      String errors raised with `error("msg")` get the file and line number prefixed (`main.lua:3: insufficient funds`); use level `0` to leave it out.
+
+      **`assert(cond, msg)`** raises `msg` if `cond` is false or nil, otherwise returns its arguments — handy with functions that return `nil, err`:
+
+      ```lua
+      local f = assert(io.open("data.txt"))
+      ```
+
+      Lua convention: functions that can fail in expected ways return `nil, "error message"`; errors are for bugs and truly exceptional cases.
+    example:
+      code: |
+        local function parseAge(text)
+          local n = tonumber(text)
+          if not n then error({field = "age", msg = "not a number: " .. text}) end
+          if n < 0 or n > 150 then error({field = "age", msg = "out of range: " .. n}) end
+          return n
+        end
+
+        for _, input in ipairs({"42", "abc", "-5"}) do
+          local ok, result = pcall(parseAge, input)
+          if ok then
+            print("ok", result)
+          else
+            print("rejected " .. result.field .. ": " .. result.msg)
+          end
+        end
+
+        local ok, err = pcall(function() error("plain message", 0) end)
+        print(ok, err)
+        print(pcall(assert, false, "assertion failed!"))
+    exercise:
+      prompt: |
+        Write:
+
+        - `safeDivide(a, b)` — returns `a / b`, or `nil, "division by zero"` when b is 0 (no error raised)
+        - `withdraw(account, amount)` — raises `error("invalid amount", 0)` for amounts ≤ 0 and `error("insufficient funds", 0)` when the account's `balance` is too low; otherwise reduces it
+        - `tryWithdraw(account, amount)` — uses `pcall`; returns `"ok, balance N"` or `"failed: MESSAGE"`
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: safeDivide
+          code: |
+            verify(safeDivide(10, 4) == 2.5, "10 / 4 = 2.5")
+            local v, err = safeDivide(1, 0)
+            verify(v == nil and err == "division by zero", "dividing by zero returns nil and a message")
+        - type: test
+          name: withdraw and tryWithdraw
+          code: |
+            local acct = {balance = 50}
+            verify(tryWithdraw(acct, 20) == "ok, balance 30", "a valid withdrawal: " .. tryWithdraw({balance = 50}, 20))
+            verify(tryWithdraw(acct, 100) == "failed: insufficient funds" and acct.balance == 30, "insufficient funds")
+            verify(tryWithdraw(acct, -5) == "failed: invalid amount", "invalid amount")
+            local ok = pcall(withdraw, acct, 1000)
+            verify(not ok, "withdraw itself raises an error")
+      hints:
+        - "`error(\"insufficient funds\", 0)` — level 0 keeps the message clean, with no file and line prefix."
+        - "`local ok, err = pcall(withdraw, account, amount); if ok then return \"ok, balance \" .. account.balance end; return \"failed: \" .. err`"
+      solution: |
+        function safeDivide(a, b)
+          if b == 0 then return nil, "division by zero" end
+          return a / b
+        end
+
+        function withdraw(account, amount)
+          if amount <= 0 then error("invalid amount", 0) end
+          if amount > account.balance then error("insufficient funds", 0) end
+          account.balance = account.balance - amount
+        end
+
+        function tryWithdraw(account, amount)
+          local ok, err = pcall(withdraw, account, amount)
+          if ok then return "ok, balance " .. account.balance end
+          return "failed: " .. err
+        end
+
+        print(tryWithdraw({balance = 5}, 9))
+      wrong:
+        - |
+          function safeDivide(a, b) return a / b end
+          function withdraw(account, amount)
+            account.balance = account.balance - amount
+          end
+          function tryWithdraw(account, amount)
+            withdraw(account, amount)
+            return "ok, balance " .. account.balance
+          end
+
+  - id: lua-quiz-patterns
+    kind: quiz
+    title: "Quiz: patterns and errors"
+    objective: Check your understanding of patterns and error handling.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `%d+` match?"
+        choices: ["One digit", "One or more digits", "A decimal number", "Letters"]
+        answer: 1
+        explain: "%d is a digit; + means one or more."
+      - q: "How do you match a literal dot in a pattern?"
+        choices: [".", "\\.", "%.", "[dot]"]
+        answer: 2
+        explain: "% escapes special characters in Lua patterns."
+      - q: "What does `pcall(f)` return when f raises an error?"
+        choices: ["It crashes", "false and the error", "nil", "true and nil"]
+        answer: 1
+        explain: "On success it returns true and f's results."
+      - q: "What does gsub return?"
+        choices: ["The new string only", "The new string and the number of replacements", "true/false", "A table"]
+        answer: 1
+        explain: "Wrap it in brackets to keep only the string."
+      - q: "What is the usual Lua convention for expected failures?"
+        choices: ["Always raise an error", "Return nil plus an error message", "Return -1", "Print and exit"]
+        answer: 1
+        explain: "Errors are for exceptional problems."

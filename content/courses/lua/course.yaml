@@ -1,0 +1,21 @@
+id: lua
+language: lua
+title: Lua Programming
+description: Learn Lua 5.4, the tiny, fast scripting language inside games and tools — variables and strings, control flow, functions and closures, tables (Lua's one data structure), metatables and object-oriented Lua, patterns, errors, coroutines and files — ending with complete game-style projects.
+outcomes:
+  - Write Lua scripts confidently with local variables, strings and control flow
+  - Use tables as arrays, dictionaries, records and objects
+  - Write first-class functions, closures and variadic functions
+  - Build classes and inheritance with metatables
+  - Process text with Lua patterns, handle errors with pcall, and use coroutines
+  - Build complete programs such as a turn-based battle and an inventory system
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-functions.yaml
+  - 04-tables.yaml
+  - 05-oop.yaml
+  - 06-patterns-errors.yaml
+  - 07-iterators-coroutines.yaml
+  - 08-files.yaml
+  - 09-projects.yaml

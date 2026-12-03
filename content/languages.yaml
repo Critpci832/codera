@@ -215,21 +215,16 @@
 
 - id: lua
   name: Lua
-  status: development
-  runtime: null
-  editor: lua
   color: "#000080"
   abbr: Lua
   tagline: Tiny, fast scripting language used in games
-  description: Lua is embedded in games and tools worldwide. The course will centre on tables — Lua's one data structure — and game-style scripting.
   goodFor: [games]
-  plannedRuntime: Official Lua 5.4 binaries, small enough (<1 MB) to bundle with CODERA.
-  plannedOutline:
-    - { level: beginner, title: Lua basics, topics: [print, local variables, nil, strings, if/while/for] }
-    - { level: intermediate, title: Tables, topics: [arrays, dictionaries, ipairs/pairs, nested tables] }
-    - { level: intermediate, title: Functions, topics: [first-class functions, closures, varargs, multiple returns] }
-    - { level: advanced, title: Metatables and OOP, topics: [metatables, __index, classes with metatables, modules] }
-    - { level: advanced, title: "Project: turn-based battle", topics: [game loops, state machines] }
+  runtime: lua
+  editor: lua
+  courseId: lua
+  status: full
+  runtimeNote: Official Lua 5.4 interpreter, bundled with CODERA — nothing to download
+  description: "Lua 5.4 for games and tools: tables (Lua's one data structure), functions and closures, metatables and object-oriented Lua, patterns, errors, iterators, coroutines and files — ending with game-style projects."
 
 - id: r
   name: R

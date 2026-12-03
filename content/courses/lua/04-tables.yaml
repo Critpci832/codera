@@ -1,0 +1,303 @@
+id: lua-tables
+title: Tables
+level: intermediate
+summary: Tables as arrays and dictionaries, ipairs and pairs, the table library, sorting, nested tables and records.
+lessons:
+  - id: lua-arrays
+    kind: lesson
+    title: Tables as arrays
+    objective: Store sequences in tables, loop with ipairs and use the table library.
+    minutes: 14
+    body: |
+      The **table** is Lua's only data structure — and it does everything. As an array (a *sequence*):
+
+      ```lua
+      local fruits = {"apple", "banana", "cherry"}
+      fruits[1]                   -- "apple"   (indexes start at 1!)
+      #fruits                     -- 3
+      fruits[#fruits + 1] = "date" -- append
+      table.insert(fruits, "fig") -- append
+      table.insert(fruits, 1, "kiwi")   -- insert at position 1
+      table.remove(fruits)        -- remove and return the last
+      table.remove(fruits, 1)     -- remove the first
+      table.concat(fruits, ", ")  -- join into a string
+      table.sort(fruits)          -- sort in place
+      table.unpack({1, 2, 3})     -- 1, 2, 3 as separate values
+      ```
+
+      Loop with `ipairs`, which gives the index and the value, in order:
+
+      ```lua
+      for i, fruit in ipairs(fruits) do print(i, fruit) end
+      ```
+
+      Avoid **holes** (`nil` in the middle): `#` and `ipairs` stop or behave unpredictably at a hole.
+
+      Tables are **references**: `local b = a` makes both names refer to the same table.
+    example:
+      code: |
+        local temps = {14, 17, 9, 21, 18}
+        local hottest = temps[1]
+        for _, t in ipairs(temps) do
+          if t > hottest then hottest = t end
+        end
+        print(#temps .. " readings, hottest " .. hottest)
+
+        local sorted = {table.unpack(temps)}
+        table.sort(sorted)
+        print(table.concat(sorted, " ") .. " | original: " .. table.concat(temps, " "))
+
+        table.insert(temps, 1, 12)
+        print(table.remove(temps), table.concat(temps, " "))
+
+        local alias = temps
+        alias[1] = 99
+        print(temps[1])
+    exercise:
+      prompt: |
+        Write:
+
+        - `runningTotals(t)` — `{3, 1, 4}` → `{3, 4, 8}` (a new table)
+        - `reverse(t)` — a new reversed table; the original is unchanged
+        - `chunk(t, size)` — splits into tables of at most `size`: `chunk({1,2,3,4,5}, 2)` → `{{1,2},{3,4},{5}}`
+        - `unique(t)` — a new table without repeats, keeping first occurrences (use a second table as a "seen" set)
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: runningTotals and reverse
+          code: |
+            verify(table.concat(runningTotals({3, 1, 4}), ",") == "3,4,8", "running totals")
+            local orig = {1, 2, 3}
+            verify(table.concat(reverse(orig), ",") == "3,2,1" and orig[1] == 1, "reverse returns a new table")
+        - type: test
+          name: chunk and unique
+          code: |
+            local c = chunk({1, 2, 3, 4, 5}, 2)
+            verify(#c == 3 and table.concat(c[1], ",") == "1,2" and table.concat(c[3], ",") == "5", "chunk by 2")
+            verify(#chunk({}, 3) == 0, "empty input")
+            verify(table.concat(unique({"a", "b", "a", "c", "b"}), ",") == "a,b,c", "unique keeps first occurrences")
+      hints:
+        - "chunk: `if (i - 1) % size == 0 then out[#out + 1] = {} end; table.insert(out[#out], v)`"
+        - "unique: `local seen, out = {}, {}; for _, v in ipairs(t) do if not seen[v] then seen[v] = true; out[#out + 1] = v end end`"
+      solution: |
+        function runningTotals(t)
+          local out, sum = {}, 0
+          for i, v in ipairs(t) do
+            sum = sum + v
+            out[i] = sum
+          end
+          return out
+        end
+
+        function reverse(t)
+          local out = {}
+          for i = #t, 1, -1 do out[#out + 1] = t[i] end
+          return out
+        end
+
+        function chunk(t, size)
+          local out = {}
+          for i, v in ipairs(t) do
+            if (i - 1) % size == 0 then out[#out + 1] = {} end
+            table.insert(out[#out], v)
+          end
+          return out
+        end
+
+        function unique(t)
+          local seen, out = {}, {}
+          for _, v in ipairs(t) do
+            if not seen[v] then
+              seen[v] = true
+              out[#out + 1] = v
+            end
+          end
+          return out
+        end
+
+        print(table.concat(reverse({1, 2, 3}), " "))
+      wrong:
+        - |
+          function runningTotals(t) return t end
+          function reverse(t) table.sort(t, function(a, b) return a > b end); return t end
+          function chunk(t, size) return {t} end
+          function unique(t) local o = {}; for _, v in ipairs(t) do o[v] = v end; return o end
+
+  - id: lua-dictionaries
+    kind: lesson
+    title: Tables as dictionaries and records
+    objective: Use tables with string keys, loop with pairs and build nested structures.
+    minutes: 15
+    body: |
+      Tables also map **keys to values**:
+
+      ```lua
+      local stock = {apples = 12, pears = 5}    -- same as {["apples"] = 12, ...}
+      stock.apples                -- 12   (dot syntax for string keys)
+      stock["kiwis"]              -- nil  (missing keys are nil)
+      stock.kiwis = 3             -- add
+      stock.pears = nil           -- remove
+      for name, qty in pairs(stock) do print(name, qty) end
+      ```
+
+      - `pairs` visits **every** key, in **no particular order**. To print in order, collect the keys, sort them, then loop.
+      - `#` only counts the array part, so it's useless for dictionaries — count with a loop.
+      - Any value except `nil` can be a key: numbers, strings, even tables.
+
+      **Records** and nesting:
+
+      ```lua
+      local player = {name = "Ada", hp = 30, pos = {x = 2, y = 5}, items = {"sword", "map"}}
+      player.pos.x = player.pos.x + 1
+      print(player.items[1])
+      ```
+    example:
+      code: |
+        local text = "the cat and the hat and the bat"
+        local counts = {}
+        for word in text:gmatch("%a+") do
+          counts[word] = (counts[word] or 0) + 1
+        end
+
+        local words = {}
+        for word in pairs(counts) do words[#words + 1] = word end
+        table.sort(words)
+        for _, w in ipairs(words) do io.write(w, "=", counts[w], " ") end
+        print()
+
+        local party = {
+          {name = "Ada", class = "mage", hp = 18},
+          {name = "Bo", class = "knight", hp = 40},
+        }
+        table.sort(party, function(a, b) return a.hp > b.hp end)
+        for _, p in ipairs(party) do print(p.name .. " the " .. p.class .. " (" .. p.hp .. " hp)") end
+    exercise:
+      prompt: |
+        Write:
+
+        - `wordCounts(text)` — a table of lower-cased word → count (words are runs of letters, `%a+`)
+        - `sortedKeys(t)` — the keys of `t` in sorted order
+        - `groupBy(items, field)` — groups records by a field: `groupBy({{name="a", team="red"}, ...}, "team")` → `{red = {...}, blue = {...}}`, keeping order within each group
+        - `count(t)` — the number of keys in any table
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: wordCounts and sortedKeys
+          code: |
+            local c = wordCounts("The cat. The DOG, the cat!")
+            verify(c.the == 3 and c.cat == 2 and c.dog == 1, "word counts")
+            verify(table.concat(sortedKeys(c), ",") == "cat,dog,the", "sorted keys")
+            verify(count(c) == 3 and count({}) == 0, "count")
+        - type: test
+          name: groupBy
+          code: |
+            local people = {{name = "Ada", team = "red"}, {name = "Bo", team = "blue"}, {name = "Cy", team = "red"}}
+            local g = groupBy(people, "team")
+            verify(#g.red == 2 and g.red[2].name == "Cy" and #g.blue == 1, "grouped by team")
+      hints:
+        - "wordCounts: `for w in text:lower():gmatch(\"%a+\") do counts[w] = (counts[w] or 0) + 1 end`"
+        - "groupBy: `local key = item[field]; groups[key] = groups[key] or {}; table.insert(groups[key], item)`"
+      solution: |
+        function wordCounts(text)
+          local counts = {}
+          for w in text:lower():gmatch("%a+") do
+            counts[w] = (counts[w] or 0) + 1
+          end
+          return counts
+        end
+
+        function sortedKeys(t)
+          local keys = {}
+          for k in pairs(t) do keys[#keys + 1] = k end
+          table.sort(keys)
+          return keys
+        end
+
+        function groupBy(items, field)
+          local groups = {}
+          for _, item in ipairs(items) do
+            local key = item[field]
+            groups[key] = groups[key] or {}
+            table.insert(groups[key], item)
+          end
+          return groups
+        end
+
+        function count(t)
+          local n = 0
+          for _ in pairs(t) do n = n + 1 end
+          return n
+        end
+
+        print(count(wordCounts("a b a")))
+      wrong:
+        - |
+          function wordCounts(text)
+            local c = {}
+            for w in text:gmatch("%a+") do c[w] = (c[w] or 0) + 1 end
+            return c
+          end
+          function sortedKeys(t) local k = {}; for key in pairs(t) do k[#k + 1] = key end; return k end
+          function groupBy(items, field) local g = {}; for _, it in ipairs(items) do g[it[field]] = {it} end; return g end
+          function count(t) return #t end
+
+  - id: lua-predict-tables
+    kind: predict
+    title: "Predict: tables"
+    objective: Trace table references, lengths and missing keys.
+    minutes: 6
+    body: Predict each line of output.
+    predict:
+      code: |
+        local t = {10, 20, 30}
+        t[#t + 1] = 40
+        print(#t, t[1], t[4], t[5])
+        local u = t
+        u[1] = 99
+        print(t[1])
+        local d = {x = 1, y = 2}
+        d.z = d.x + d.y
+        d.x = nil
+        print(d.x, d.z, #d)
+        table.insert(t, 2, 15)
+        print(table.concat(t, " "))
+        print(table.remove(t, 1), #t)
+        local nested = {a = {b = {c = "deep"}}}
+        print(nested.a.b.c, nested["a"]["b"].c:upper())
+      explain: |
+        - **4 10 40 nil** — a missing index is nil.
+        - `u` and `t` are the same table: **99**.
+        - `d.x` was removed; `d.z` is 3; `#` doesn't count string keys: **nil 3 0**.
+        - **99 15 20 30 40**.
+        - It removes and returns the first element, leaving 4: **99 4**.
+        - **deep DEEP**.
+
+  - id: lua-quiz-tables
+    kind: quiz
+    title: "Quiz: tables"
+    objective: Check your understanding of Lua tables.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What's the first index of a Lua array?"
+        choices: ["0", "1", "-1", "Any"]
+        answer: 1
+        explain: "Lua sequences start at 1."
+      - q: "In what order does `pairs` visit keys?"
+        choices: ["Alphabetical", "Insertion order", "No guaranteed order", "Reverse"]
+        answer: 2
+        explain: "Sort the keys yourself when order matters."
+      - q: "How do you remove a key from a table?"
+        choices: ["table.delete(t, k)", "t[k] = nil", "remove t.k", "t:remove(k)"]
+        answer: 1
+        explain: "Assigning nil removes the entry."
+      - q: "What does `local b = a` do when a is a table?"
+        choices: ["Copies the table", "Makes b refer to the same table", "Error", "Copies only the array part"]
+        answer: 1
+        explain: "Tables are passed by reference."
+      - q: "Why is `#t` unreliable for a dictionary?"
+        choices: ["It counts characters", "It only measures the array (1..n) part", "It's slow", "It's deprecated"]
+        answer: 1
+        explain: "Count keys with a pairs loop."

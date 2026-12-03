@@ -1,0 +1,377 @@
+id: lua-basics
+title: Lua basics
+level: beginner
+summary: print, local variables, types and nil, arithmetic, strings and string functions, and reading input.
+lessons:
+  - id: lua-hello
+    kind: lesson
+    title: Hello, Lua
+    objective: Write and run your first Lua script.
+    minutes: 8
+    body: |
+      Lua is a small, fast scripting language. It's built into games (Roblox, World of Warcraft add-ons, Defold, LÖVE), editors like Neovim, and countless tools. CODERA runs your code with the official Lua 5.4 interpreter.
+
+      ```lua
+      print("Hello, world!")
+      ```
+
+      - `print` prints its arguments separated by tabs, then a newline.
+      - `io.write` prints without adding a newline or tabs.
+      - Statements don't need semicolons.
+      - Comments: `-- one line` and `--[[ several lines ]]`.
+      - `..` joins strings: `"Lua " .. 5.4`.
+    example:
+      code: |
+        -- My first Lua script
+        print("Hello, world!")
+        print("Lua", 5.4)
+        io.write("Same ")
+        io.write("line\n")
+        print("6 x 7 = " .. 6 * 7)
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from Lua!
+        2 ^ 10 = 1024
+        ```
+
+        Let Lua calculate the 1024 with `2 ^ 10` — but note that `^` always gives a float in Lua (`1024.0`), so convert it with `math.floor(...)`.
+      starter: |
+        -- Your code here
+      checks:
+        - { type: output, name: Prints both lines, expect: "Hello from Lua!\n2 ^ 10 = 1024" }
+        - { type: source, name: Calculates 2 ^ 10, pattern: "2\\s*\\^\\s*10", message: "Let Lua calculate 2 ^ 10." }
+      hints:
+        - "`print(\"Hello from Lua!\")`"
+        - "`print(\"2 ^ 10 = \" .. math.floor(2 ^ 10))`"
+      solution: |
+        print("Hello from Lua!")
+        print("2 ^ 10 = " .. math.floor(2 ^ 10))
+      wrong:
+        - |
+          print("Hello from Lua!")
+          print("2 ^ 10 = " .. 2 ^ 10)
+
+  - id: lua-variables
+    kind: lesson
+    title: Variables, types and nil
+    objective: Declare local variables and understand Lua's types, including nil.
+    minutes: 13
+    body: |
+      ```lua
+      local name = "Ada"       -- local: visible only in this block/file
+      local age = 36
+      local height = 1.68
+      local ready = true
+      local nothing = nil      -- nil means "no value"
+      score = 10               -- without local: a global (avoid this!)
+      ```
+
+      **Always use `local`** — globals are slower and easy to clash with.
+
+      Lua's types: `nil`, `boolean`, `number` (integers and floats), `string`, `table`, `function` (plus `userdata` and `thread`). `type(x)` returns the type name as a string.
+
+      Numbers:
+
+      ```lua
+      7 / 2      -- 3.5   (/ always gives a float)
+      7 // 2     -- 3     (floor division)
+      7 % 2      -- 1
+      2 ^ 3      -- 8.0   (always a float)
+      math.floor(3.7), math.max(1, 5), math.abs(-2), math.sqrt(16)
+      tonumber("42"), tonumber("abc")   -- 42, nil
+      tostring(42)
+      ```
+
+      Only `nil` and `false` are "falsy". **0 and "" are true** in Lua!
+
+      Multiple assignment works: `local a, b = 1, 2` and `a, b = b, a` swaps.
+    example:
+      code: |
+        local item = "Keyboard"
+        local qty = 3
+        local price = 24.5
+        local total = qty * price
+
+        print(item, qty, total)
+        print(type(item), type(qty), type(nil), type(print))
+        print(7 / 2, 7 // 2, 7 % 2, 2 ^ 3)
+        print(tonumber("12") + 1, tonumber("twelve"))
+        if 0 then print("0 is true in Lua!") end
+
+        local a, b = 1, 2
+        a, b = b, a
+        print(a, b)
+    exercise:
+      prompt: |
+        Using `local` variables `city = "Lima"`, `population = 10000000` and `area = 2672.3` (km²), print:
+
+        ```
+        Lima has 10000000 people
+        Density: 3742 per km2
+        Type of area: number
+        ```
+
+        Round the density **down** with `math.floor`.
+      starter: |
+        -- Your code here
+      checks:
+        - { type: output, name: Prints the summary, expect: "Lima has 10000000 people\nDensity: 3742 per km2\nType of area: number" }
+        - { type: source, name: Uses local, pattern: "local\\s+city", message: "Declare city with local." }
+      hints:
+        - "`print(city .. \" has \" .. population .. \" people\")`"
+        - "`math.floor(population / area)` and `type(area)`"
+      solution: |
+        local city = "Lima"
+        local population = 10000000
+        local area = 2672.3
+        print(city .. " has " .. population .. " people")
+        print("Density: " .. math.floor(population / area) .. " per km2")
+        print("Type of area: " .. type(area))
+      wrong:
+        - |
+          local city = "Lima"
+          local population = 10000000
+          local area = 2672.3
+          print(city .. " has " .. population .. " people")
+          print("Density: " .. population / area .. " per km2")
+          print("Type of area: " .. type(area))
+
+  - id: lua-strings
+    kind: lesson
+    title: Strings
+    objective: Use the string library and string methods.
+    minutes: 14
+    body: |
+      ```lua
+      local s = "Hello, Lua"
+      #s                       -- 10: the length operator
+      s:upper(); s:lower()
+      s:sub(1, 5)              -- "Hello"  (positions start at 1!)
+      s:sub(-3)                -- "Lua"    (negative counts from the end)
+      s:rep(2, " ")            -- "Hello, Lua Hello, Lua"
+      s:reverse()
+      s:find("Lua")            -- 8  10  (start and end positions)
+      s:find("x")              -- nil
+      s:byte(1); string.char(72)
+      string.format("%-8s|%5.2f|%03d", "tea", 3.14159, 7)
+      ```
+
+      The `s:upper()` form is shorthand for `string.upper(s)`.
+
+      Strings are **immutable**: functions return new strings.
+
+      `..` joins strings and also converts numbers: `"x = " .. 5`. Booleans and nil can't be joined directly — use `tostring(v)`.
+
+      Long strings use double square brackets: `[[ line one\nline two ]]` keeps newlines and doesn't process escapes.
+    example:
+      code: |
+        local title = "the lua programming language"
+        print(#title)
+        print(title:upper())
+        print(title:sub(5, 7))
+        print((title:gsub("(%a)(%w*)", function(first, rest) return first:upper() .. rest end)))
+        print(string.format("%-6s|%6.2f|%04d", "pi", math.pi, 42))
+        print(("ab"):rep(3, "-"))
+        print("ok: " .. tostring(true))
+        local s, e = title:find("lua")
+        print(s, e)
+    exercise:
+      prompt: |
+        Write these functions:
+
+        - `initials(name)` — `"ada king lovelace"` → `"A.K.L."` (words separated by spaces; extra spaces ignored — try `name:gmatch("%S+")`, which loops over non-space runs)
+        - `isPalindrome(s)` — ignoring case and anything that isn't a letter or digit (`s:lower():gsub("[^%w]", "")` removes them)
+        - `padLeft(s, width, char)` — pads `s` on the left with `char` to `width` characters (`padLeft("7", 3, "0")` → `"007"`); longer strings are unchanged
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: initials
+          code: |
+            verify(initials("ada king lovelace") == "A.K.L.", "initials(\"ada king lovelace\") should be A.K.L., got " .. tostring(initials("ada king lovelace")))
+            verify(initials("  grace   hopper ") == "G.H.", "extra spaces are ignored")
+        - type: test
+          name: isPalindrome and padLeft
+          code: |
+            verify(isPalindrome("Never odd or even!") and not isPalindrome("lua"), "palindrome checks")
+            verify(padLeft("7", 3, "0") == "007" and padLeft("hello", 3, "*") == "hello", "padLeft")
+      hints:
+        - "initials: `local out = \"\"; for word in name:gmatch(\"%S+\") do out = out .. word:sub(1, 1):upper() .. \".\" end; return out`"
+        - "isPalindrome: `local clean = s:lower():gsub(\"[^%w]\", \"\")` — gsub returns two values; assigning to one variable keeps just the string."
+      solution: |
+        function initials(name)
+          local out = ""
+          for word in name:gmatch("%S+") do
+            out = out .. word:sub(1, 1):upper() .. "."
+          end
+          return out
+        end
+
+        function isPalindrome(s)
+          local clean = s:lower():gsub("[^%w]", "")
+          return clean == clean:reverse()
+        end
+
+        function padLeft(s, width, char)
+          if #s >= width then return s end
+          return char:rep(width - #s) .. s
+        end
+
+        print(initials("ada lovelace"))
+      wrong:
+        - |
+          function initials(name)
+            local out = ""
+            for word in name:gmatch("%S+") do out = out .. word:sub(1, 1) .. "." end
+            return out
+          end
+          function isPalindrome(s) return s == s:reverse() end
+          function padLeft(s, width, char) return char:rep(width) .. s end
+
+  - id: lua-input
+    kind: lesson
+    title: Reading input
+    objective: Read lines and numbers from the user.
+    minutes: 11
+    body: |
+      ```lua
+      local line = io.read()         -- one line (without the newline), or nil at the end
+      local n = io.read("n")         -- a number, or nil if the input isn't one
+      local all = io.read("a")       -- everything that's left
+      ```
+
+      Convert text with `tonumber`, which returns `nil` for bad input:
+
+      ```lua
+      local age = tonumber(io.read())
+      if age == nil then print("not a number") end
+      ```
+
+      Loop over every line with `io.lines()`:
+
+      ```lua
+      for line in io.lines() do
+        print("got: " .. line)
+      end
+      ```
+
+      `or` gives a default for nil: `local qty = tonumber(text) or 1`.
+    example:
+      code: |
+        io.write("Name: ")
+        local name = io.read()
+        io.write("Age: ")
+        local age = tonumber(io.read())
+        if age then
+          print(name .. " will be " .. age + 1 .. " next year")
+        else
+          print("That's not a number")
+        end
+      stdin: "Grace\n85\n"
+    exercise:
+      prompt: |
+        Read every line of input. Lines that are numbers are scores; skip anything else. Print:
+
+        ```
+        Scores: 4
+        Best: 19
+        Average: 13.25
+        Skipped: 2
+        ```
+
+        With no valid scores, print only `Scores: 0` and `Skipped: N`. Format the average with `string.format("%.2f", ...)`.
+      starter: |
+        -- Your code here
+      checks:
+        - { type: output, name: Mixed input, stdin: "12\nabc\n19\n7\n\n15\n", expect: "Scores: 4\nBest: 19\nAverage: 13.25\nSkipped: 2" }
+        - { type: output, name: Nothing valid, stdin: "x\n", expect: "Scores: 0\nSkipped: 1" }
+      hints:
+        - "`for line in io.lines() do local n = tonumber(line) ... end`"
+        - "Keep `count`, `sum`, `best` (start it as nil) and `skipped`."
+      solution: |
+        local count, sum, skipped = 0, 0, 0
+        local best = nil
+        for line in io.lines() do
+          local n = tonumber(line)
+          if n then
+            count = count + 1
+            sum = sum + n
+            if best == nil or n > best then best = n end
+          else
+            skipped = skipped + 1
+          end
+        end
+        print("Scores: " .. count)
+        if count > 0 then
+          print("Best: " .. best)
+          print("Average: " .. string.format("%.2f", sum / count))
+        end
+        print("Skipped: " .. skipped)
+      wrong:
+        - |
+          local count, sum, best = 0, 0, 0
+          for line in io.lines() do
+            local n = tonumber(line) or 0
+            count = count + 1
+            sum = sum + n
+            if n > best then best = n end
+          end
+          print("Scores: " .. count)
+          print("Best: " .. best)
+          print("Average: " .. sum / count)
+
+  - id: lua-predict-basics
+    kind: predict
+    title: "Predict: Lua basics"
+    objective: Trace numbers, strings and truthiness.
+    minutes: 6
+    body: Predict every line before you run it.
+    predict:
+      code: |
+        print(7 / 2, 7 // 2, 7 % 3)
+        print(10 // 3 * 3 + 10 % 3)
+        print("3" + 4, "3" .. 4)
+        print(#"hello" .. "!")
+        local s = "Lua"
+        print(s:sub(2), s:sub(-1), s:rep(2))
+        print(type(nil), type(42), type("42"))
+        print(0 and "yes" or "no", nil and "yes" or "no")
+      explain: |
+        - `/` gives a float; `//` floors; `%` is the remainder: **3.5 3 1**.
+        - `3 * 3 + 1` = **10**.
+        - Arithmetic converts the string `"3"` to a number: **7**. `..` joins: **34**.
+        - `#` binds tighter than `..`: **5!**.
+        - **ua a LuaLua**.
+        - **nil number string**.
+        - 0 is true in Lua, so the first gives **yes**; nil is false, so **no**.
+
+  - id: lua-quiz-basics
+    kind: quiz
+    title: "Quiz: Lua basics"
+    objective: Check your understanding of Lua basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Which values are false in a Lua condition?"
+        choices: ["0, \"\" and nil", "Only nil and false", "Only false", "0 and false"]
+        answer: 1
+        explain: "0 and empty strings are true."
+      - q: "What does `#\"Lua\"` give?"
+        choices: ["\"Lua\"", "3", "1", "An error"]
+        answer: 1
+        explain: "# is the length operator."
+      - q: "How do you join strings?"
+        choices: ["+", "..", "&", "concat()"]
+        answer: 1
+        explain: "+ is only for numbers."
+      - q: "Where do string positions start?"
+        choices: ["0", "1", "-1", "It depends"]
+        answer: 1
+        explain: "Lua counts from 1."
+      - q: "Why use `local`?"
+        choices: ["It's required", "Without it the variable is global, which is slower and can clash", "It makes it constant", "For numbers only"]
+        answer: 1
+        explain: "Always prefer local variables."

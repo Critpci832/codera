@@ -1,0 +1,353 @@
+id: lua-coroutines
+title: Iterators and coroutines
+level: advanced
+summary: Writing your own iterators for the generic for, and coroutines for generators and cooperative tasks.
+lessons:
+  - id: lua-iterators
+    kind: lesson
+    title: Custom iterators
+    objective: Write iterator functions that work with the generic for loop.
+    minutes: 13
+    body: |
+      The **generic for** calls an iterator function repeatedly until it returns `nil`:
+
+      ```lua
+      for value in iterator do ... end
+      ```
+
+      The easiest way to write an iterator is a **closure** that keeps its position:
+
+      ```lua
+      local function range(from, to, step)
+        step = step or 1
+        local current = from - step
+        return function()
+          current = current + step
+          if current <= to then return current end   -- returning nil ends the loop
+        end
+      end
+
+      for n in range(1, 10, 3) do print(n) end          -- 1, 4, 7, 10
+      ```
+
+      Iterators can return several values per step, like `pairs` (key, value). Built-in iterators include `ipairs`, `pairs`, `string.gmatch` and `io.lines`.
+    example:
+      code: |
+        local function words(text)
+          return text:gmatch("%a+")
+        end
+
+        local function evens(t)
+          local i = 0
+          return function()
+            repeat i = i + 1 until t[i] == nil or t[i] % 2 == 0
+            if t[i] ~= nil then return i, t[i] end
+          end
+        end
+
+        local function sortedPairs(t)
+          local keys = {}
+          for k in pairs(t) do keys[#keys + 1] = k end
+          table.sort(keys)
+          local i = 0
+          return function()
+            i = i + 1
+            if keys[i] ~= nil then return keys[i], t[keys[i]] end
+          end
+        end
+
+        for w in words("Lua is tiny") do io.write(w:upper(), " ") end
+        print()
+        for i, v in evens({3, 8, 5, 10, 12}) do io.write(i, "=", v, " ") end
+        print()
+        for k, v in sortedPairs({pear = 3, apple = 7, fig = 1}) do io.write(k, ":", v, " ") end
+        print()
+    exercise:
+      prompt: |
+        Write these iterators:
+
+        - `countdown(n)` — yields n, n-1, …, 1
+        - `chars(s)` — yields each position and character: `for i, c in chars("hi")` gives `1 h`, `2 i`
+        - `zip(a, b)` — yields pairs `a[i], b[i]` until either table runs out
+        - `take(iter, n)` — wraps another iterator (a function) and stops after `n` values
+      starter: |
+        -- Your iterators here
+      checks:
+        - type: test
+          name: countdown and chars
+          code: |
+            local out = {}
+            for n in countdown(3) do out[#out + 1] = n end
+            verify(table.concat(out, ",") == "3,2,1", "countdown(3)")
+            local s = {}
+            for i, c in chars("abc") do s[#s + 1] = i .. c end
+            verify(table.concat(s, " ") == "1a 2b 3c", "chars")
+        - type: test
+          name: zip and take
+          code: |
+            local z = {}
+            for x, y in zip({1, 2, 3}, {"a", "b"}) do z[#z + 1] = x .. y end
+            verify(table.concat(z, ",") == "1a,2b", "zip stops at the shorter table")
+            local t = {}
+            for v in take(countdown(100), 4) do t[#t + 1] = v end
+            verify(table.concat(t, ",") == "100,99,98,97", "take(…, 4)")
+      hints:
+        - "chars: `local i = 0; return function() i = i + 1; if i <= #s then return i, s:sub(i, i) end end`"
+        - "take: `local count = 0; return function() count = count + 1; if count <= n then return iter() end end`"
+      solution: |
+        function countdown(n)
+          local current = n + 1
+          return function()
+            current = current - 1
+            if current >= 1 then return current end
+          end
+        end
+
+        function chars(s)
+          local i = 0
+          return function()
+            i = i + 1
+            if i <= #s then return i, s:sub(i, i) end
+          end
+        end
+
+        function zip(a, b)
+          local i = 0
+          return function()
+            i = i + 1
+            if a[i] ~= nil and b[i] ~= nil then return a[i], b[i] end
+          end
+        end
+
+        function take(iter, n)
+          local count = 0
+          return function()
+            count = count + 1
+            if count <= n then return iter() end
+          end
+        end
+
+        for n in countdown(3) do io.write(n, " ") end
+        print()
+      wrong:
+        - |
+          function countdown(n) local c = n; return function() c = c - 1; if c >= 1 then return c end end end
+          function chars(s) local i = 0; return function() i = i + 1; return i, s:sub(i, i) end end
+          function zip(a, b) local i = 0; return function() i = i + 1; if a[i] then return a[i], b[i] end end end
+          function take(iter, n) return iter end
+
+  - id: lua-coroutines-lesson
+    kind: lesson
+    title: Coroutines
+    objective: Pause and resume functions with coroutines to build generators and cooperative tasks.
+    minutes: 16
+    body: |
+      A **coroutine** is a function that can **pause** itself with `coroutine.yield` and be **resumed** later, carrying on exactly where it left off:
+
+      ```lua
+      local co = coroutine.create(function(a)
+        print("start", a)
+        local b = coroutine.yield(a * 2)   -- pause, sending a value out
+        print("resumed with", b)
+        return "done"
+      end)
+
+      print(coroutine.resume(co, 5))       -- start 5 → true 10
+      print(coroutine.resume(co, "x"))     -- resumed with x → true done
+      print(coroutine.status(co))          -- dead
+      ```
+
+      `coroutine.wrap(f)` gives a plain function that resumes the coroutine on each call — perfect for **generators**:
+
+      ```lua
+      local function fibonacci()
+        return coroutine.wrap(function()
+          local a, b = 0, 1
+          while true do
+            coroutine.yield(a)
+            a, b = b, a + b
+          end
+        end)
+      end
+      local next = fibonacci()
+      print(next(), next(), next())       -- 0 1 1
+      ```
+
+      Games use coroutines for scripted sequences ("walk here, wait 2 seconds, say this") and simple cooperative multitasking. Only one coroutine runs at a time — they take turns.
+    example:
+      code: |
+        local function producer(items)
+          return coroutine.wrap(function()
+            for _, item in ipairs(items) do coroutine.yield(item) end
+          end)
+        end
+
+        local function filterGen(gen, keep)
+          return coroutine.wrap(function()
+            for v in gen do
+              if keep(v) then coroutine.yield(v) end
+            end
+          end)
+        end
+
+        for v in filterGen(producer({1, 2, 3, 4, 5, 6}), function(n) return n % 2 == 0 end) do
+          io.write(v, " ")
+        end
+        print()
+
+        local tasks = {}
+        for _, name in ipairs({"A", "B"}) do
+          tasks[#tasks + 1] = coroutine.create(function()
+            for step = 1, 3 do
+              print(name .. " step " .. step)
+              coroutine.yield()
+            end
+          end)
+        end
+        while #tasks > 0 do
+          for i = #tasks, 1, -1 do
+            coroutine.resume(tasks[i])
+            if coroutine.status(tasks[i]) == "dead" then table.remove(tasks, i) end
+          end
+        end
+    exercise:
+      prompt: |
+        Write:
+
+        - `primes()` — a generator (use `coroutine.wrap`) that yields 2, 3, 5, 7, … forever
+        - `firstN(gen, n)` — calls a generator n times and returns the values in a table
+        - `roundRobin(tasks)` — `tasks` is a table of functions; run each as a coroutine, resuming them **in turn** (first to last, then repeat) until all have finished. Each task may `coroutine.yield(message)`; collect every yielded message in order and return the table.
+      starter: |
+        -- Your functions here
+      checks:
+        - type: test
+          name: primes
+          code: |
+            verify(table.concat(firstN(primes(), 8), ",") == "2,3,5,7,11,13,17,19", "the first 8 primes")
+        - type: test
+          name: roundRobin
+          code: |
+            local function worker(name, steps)
+              return function()
+                for i = 1, steps do coroutine.yield(name .. i) end
+              end
+            end
+            local log = roundRobin({worker("a", 3), worker("b", 1), worker("c", 2)})
+            verify(table.concat(log, " ") == "a1 b1 c1 a2 c2 a3", "tasks take turns: " .. table.concat(log, " "))
+      hints:
+        - "primes: inside `coroutine.wrap(function() local n = 2; while true do if isPrime(n) then coroutine.yield(n) end; n = n + 1 end end)`."
+        - "roundRobin: create all the coroutines first; loop while any is alive; on each pass, `local ok, msg = coroutine.resume(co)` and record msg if it isn't nil."
+      solution: |
+        local function isPrime(n)
+          if n < 2 then return false end
+          for d = 2, math.floor(math.sqrt(n)) do
+            if n % d == 0 then return false end
+          end
+          return true
+        end
+
+        function primes()
+          return coroutine.wrap(function()
+            local n = 2
+            while true do
+              if isPrime(n) then coroutine.yield(n) end
+              n = n + 1
+            end
+          end)
+        end
+
+        function firstN(gen, n)
+          local out = {}
+          for i = 1, n do out[i] = gen() end
+          return out
+        end
+
+        function roundRobin(tasks)
+          local cos = {}
+          for i, f in ipairs(tasks) do cos[i] = coroutine.create(f) end
+          local log = {}
+          local alive = true
+          while alive do
+            alive = false
+            for _, co in ipairs(cos) do
+              if coroutine.status(co) ~= "dead" then
+                local ok, msg = coroutine.resume(co)
+                if msg ~= nil then log[#log + 1] = msg end
+                if coroutine.status(co) ~= "dead" then alive = true end
+              end
+            end
+          end
+          return log
+        end
+
+        print(table.concat(firstN(primes(), 5), " "))
+      wrong:
+        - |
+          function primes() local n = 1; return function() n = n + 1; return n end end
+          function firstN(gen, n) local o = {}; for i = 1, n do o[i] = gen() end; return o end
+          function roundRobin(tasks)
+            local log = {}
+            for _, f in ipairs(tasks) do
+              local co = coroutine.create(f)
+              while true do
+                local ok, msg = coroutine.resume(co)
+                if msg == nil then break end
+                log[#log + 1] = msg
+              end
+            end
+            return log
+          end
+
+  - id: lua-predict-coroutines
+    kind: predict
+    title: "Predict: coroutines"
+    objective: Trace values passed through yield and resume.
+    minutes: 7
+    body: Predict each line of output.
+    predict:
+      code: |
+        local co = coroutine.create(function(x)
+          print("got", x)
+          local y = coroutine.yield(x + 1)
+          print("got", y)
+          local z = coroutine.yield(y * 2)
+          return x + y + z
+        end)
+
+        print(coroutine.resume(co, 10))
+        print(coroutine.status(co))
+        print(coroutine.resume(co, 5))
+        print(coroutine.resume(co, 100))
+        print(coroutine.status(co))
+        print(coroutine.resume(co))
+      explain: |
+        - The first resume starts the function with x = 10. It prints **got 10**, then yields 11, so resume returns **true 11**.
+        - A paused coroutine is **suspended**.
+        - The second resume makes `yield` return 5 (y), prints **got 5**, then yields 10: **true 10**.
+        - The third resume sets z = 100 and returns 10 + 5 + 100: **true 115**.
+        - Then it's **dead**.
+        - Resuming a dead coroutine fails: **false cannot resume dead coroutine**.
+
+  - id: lua-quiz-coroutines
+    kind: quiz
+    title: "Quiz: iterators and coroutines"
+    objective: Check your understanding of iterators and coroutines.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "When does a generic for loop stop?"
+        choices: ["After 100 steps", "When the iterator returns nil", "When it returns false", "Never"]
+        answer: 1
+        explain: "Returning nothing (nil) ends the loop."
+      - q: "What does coroutine.yield do?"
+        choices: ["Ends the program", "Pauses the coroutine and passes values back to resume", "Starts a thread", "Returns from main"]
+        answer: 1
+        explain: "The next resume continues after the yield."
+      - q: "Do coroutines run in parallel?"
+        choices: ["Yes, on several cores", "No — only one runs at a time and they take turns", "Only on Windows", "Only with wrap"]
+        answer: 1
+        explain: "It's cooperative multitasking."
+      - q: "What does coroutine.wrap return?"
+        choices: ["A coroutine object", "A function that resumes the coroutine each time it's called", "A table", "A boolean"]
+        answer: 1
+        explain: "Ideal for generators."

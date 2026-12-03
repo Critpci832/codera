@@ -1,0 +1,762 @@
+id: lua-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete game-style programs — a turn-based battle and an inventory and crafting system — and a final assessment.
+lessons:
+  - id: lua-project-battle
+    kind: project
+    title: "Project: turn-based battle"
+    objective: Build a game with classes, a deterministic random generator, a state machine and a game loop.
+    minutes: 70
+    project:
+      entry: main.lua
+      brief: |
+        You'll build a small turn-based battle between a hero and monsters.
+
+        Real games use random numbers, but tests need repeatable results, so you'll write a tiny **seeded random generator** first. Everything is in one file, built up in stages.
+      files:
+        main.lua: |
+          -- Build the game here, milestone by milestone
+      steps:
+        - title: A seeded random generator
+          instructions: |
+            Write a class `Rng` (a global table):
+
+            - `Rng.new(seed)`
+            - `Rng:next()` — the "linear congruential" formula: `self.state = (self.state * 1103515245 + 12345) % 2147483648`, then return `self.state`
+            - `Rng:range(lo, hi)` — an integer from lo to hi inclusive: `lo + self:next() % (hi - lo + 1)`
+
+            The same seed must always give the same sequence.
+          checks:
+            - type: test
+              name: Deterministic random numbers
+              code: |
+                local a, b = Rng.new(42), Rng.new(42)
+                verify(a:next() == b:next() and a:next() == b:next(), "the same seed gives the same sequence")
+                local r = Rng.new(1)
+                verify(r:next() == 1103527590, "first value for seed 1 is 1103527590")
+                local ok = true
+                local g = Rng.new(7)
+                for i = 1, 200 do local v = g:range(3, 6); if v < 3 or v > 6 then ok = false end end
+                verify(ok, "range stays within bounds")
+          hints:
+            - "`Rng = {}; Rng.__index = Rng; function Rng.new(seed) return setmetatable({state = seed}, Rng) end`"
+            - "Lua 5.4 integers are 64-bit, so `state * 1103515245` doesn't overflow before the `%`."
+          solution:
+            main.lua: |
+              Rng = {}
+              Rng.__index = Rng
+
+              function Rng.new(seed)
+                return setmetatable({state = seed}, Rng)
+              end
+
+              function Rng:next()
+                self.state = (self.state * 1103515245 + 12345) % 2147483648
+                return self.state
+              end
+
+              function Rng:range(lo, hi)
+                return lo + self:next() % (hi - lo + 1)
+              end
+        - title: Fighters
+          instructions: |
+            Add a class `Fighter`:
+
+            - `Fighter.new(name, hp, attack, defense)` — also sets `maxHp`
+            - `Fighter:isAlive()`
+            - `Fighter:hit(target, rng)` — damage is `math.max(1, self.attack + rng:range(0, 3) - target.defense)`; target hp never goes below 0; returns the damage
+            - `Fighter:heal(amount)` — up to `maxHp`; returns the amount actually healed
+            - `__tostring` → `NAME (HP/MAXHP)`
+          checks:
+            - type: test
+              name: Fighting
+              code: |
+                local hero = Fighter.new("Hero", 30, 6, 2)
+                local slime = Fighter.new("Slime", 10, 3, 1)
+                verify(tostring(hero) == "Hero (30/30)", "tostring: " .. tostring(hero))
+                local rng = Rng.new(3)
+                local dmg = hero:hit(slime, rng)
+                verify(dmg >= 5 and dmg <= 8 and slime.hp == 10 - dmg, "damage is attack + 0..3 - defense")
+                local tank = Fighter.new("Tank", 50, 1, 99)
+                verify(slime:hit(tank, rng) == 1, "damage is at least 1")
+                slime.hp = 2
+                hero:hit(slime, rng)
+                verify(slime.hp == 0 and not slime:isAlive(), "hp stops at 0")
+                hero.hp = 25
+                verify(hero:heal(10) == 5 and hero.hp == 30, "healing stops at max hp")
+          hints:
+            - "`function Fighter.new(name, hp, attack, defense) return setmetatable({name = name, hp = hp, maxHp = hp, attack = attack, defense = defense}, Fighter) end`"
+            - "heal: `local before = self.hp; self.hp = math.min(self.maxHp, self.hp + amount); return self.hp - before`"
+          solution:
+            main.lua: |
+              Rng = {}
+              Rng.__index = Rng
+
+              function Rng.new(seed)
+                return setmetatable({state = seed}, Rng)
+              end
+
+              function Rng:next()
+                self.state = (self.state * 1103515245 + 12345) % 2147483648
+                return self.state
+              end
+
+              function Rng:range(lo, hi)
+                return lo + self:next() % (hi - lo + 1)
+              end
+
+              Fighter = {}
+              Fighter.__index = Fighter
+
+              function Fighter.new(name, hp, attack, defense)
+                return setmetatable({name = name, hp = hp, maxHp = hp, attack = attack, defense = defense}, Fighter)
+              end
+
+              function Fighter:isAlive()
+                return self.hp > 0
+              end
+
+              function Fighter:hit(target, rng)
+                local damage = math.max(1, self.attack + rng:range(0, 3) - target.defense)
+                target.hp = math.max(0, target.hp - damage)
+                return damage
+              end
+
+              function Fighter:heal(amount)
+                local before = self.hp
+                self.hp = math.min(self.maxHp, self.hp + amount)
+                return self.hp - before
+              end
+
+              Fighter.__tostring = function(f)
+                return f.name .. " (" .. f.hp .. "/" .. f.maxHp .. ")"
+              end
+        - title: The battle loop
+          instructions: |
+            Add `battle(hero, monsters, rng, commands)`. `commands` is a table of strings, used one per hero turn: `"attack"` hits the first living monster; `"heal"` heals the hero by 8 (at most 2 heals per battle — after that, a heal does nothing but still uses the turn). Then every living monster hits the hero, in order.
+
+            Log each event as a string in a table:
+
+            - `Hero hits Slime for 6`
+            - `Hero heals 8` / `Hero has no potions left`
+            - `Slime is defeated`
+            - `Slime hits Hero for 2`
+
+            The battle ends when the hero dies (`Hero has fallen`), all monsters are defeated (`Victory!`), or the commands run out (`The battle is a draw`). Return the log.
+
+            Finally, at the bottom of the file, run this battle with `Rng.new(2024)` and print every log line:
+
+            - Hero: 30 hp, attack 6, defense 2
+            - Slime: 12 hp, attack 3, defense 0; Goblin: 15 hp, attack 5, defense 1
+            - commands: `attack, attack, attack, heal, attack, attack, attack`
+          checks:
+            - type: test
+              name: Battle rules
+              code: |
+                local hero = Fighter.new("Hero", 10, 50, 0)
+                local log = battle(hero, {Fighter.new("Rat", 5, 1, 0)}, Rng.new(1), {"attack"})
+                verify(log[#log] == "Victory!" and log[2] == "Rat is defeated", "a one-hit victory: " .. table.concat(log, " / "))
+                local weak = Fighter.new("Weak", 3, 1, 0)
+                log = battle(weak, {Fighter.new("Ogre", 99, 20, 50)}, Rng.new(1), {"heal", "heal", "heal", "attack"})
+                verify(log[#log] == "Weak has fallen" and log[1] == "Weak heals 0", "the hero falls: " .. table.concat(log, " / "))
+                local h = Fighter.new("H", 100, 1, 99)
+                log = battle(h, {Fighter.new("M", 100, 1, 99)}, Rng.new(1), {"heal", "heal", "heal"})
+                verify(log[5] == "H has no potions left" and log[#log] == "The battle is a draw", "potions run out; draw: " .. table.concat(log, " / "))
+            - type: output
+              name: The scripted battle
+              expect: "Hero hits Slime for 7\nSlime hits Hero for 3\nGoblin hits Hero for 6\nHero hits Slime for 6\nSlime is defeated\nGoblin hits Hero for 4\nHero hits Goblin for 7\nGoblin hits Hero for 6\nHero heals 8\nGoblin hits Hero for 3\nHero hits Goblin for 6\nGoblin hits Hero for 5\nHero hits Goblin for 8\nGoblin is defeated\nVictory!"
+          hints:
+            - "Loop over the commands; after the hero's action check for victory; after the monsters act check whether the hero has fallen. If the loop finishes, it's a draw."
+            - "Keep `local potions = 2`; the first monster alive is found with a loop over `monsters`."
+          solution:
+            main.lua: |
+              Rng = {}
+              Rng.__index = Rng
+
+              function Rng.new(seed)
+                return setmetatable({state = seed}, Rng)
+              end
+
+              function Rng:next()
+                self.state = (self.state * 1103515245 + 12345) % 2147483648
+                return self.state
+              end
+
+              function Rng:range(lo, hi)
+                return lo + self:next() % (hi - lo + 1)
+              end
+
+              Fighter = {}
+              Fighter.__index = Fighter
+
+              function Fighter.new(name, hp, attack, defense)
+                return setmetatable({name = name, hp = hp, maxHp = hp, attack = attack, defense = defense}, Fighter)
+              end
+
+              function Fighter:isAlive()
+                return self.hp > 0
+              end
+
+              function Fighter:hit(target, rng)
+                local damage = math.max(1, self.attack + rng:range(0, 3) - target.defense)
+                target.hp = math.max(0, target.hp - damage)
+                return damage
+              end
+
+              function Fighter:heal(amount)
+                local before = self.hp
+                self.hp = math.min(self.maxHp, self.hp + amount)
+                return self.hp - before
+              end
+
+              Fighter.__tostring = function(f)
+                return f.name .. " (" .. f.hp .. "/" .. f.maxHp .. ")"
+              end
+
+              local function firstAlive(monsters)
+                for _, m in ipairs(monsters) do
+                  if m:isAlive() then return m end
+                end
+                return nil
+              end
+
+              function battle(hero, monsters, rng, commands)
+                local log = {}
+                local potions = 2
+                for _, cmd in ipairs(commands) do
+                  if cmd == "attack" then
+                    local target = firstAlive(monsters)
+                    log[#log + 1] = hero.name .. " hits " .. target.name .. " for " .. hero:hit(target, rng)
+                    if not target:isAlive() then log[#log + 1] = target.name .. " is defeated" end
+                  elseif cmd == "heal" then
+                    if potions > 0 then
+                      potions = potions - 1
+                      log[#log + 1] = hero.name .. " heals " .. hero:heal(8)
+                    else
+                      log[#log + 1] = hero.name .. " has no potions left"
+                    end
+                  end
+                  if not firstAlive(monsters) then
+                    log[#log + 1] = "Victory!"
+                    return log
+                  end
+                  for _, m in ipairs(monsters) do
+                    if m:isAlive() then
+                      log[#log + 1] = m.name .. " hits " .. hero.name .. " for " .. m:hit(hero, rng)
+                      if not hero:isAlive() then
+                        log[#log + 1] = hero.name .. " has fallen"
+                        return log
+                      end
+                    end
+                  end
+                end
+                log[#log + 1] = "The battle is a draw"
+                return log
+              end
+
+              local hero = Fighter.new("Hero", 30, 6, 2)
+              local monsters = {Fighter.new("Slime", 12, 3, 0), Fighter.new("Goblin", 15, 5, 1)}
+              local commands = {"attack", "attack", "attack", "heal", "attack", "attack", "attack"}
+              for _, line in ipairs(battle(hero, monsters, Rng.new(2024), commands)) do
+                print(line)
+              end
+
+  - id: lua-project-inventory
+    kind: project
+    title: "Project: inventory and crafting"
+    objective: Model an inventory with stacking, weight limits and crafting recipes, driven by commands.
+    minutes: 65
+    project:
+      entry: main.lua
+      brief: |
+        You'll build an RPG-style inventory: items stack up to a limit, the bag has a weight limit, and recipes turn ingredients into new items. Then you'll drive it from text commands.
+      files:
+        main.lua: |
+          -- Build the inventory here
+      steps:
+        - title: Items and the bag
+          instructions: |
+            A global table `ITEMS` describes every item type:
+
+            ```lua
+            ITEMS = {
+              wood  = {weight = 2, stack = 10},
+              stone = {weight = 3, stack = 10},
+              rope  = {weight = 1, stack = 5},
+              axe   = {weight = 5, stack = 1},
+            }
+            ```
+
+            Write a class `Bag`:
+
+            - `Bag.new(maxWeight)`
+            - `Bag:count(item)` and `Bag:weight()` (sum of count × item weight)
+            - `Bag:add(item, n)` — returns `true`, or `false, REASON` without changing anything, where REASON is `unknown item`, `too heavy` (the weight limit would be exceeded) or `stack full` (more than the item's `stack` limit)
+            - `Bag:remove(item, n)` — returns true, or false if there aren't enough
+          checks:
+            - type: test
+              name: Adding and removing
+              code: |
+                local bag = Bag.new(30)
+                verify(bag:add("wood", 4) and bag:count("wood") == 4 and bag:weight() == 8, "4 wood weigh 8")
+                local ok, why = bag:add("gold", 1)
+                verify(not ok and why == "unknown item", "unknown items")
+                ok, why = bag:add("axe", 2)
+                verify(not ok and why == "stack full" and bag:count("axe") == 0, "axes don't stack")
+                ok, why = bag:add("stone", 8)
+                verify(not ok and why == "too heavy" and bag:weight() == 8, "the weight limit")
+                verify(bag:remove("wood", 3) and bag:count("wood") == 1 and not bag:remove("wood", 5), "removing")
+          hints:
+            - "Store counts in `self.items = {}`; `count` returns `self.items[item] or 0`."
+            - "Check the reasons in order: unknown item, then stack limit, then weight."
+          solution:
+            main.lua: |
+              ITEMS = {
+                wood  = {weight = 2, stack = 10},
+                stone = {weight = 3, stack = 10},
+                rope  = {weight = 1, stack = 5},
+                axe   = {weight = 5, stack = 1},
+              }
+
+              Bag = {}
+              Bag.__index = Bag
+
+              function Bag.new(maxWeight)
+                return setmetatable({maxWeight = maxWeight, items = {}}, Bag)
+              end
+
+              function Bag:count(item)
+                return self.items[item] or 0
+              end
+
+              function Bag:weight()
+                local total = 0
+                for item, n in pairs(self.items) do total = total + n * ITEMS[item].weight end
+                return total
+              end
+
+              function Bag:add(item, n)
+                local info = ITEMS[item]
+                if not info then return false, "unknown item" end
+                if self:count(item) + n > info.stack then return false, "stack full" end
+                if self:weight() + n * info.weight > self.maxWeight then return false, "too heavy" end
+                self.items[item] = self:count(item) + n
+                return true
+              end
+
+              function Bag:remove(item, n)
+                if self:count(item) < n then return false end
+                self.items[item] = self:count(item) - n
+                if self.items[item] == 0 then self.items[item] = nil end
+                return true
+              end
+        - title: Crafting
+          instructions: |
+            Add recipes and crafting:
+
+            ```lua
+            RECIPES = {
+              axe  = {wood = 2, stone = 1},
+              rope = {wood = 1},
+            }
+            ```
+
+            - `Bag:canCraft(item)` — true if a recipe exists and every ingredient is present
+            - `Bag:craft(item)` — returns `true`, or `false, REASON`: `no recipe`, `missing INGREDIENT` (the alphabetically first missing one), or the reason from `add` (in which case the ingredients must **not** be used up)
+            - `Bag:list()` — a string of `item xN` entries sorted by item name, joined with `", "`, or `empty`
+          checks:
+            - type: test
+              name: Crafting
+              code: |
+                local bag = Bag.new(40)
+                bag:add("wood", 5)
+                local ok, why = bag:craft("axe")
+                verify(not ok and why == "missing stone", "missing ingredient: " .. tostring(why))
+                bag:add("stone", 2)
+                verify(bag:canCraft("axe") and bag:craft("axe") and bag:count("axe") == 1 and bag:count("wood") == 3 and bag:count("stone") == 1, "crafting an axe uses 2 wood and 1 stone")
+                ok, why = bag:craft("axe")
+                verify(not ok and why == "stack full" and bag:count("wood") == 3, "a failed add keeps the ingredients")
+                verify(select(2, bag:craft("gold")) == "no recipe", "no recipe")
+                verify(bag:list() == "axe x1, stone x1, wood x3", "list: " .. bag:list())
+                verify(Bag.new(5):list() == "empty", "empty bag")
+          hints:
+            - "To check ingredients alphabetically, collect the recipe's keys, sort them, and loop."
+            - "craft: remove the ingredients, try `add`; if it fails, add the ingredients back and return the reason."
+          solution:
+            main.lua: |
+              ITEMS = {
+                wood  = {weight = 2, stack = 10},
+                stone = {weight = 3, stack = 10},
+                rope  = {weight = 1, stack = 5},
+                axe   = {weight = 5, stack = 1},
+              }
+
+              RECIPES = {
+                axe  = {wood = 2, stone = 1},
+                rope = {wood = 1},
+              }
+
+              local function sortedKeys(t)
+                local keys = {}
+                for k in pairs(t) do keys[#keys + 1] = k end
+                table.sort(keys)
+                return keys
+              end
+
+              Bag = {}
+              Bag.__index = Bag
+
+              function Bag.new(maxWeight)
+                return setmetatable({maxWeight = maxWeight, items = {}}, Bag)
+              end
+
+              function Bag:count(item)
+                return self.items[item] or 0
+              end
+
+              function Bag:weight()
+                local total = 0
+                for item, n in pairs(self.items) do total = total + n * ITEMS[item].weight end
+                return total
+              end
+
+              function Bag:add(item, n)
+                local info = ITEMS[item]
+                if not info then return false, "unknown item" end
+                if self:count(item) + n > info.stack then return false, "stack full" end
+                if self:weight() + n * info.weight > self.maxWeight then return false, "too heavy" end
+                self.items[item] = self:count(item) + n
+                return true
+              end
+
+              function Bag:remove(item, n)
+                if self:count(item) < n then return false end
+                self.items[item] = self:count(item) - n
+                if self.items[item] == 0 then self.items[item] = nil end
+                return true
+              end
+
+              function Bag:missingFor(item)
+                local recipe = RECIPES[item]
+                for _, ingredient in ipairs(sortedKeys(recipe)) do
+                  if self:count(ingredient) < recipe[ingredient] then return ingredient end
+                end
+                return nil
+              end
+
+              function Bag:canCraft(item)
+                return RECIPES[item] ~= nil and self:missingFor(item) == nil
+              end
+
+              function Bag:craft(item)
+                local recipe = RECIPES[item]
+                if not recipe then return false, "no recipe" end
+                local missing = self:missingFor(item)
+                if missing then return false, "missing " .. missing end
+                for ingredient, n in pairs(recipe) do self:remove(ingredient, n) end
+                local ok, why = self:add(item, 1)
+                if not ok then
+                  for ingredient, n in pairs(recipe) do self.items[ingredient] = self:count(ingredient) + n end
+                  return false, why
+                end
+                return true
+              end
+
+              function Bag:list()
+                local parts = {}
+                for _, item in ipairs(sortedKeys(self.items)) do
+                  parts[#parts + 1] = item .. " x" .. self.items[item]
+                end
+                if #parts == 0 then return "empty" end
+                return table.concat(parts, ", ")
+              end
+        - title: Commands
+          instructions: |
+            At the bottom of `main.lua`, create `Bag.new(30)` and read commands from standard input until it ends:
+
+            | Command | Output |
+            |---|---|
+            | `get ITEM N` | `got N ITEM` or `can't get ITEM: REASON` |
+            | `drop ITEM N` | `dropped N ITEM` or `you don't have N ITEM` |
+            | `craft ITEM` | `crafted ITEM` or `can't craft ITEM: REASON` |
+            | `bag` | `BAG LIST (W/30)` — the list and the current weight |
+
+            Anything else prints `unknown command`.
+          checks:
+            - type: output
+              name: A session
+              stdin: "get wood 6\nget stone 2\ncraft axe\ncraft axe\nbag\nget stone 9\ndrop wood 10\ncraft rope\ncraft boat\ndance\nbag\n"
+              expect: "got 6 wood\ngot 2 stone\ncrafted axe\ncan't craft axe: stack full\nbag axe x1, stone x1, wood x4 (16/30)\ncan't get stone: too heavy\nyou don't have 10 wood\ncrafted rope\ncan't craft boat: no recipe\nunknown command\nbag axe x1, rope x1, stone x1, wood x3 (15/30)"
+          hints:
+            - "`for line in io.lines() do local cmd, a, b = line:match(\"^(%a+)%s*(%a*)%s*(%d*)$\") ... end`"
+            - "Convert counts with `tonumber(b)` and check for nil."
+          solution:
+            main.lua: |
+              ITEMS = {
+                wood  = {weight = 2, stack = 10},
+                stone = {weight = 3, stack = 10},
+                rope  = {weight = 1, stack = 5},
+                axe   = {weight = 5, stack = 1},
+              }
+
+              RECIPES = {
+                axe  = {wood = 2, stone = 1},
+                rope = {wood = 1},
+              }
+
+              local function sortedKeys(t)
+                local keys = {}
+                for k in pairs(t) do keys[#keys + 1] = k end
+                table.sort(keys)
+                return keys
+              end
+
+              Bag = {}
+              Bag.__index = Bag
+
+              function Bag.new(maxWeight)
+                return setmetatable({maxWeight = maxWeight, items = {}}, Bag)
+              end
+
+              function Bag:count(item)
+                return self.items[item] or 0
+              end
+
+              function Bag:weight()
+                local total = 0
+                for item, n in pairs(self.items) do total = total + n * ITEMS[item].weight end
+                return total
+              end
+
+              function Bag:add(item, n)
+                local info = ITEMS[item]
+                if not info then return false, "unknown item" end
+                if self:count(item) + n > info.stack then return false, "stack full" end
+                if self:weight() + n * info.weight > self.maxWeight then return false, "too heavy" end
+                self.items[item] = self:count(item) + n
+                return true
+              end
+
+              function Bag:remove(item, n)
+                if self:count(item) < n then return false end
+                self.items[item] = self:count(item) - n
+                if self.items[item] == 0 then self.items[item] = nil end
+                return true
+              end
+
+              function Bag:missingFor(item)
+                local recipe = RECIPES[item]
+                for _, ingredient in ipairs(sortedKeys(recipe)) do
+                  if self:count(ingredient) < recipe[ingredient] then return ingredient end
+                end
+                return nil
+              end
+
+              function Bag:canCraft(item)
+                return RECIPES[item] ~= nil and self:missingFor(item) == nil
+              end
+
+              function Bag:craft(item)
+                local recipe = RECIPES[item]
+                if not recipe then return false, "no recipe" end
+                local missing = self:missingFor(item)
+                if missing then return false, "missing " .. missing end
+                for ingredient, n in pairs(recipe) do self:remove(ingredient, n) end
+                local ok, why = self:add(item, 1)
+                if not ok then
+                  for ingredient, n in pairs(recipe) do self.items[ingredient] = self:count(ingredient) + n end
+                  return false, why
+                end
+                return true
+              end
+
+              function Bag:list()
+                local parts = {}
+                for _, item in ipairs(sortedKeys(self.items)) do
+                  parts[#parts + 1] = item .. " x" .. self.items[item]
+                end
+                if #parts == 0 then return "empty" end
+                return table.concat(parts, ", ")
+              end
+
+              local bag = Bag.new(30)
+              for line in io.lines() do
+                local words = {}
+                for w in line:gmatch("%S+") do words[#words + 1] = w end
+                local cmd, item, n = words[1], words[2], tonumber(words[3])
+                if cmd == "get" and item and n then
+                  local ok, why = bag:add(item, n)
+                  print(ok and ("got " .. n .. " " .. item) or ("can't get " .. item .. ": " .. why))
+                elseif cmd == "drop" and item and n then
+                  print(bag:remove(item, n) and ("dropped " .. n .. " " .. item) or ("you don't have " .. n .. " " .. item))
+                elseif cmd == "craft" and item and #words == 2 then
+                  local ok, why = bag:craft(item)
+                  print(ok and ("crafted " .. item) or ("can't craft " .. item .. ": " .. why))
+                elseif cmd == "bag" and #words == 1 then
+                  print("bag " .. bag:list() .. " (" .. bag:weight() .. "/30)")
+                else
+                  print("unknown command")
+                end
+              end
+
+  - id: lua-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 35
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "What is Lua's not-equal operator?"
+        choices: ["!=", "~=", "<>", "=/="]
+        answer: 1
+        explain: "~= is used in Lua."
+      - q: "Which values are false in a condition?"
+        choices: ["nil and false", "0, nil and false", "Empty strings and nil", "Only false"]
+        answer: 0
+        explain: "0 and \"\" are true."
+      - q: "What's the index of the first element of a Lua array?"
+        choices: ["0", "1", "-1", "Depends on the table"]
+        answer: 1
+        explain: "Lua counts from 1."
+      - q: "What does `t:f(x)` mean?"
+        choices: ["t.f(x)", "t.f(t, x)", "f(t)", "t[f](x)"]
+        answer: 1
+        explain: "The colon passes t as self."
+      - q: "Which metatable field makes objects find their class's methods?"
+        choices: ["__call", "__index", "__tostring", "__newindex"]
+        answer: 1
+        explain: "Missing keys are looked up in __index."
+      - q: "What does pcall return when the function succeeds?"
+        choices: ["Only the results", "true followed by the results", "nil", "false"]
+        answer: 1
+        explain: "On failure: false and the error."
+      - q: "What does `#` give for a dictionary with only string keys?"
+        choices: ["The number of keys", "0", "nil", "An error"]
+        answer: 1
+        explain: "# measures the array part."
+      - q: "What does coroutine.yield do?"
+        choices: ["Exits", "Pauses the coroutine until it's resumed", "Starts a thread", "Sleeps for a second"]
+        answer: 1
+        explain: "Values passed to yield come out of resume."
+    tasks:
+      - title: Caesar cipher
+        prompt: |
+          Write `caesar(text, shift)` that shifts letters through the alphabet (wrapping round and preserving case) and leaves everything else alone, and `uncaesar(text, shift)` that reverses it. Shifts can be negative or larger than 26.
+        starter: |
+          -- Your functions here
+        checks:
+          - type: test
+            name: Caesar
+            code: |
+              verify(caesar("Hello, World!", 3) == "Khoor, Zruog!", "shift 3: " .. caesar("Hello, World!", 3))
+              verify(caesar("xyz", 29) == "abc" and caesar("abc", -1) == "zab", "wrapping")
+              verify(uncaesar(caesar("Lua 5.4 rocks", 11), 11) == "Lua 5.4 rocks", "round trip")
+        hints:
+          - "`text:gsub(\"%a\", function(c) ... end)` replaces each letter with the function's result."
+          - "`local base = c:match(\"%l\") and 97 or 65; return string.char((c:byte() - base + shift) % 26 + base)` — Lua's % is never negative for a positive divisor."
+        solution: |
+          function caesar(text, shift)
+            return (text:gsub("%a", function(c)
+              local base = c:match("%l") and 97 or 65
+              return string.char((c:byte() - base + shift) % 26 + base)
+            end))
+          end
+
+          function uncaesar(text, shift)
+            return caesar(text, -shift)
+          end
+
+          print(caesar("abc", 1))
+      - title: A queue class
+        prompt: |
+          Write a global class `Queue` with `Queue.new()`, `push(v)`, `pop()` (returns `nil` when empty), `peek()`, `size()` and a `__len` metamethod so `#q` works. `pop` must be fast — don't use `table.remove(t, 1)`, which shifts every element. Keep `first` and `last` indexes instead.
+        starter: |
+          -- Your class here
+        checks:
+          - type: test
+            name: Queue
+            code: |
+              local q = Queue.new()
+              verify(q:pop() == nil and q:size() == 0 and #q == 0, "starts empty")
+              q:push("a"); q:push("b"); q:push("c")
+              verify(q:peek() == "a" and #q == 3, "peek and #")
+              verify(q:pop() == "a" and q:pop() == "b", "first in, first out")
+              q:push("d")
+              verify(q:pop() == "c" and q:pop() == "d" and q:pop() == nil and q:size() == 0, "drains correctly")
+          - { type: source, name: No table.remove at index 1, pattern: "table\\.remove\\s*\\([^)]*,\\s*1\\s*\\)", absent: true, message: "Use first/last indexes instead of table.remove(t, 1)." }
+        hints:
+          - "`Queue.new()` returns `setmetatable({first = 1, last = 0, items = {}}, Queue)`."
+          - "pop: `if self.first > self.last then return nil end; local v = self.items[self.first]; self.items[self.first] = nil; self.first = self.first + 1; return v`"
+        solution: |
+          Queue = {}
+          Queue.__index = Queue
+
+          function Queue.new()
+            return setmetatable({first = 1, last = 0, items = {}}, Queue)
+          end
+
+          function Queue:push(v)
+            self.last = self.last + 1
+            self.items[self.last] = v
+          end
+
+          function Queue:pop()
+            if self.first > self.last then return nil end
+            local v = self.items[self.first]
+            self.items[self.first] = nil
+            self.first = self.first + 1
+            return v
+          end
+
+          function Queue:peek()
+            return self.items[self.first]
+          end
+
+          function Queue:size()
+            return self.last - self.first + 1
+          end
+
+          Queue.__len = Queue.size
+
+          local q = Queue.new()
+          q:push(1)
+          print(#q)
+      - title: Matching brackets
+        prompt: |
+          Write `balanced(s)` that returns `true` if every `(`, `[` and `{` in `s` is closed by the matching bracket in the right order (ignoring all other characters), otherwise `false` and the 1-based **position** of the first problem (the unexpected closing bracket, or the first unclosed opening bracket).
+        starter: |
+          -- Your function here
+        checks:
+          - type: test
+            name: balanced
+            code: |
+              verify(balanced("f(a[1], {b = 2})") == true and balanced("") == true, "balanced strings")
+              local ok, pos = balanced("(]")
+              verify(ok == false and pos == 2, "wrong closing bracket at 2")
+              ok, pos = balanced("x((y)")
+              verify(ok == false and pos == 2, "the first unclosed bracket is at 2")
+              ok, pos = balanced("a)b")
+              verify(ok == false and pos == 2, "an unexpected closer at 2")
+        hints:
+          - "Keep a stack of `{char, position}` pairs; `local pairsOf = {[\")\"] = \"(\", [\"]\"] = \"[\", [\"}\"] = \"{\"}`."
+          - "At the end, if the stack isn't empty, the problem is the **bottom** entry (the first unclosed bracket)."
+        solution: |
+          function balanced(s)
+            local opener = {[")"] = "(", ["]"] = "[", ["}"] = "{"}
+            local stack = {}
+            for i = 1, #s do
+              local c = s:sub(i, i)
+              if c == "(" or c == "[" or c == "{" then
+                stack[#stack + 1] = {c, i}
+              elseif opener[c] then
+                local top = table.remove(stack)
+                if not top or top[1] ~= opener[c] then return false, i end
+              end
+            end
+            if #stack > 0 then return false, stack[1][2] end
+            return true
+          end
+
+          print(balanced("(a[b])"))
