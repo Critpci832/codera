@@ -18,6 +18,7 @@ function kv() {
 const sessions: Record<string, any> = {
   cs_paid: { id: 'cs_paid', status: 'complete', payment_status: 'paid', payment_intent: 'pi_paid', customer_details: { email: 'ada@x.org' }, line_items: { data: [{ price: { id: PRICE } }] } },
   cs_refunded: { id: 'cs_refunded', status: 'complete', payment_status: 'paid', payment_intent: 'pi_refunded', customer_details: { email: 'bo@x.org' }, line_items: { data: [{ price: { id: PRICE } }] } },
+  cs_newlink: { id: 'cs_newlink', status: 'complete', payment_status: 'paid', payment_intent: 'pi_paid', customer_details: { email: 'di@x.org' }, line_items: { data: [{ price: { id: 'price_unlisted', product: 'prod_new' } }] } },
   cs_other: { id: 'cs_other', status: 'complete', payment_status: 'paid', payment_intent: 'pi_other', customer_details: { email: 'cy@x.org' }, line_items: { data: [{ price: { id: 'price_something_else' } }] } },
 };
 const intents: Record<string, any> = {
@@ -46,7 +47,7 @@ function fakeStripe() {
   });
 }
 
-const env = () => ({ STRIPE_KEY: 'rk_test', PRICE_ID: `price_old, ${PRICE}`, LICENSES: kv() });
+const env = () => ({ STRIPE_KEY: 'rk_test', PRICE_ID: `price_old, ${PRICE}`, PRODUCT_ID: 'prod_old,prod_new', LICENSES: kv() });
 const call = async (e: any, path: string, body: unknown, ip = '1.1.1.1') =>
   (await worker.fetch(new Request('https://w.example' + path, { method: 'POST', body: JSON.stringify(body), headers: { 'cf-connecting-ip': ip } }), e)).json();
 
@@ -72,6 +73,7 @@ describe('licence worker', () => {
     expect(await call(e, '/v1/activate', { query: 'cs_refunded', device: DEV_A })).toMatchObject({ ok: false, code: 'refunded' });
     expect(await call(e, '/v1/activate', { query: 'bo@x.org', device: DEV_A })).toMatchObject({ ok: false, code: 'refunded' });
     expect(await call(e, '/v1/activate', { query: 'cs_other', device: DEV_A })).toMatchObject({ ok: false, code: 'not_found' });
+    expect(await call(e, '/v1/activate', { query: 'cs_newlink', device: DEV_B })).toMatchObject({ ok: true });
     expect(await call(e, '/v1/activate', { query: 'cs_nope', device: DEV_A })).toMatchObject({ ok: false, code: 'not_found' });
     expect(await call(e, '/v1/activate', { query: 'hello', device: DEV_A })).toMatchObject({ ok: false, code: 'not_found' });
     expect(await call(e, '/v1/activate', { query: 'cs_paid', device: 'short' })).toMatchObject({ ok: false, code: 'bad_request' });

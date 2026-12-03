@@ -134,9 +134,13 @@ async function purchaseState(env, sessionId) {
   const s = await stripe(env, `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, { 'expand[]': 'line_items' }, true);
   if (!s) return { valid: false };
   const email = s.customer_details?.email || '';
-  // PRICE_ID may list several prices, comma-separated (e.g. old and new Payment Links).
-  const prices = String(env.PRICE_ID || '').split(',').map(p => p.trim()).filter(Boolean);
-  const boughtCodera = (s.line_items?.data || []).some(li => prices.includes(li.price?.id));
+  // PRICE_ID and PRODUCT_ID may each list several IDs, comma-separated (e.g. old and new Payment Links).
+  const list = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+  const prices = list(env.PRICE_ID), products = list(env.PRODUCT_ID);
+  const boughtCodera = (s.line_items?.data || []).some(li => {
+    const product = typeof li.price?.product === 'string' ? li.price.product : li.price?.product?.id;
+    return prices.includes(li.price?.id) || products.includes(product);
+  });
   if (!boughtCodera || s.status !== 'complete' || s.payment_status !== 'paid') return { valid: false, email };
   if (s.payment_intent) {
     const pi = await stripe(env, `/v1/payment_intents/${encodeURIComponent(s.payment_intent)}`, { 'expand[]': 'latest_charge' });

@@ -3,8 +3,9 @@ main = "worker.js"
 compatibility_date = "2024-11-01"
 
 [vars]
-# The CODERA price(s) on Stripe, comma-separated. Only Checkout Sessions containing one of them unlock the app.
+# The CODERA price(s) and/or product(s) on Stripe, comma-separated. Only Checkout Sessions containing one of them unlock the app.
 PRICE_ID = "price_1UiO08KK3c96XxqrC2w2FQz9"
+PRODUCT_ID = "prod_Vjrjw1Ka63yNaf,prod_Vk8Mk9copGugjY"
 
 # Create with:  npx wrangler kv namespace create LICENSES   and paste the id it prints here.
 [[kv_namespaces]]
