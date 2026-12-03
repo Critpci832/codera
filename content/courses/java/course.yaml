@@ -1,0 +1,16 @@
+id: java
+language: java
+title: Java Programming
+description: Learn modern Java (21) on a real JDK — types and control flow, methods, arrays and collections, classes, records, interfaces and enums, exceptions, generics, lambdas and streams, and files — ending with complete projects.
+outcomes:
+  - Write, compile and debug Java programs with confidence
+  - Use arrays, ArrayList, HashMap and other collections effectively
+  - Design classes, records, interfaces and enums with good encapsulation
+  - Handle errors with exceptions and write generic code
+  - Process data with lambdas and the Stream API
+  - Build complete applications such as a library system and a student grade tracker
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-methods.yaml
+  - 04-collections.yaml

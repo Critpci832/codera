@@ -70,8 +70,6 @@
 - id: java
   name: Java
   status: development
-  runtime: null
-  editor: text
   color: "#B07219"
   abbr: Jv
   tagline: Strongly typed, object-oriented, everywhere in enterprise and Android
@@ -85,6 +83,9 @@
     - { level: intermediate, title: Collections and generics, topics: [ArrayList, HashMap, Set, generics, Comparable/Comparator] }
     - { level: advanced, title: Modern Java, topics: [lambdas, streams, Optional, exceptions and checked exceptions, file I/O with java.nio] }
     - { level: advanced, title: "Project: library management system", topics: [packages, JUnit tests, layered design] }
+  runtime: java
+  editor: java
+  courseId: java
 
 - id: rust
   name: Rust

@@ -1,0 +1,576 @@
+id: java-basics
+title: Java basics
+level: beginner
+summary: Classes and main, printing, variables and types, arithmetic and casting, strings, and reading input with Scanner.
+lessons:
+  - id: java-hello
+    kind: lesson
+    title: Hello, Java
+    objective: Write, compile and run a Java program.
+    minutes: 10
+    body: |
+      Java runs everywhere from Android phones to bank servers and Minecraft. It's **compiled** to bytecode by `javac` and run by the Java Virtual Machine — CODERA uses a real JDK for both.
+
+      Every Java program lives in a **class**, and starts in a `main` method:
+
+      ```java
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("Hello, world!");
+          }
+      }
+      ```
+
+      - A `public class` must be in a file with the same name: `Main` → `Main.java`.
+      - `public static void main(String[] args)` is the entry point. You'll learn what each word means as the course goes on.
+      - `System.out.println(...)` prints a line; `System.out.print(...)` prints without a newline.
+      - Statements end with `;` and blocks use `{ }`.
+    example:
+      code: |
+        public class Main {
+            public static void main(String[] args) {
+                // Comments start with //
+                System.out.println("Hello, world!");
+                System.out.println("Java first appeared in " + 1995);
+                System.out.print("Same ");
+                System.out.println("line");
+                System.out.println(6 * 7);
+            }
+        }
+    mistakes:
+      - { mistake: "Naming the file differently from the public class", fix: "public class Main must live in Main.java." }
+      - { mistake: "Forgetting the semicolon", fix: "javac reports \"';' expected\" on the line (or just after it)." }
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from Java!
+        12 / 4 = 3
+        ```
+
+        Let Java calculate the `3`.
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+                // Your code here
+            }
+        }
+      checks:
+        - { type: output, name: Prints both lines, expect: "Hello from Java!\n12 / 4 = 3" }
+        - { type: source, name: Calculates 12 / 4, pattern: "\\(\\s*12\\s*/\\s*4\\s*\\)", message: "Let Java calculate it: \"12 / 4 = \" + (12 / 4)" }
+      hints:
+        - "Use one `System.out.println(...)` per line."
+        - "`System.out.println(\"12 / 4 = \" + (12 / 4));` — the brackets make Java divide before joining the text."
+      solution: |
+        public class Main {
+            public static void main(String[] args) {
+                System.out.println("Hello from Java!");
+                System.out.println("12 / 4 = " + (12 / 4));
+            }
+        }
+      wrong:
+        - |
+          public class Main {
+              public static void main(String[] args) {
+                  System.out.println("Hello from Java!");
+                  System.out.println("12 / 4 = 3");
+              }
+          }
+
+  - id: java-variables
+    kind: lesson
+    title: Variables and types
+    objective: Declare variables with primitive types, String and var.
+    minutes: 13
+    body: |
+      Java is **statically typed**. The main **primitive** types:
+
+      | Type | Holds | Example |
+      |---|---|---|
+      | `int` | whole numbers | `int lives = 3;` |
+      | `long` | big whole numbers | `long views = 3_000_000_000L;` |
+      | `double` | decimals | `double price = 9.99;` |
+      | `boolean` | true / false | `boolean ready = true;` |
+      | `char` | one character | `char grade = 'A';` |
+
+      `String` (capital S) is a class for text: `String name = "Ada";`.
+
+      `var` lets the compiler infer the type of a local variable: `var count = 10;` — it's still an `int` forever.
+
+      `final` makes a variable unchangeable after assignment: `final double TAX = 0.2;` (constants are usually `UPPER_CASE`).
+
+      Naming: variables and methods use `camelCase`, classes use `PascalCase`.
+    example:
+      code: |
+        public class Main {
+            public static void main(String[] args) {
+                final double VAT = 0.2;
+                String item = "Headphones";
+                int quantity = 2;
+                double price = 49.5;
+                boolean inStock = true;
+                var total = quantity * price * (1 + VAT);
+
+                System.out.println(item + " x" + quantity);
+                System.out.println("Total: " + total);
+                System.out.println("In stock: " + inStock);
+            }
+        }
+    exercise:
+      prompt: |
+        In `main`, declare:
+
+        - `final double DISCOUNT = 0.15;`
+        - a `String` `course` = `"Java"`
+        - an `int` `students` = `24`
+        - a `double` `fee` = `120.0`
+        - a `boolean` `online` = `true`
+
+        and print:
+
+        ```
+        Java: 24 students
+        Online: true
+        Revenue after discount: 2448.0
+        ```
+
+        Revenue is `students * fee * (1 - DISCOUNT)`.
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - { type: output, name: Prints the summary, expect: "Java: 24 students\nOnline: true\nRevenue after discount: 2448.0" }
+        - { type: source, name: Uses a final constant, pattern: "final\\s+double\\s+DISCOUNT", message: "Declare final double DISCOUNT = 0.15;" }
+        - { type: source, name: Declares an int, pattern: "int\\s+students\\s*=", message: "Declare int students = 24;" }
+      hints:
+        - "Join text and values with `+`: `course + \": \" + students + \" students\"`."
+        - "`students * fee * (1 - DISCOUNT)` is a double, so it prints as 2448.0."
+      solution: |
+        public class Main {
+            public static void main(String[] args) {
+                final double DISCOUNT = 0.15;
+                String course = "Java";
+                int students = 24;
+                double fee = 120.0;
+                boolean online = true;
+                System.out.println(course + ": " + students + " students");
+                System.out.println("Online: " + online);
+                System.out.println("Revenue after discount: " + students * fee * (1 - DISCOUNT));
+            }
+        }
+      wrong:
+        - |
+          public class Main {
+              public static void main(String[] args) {
+                  final double DISCOUNT = 0.15;
+                  String course = "Java";
+                  int students = 24;
+                  double fee = 120.0;
+                  boolean online = true;
+                  System.out.println(course + ": " + students + " students");
+                  System.out.println("Online: " + online);
+                  System.out.println("Revenue after discount: " + students * fee);
+              }
+          }
+
+  - id: java-arithmetic
+    kind: lesson
+    title: Arithmetic, casting and formatting
+    objective: Calculate correctly with int and double, cast between them and format output.
+    minutes: 14
+    body: |
+      ```java
+      System.out.println(7 / 2);      // 3    — int / int is an int
+      System.out.println(7 / 2.0);    // 3.5
+      System.out.println(7 % 2);      // 1    — remainder
+      double avg = (double) 7 / 2;    // 3.5  — a cast converts 7 first
+      int whole = (int) 3.99;         // 3    — casting truncates
+      ```
+
+      Widening (int → double) is automatic; narrowing (double → int) needs a cast.
+
+      Useful helpers: `Math.round`, `Math.floor`, `Math.ceil`, `Math.abs`, `Math.max`, `Math.min`, `Math.sqrt`, `Math.pow`.
+
+      **Formatting** numbers:
+
+      ```java
+      System.out.printf("Price: %.2f%n", 3.14159);           // Price: 3.14
+      String s = String.format("%-8s|%5d|", "apples", 12);   // left/right aligned
+      ```
+
+      `%d` int, `%f` / `%.2f` double, `%s` anything, `%n` newline.
+
+      Watch out for **overflow**: `int` holds up to about 2.1 billion. `Integer.MAX_VALUE + 1` wraps round to a negative number — use `long` for big values.
+    example:
+      code: |
+        public class Main {
+            public static void main(String[] args) {
+                int total = 17, count = 4;
+                System.out.println(total / count);
+                System.out.println((double) total / count);
+                System.out.printf("Average: %.2f%n", (double) total / count);
+                System.out.println(Math.round(2.5) + " " + Math.round(-2.5));
+                System.out.println(Integer.MAX_VALUE + 1);
+                long big = Integer.MAX_VALUE + 1L;
+                System.out.println(big);
+            }
+        }
+    exercise:
+      prompt: |
+        Given `int seconds = 100000;`, print:
+
+        ```
+        1 day(s), 03:46:40
+        Hours: 27.78
+        ```
+
+        Hours, minutes and seconds are zero-padded to 2 digits (`%02d`).
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+                int seconds = 100000;
+            }
+        }
+      checks:
+        - { type: output, name: Formats 100000 seconds, expect: "1 day(s), 03:46:40\nHours: 27.78" }
+        - { type: source, name: Uses printf or String.format, pattern: "printf|String\\.format", message: "Format the output with printf." }
+      hints:
+        - "`int days = seconds / 86400;` and `seconds % 86400 / 3600` for the hours."
+        - "`System.out.printf(\"Hours: %.2f%n\", seconds / 3600.0);`"
+      solution: |
+        public class Main {
+            public static void main(String[] args) {
+                int seconds = 100000;
+                int days = seconds / 86400;
+                int hours = seconds % 86400 / 3600;
+                int minutes = seconds % 3600 / 60;
+                int secs = seconds % 60;
+                System.out.printf("%d day(s), %02d:%02d:%02d%n", days, hours, minutes, secs);
+                System.out.printf("Hours: %.2f%n", seconds / 3600.0);
+            }
+        }
+      wrong:
+        - |
+          public class Main {
+              public static void main(String[] args) {
+                  int seconds = 100000;
+                  System.out.printf("%d day(s), %d:%d:%d%n", seconds / 86400, seconds % 86400 / 3600, seconds % 3600 / 60, seconds % 60);
+                  System.out.printf("Hours: %.2f%n", (double) (seconds / 3600));
+              }
+          }
+
+  - id: java-strings
+    kind: lesson
+    title: Strings
+    objective: Use String methods, compare strings correctly and build text with StringBuilder.
+    minutes: 15
+    body: |
+      ```java
+      String s = "Hello, Java";
+      s.length();                 // 11
+      s.charAt(0);                // 'H'
+      s.toUpperCase();
+      s.contains("Java");         // true
+      s.indexOf(',');             // 5
+      s.substring(7);             // "Java"
+      s.substring(0, 5);          // "Hello"
+      s.replace("Java", "World");
+      s.split(", ");              // ["Hello", "Java"]
+      s.trim(); s.strip();        // remove surrounding whitespace
+      String.join("-", "a", "b"); // "a-b"
+      "ab".repeat(3);             // "ababab"
+      ```
+
+      **Compare strings with `.equals`, never `==`.** `==` checks whether two variables refer to the *same object*, which can be false even for identical text:
+
+      ```java
+      if (answer.equals("yes")) { ... }
+      if (answer.equalsIgnoreCase("YES")) { ... }
+      ```
+
+      Strings are **immutable** — methods return new strings. To build a long string in a loop, use a `StringBuilder`:
+
+      ```java
+      var sb = new StringBuilder();
+      for (int i = 0; i < 3; i++) sb.append(i).append(',');
+      String result = sb.toString();
+      ```
+
+      Text blocks (`"""`) hold multi-line text, and `Integer.parseInt("42")` / `String.valueOf(42)` convert.
+    example:
+      code: |
+        public class Main {
+            public static void main(String[] args) {
+                String title = "  the art of computer programming ";
+                String[] words = title.strip().split(" ");
+                var sb = new StringBuilder();
+                for (String w : words) {
+                    if (sb.length() > 0) sb.append(' ');
+                    sb.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+                }
+                System.out.println(sb);
+
+                String a = "java";
+                String b = new String("java");
+                System.out.println(a == b);
+                System.out.println(a.equals(b));
+                System.out.println(Integer.parseInt("41") + 1);
+            }
+        }
+    mistakes:
+      - { mistake: "Comparing strings with ==", fix: "Use a.equals(b). == compares object identity, not text." }
+      - { mistake: "Expecting s.toUpperCase() to change s", fix: "Strings are immutable. Write s = s.toUpperCase();" }
+    exercise:
+      prompt: |
+        In `Main`, write these `static` methods:
+
+        - `static String initials(String name)` — `"ada king lovelace"` → `"A.K.L."` (words separated by one or more spaces; ignore extra spaces)
+        - `static boolean isPalindrome(String s)` — ignoring case and anything that isn't a letter or digit
+        - `static String censor(String text, String word)` — replaces every occurrence of `word` (case-insensitive) with `*` characters of the same length
+
+        `main` can print anything you like.
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: initials
+          code: |
+            verify(Main.initials("ada king lovelace").equals("A.K.L."), "initials(\"ada king lovelace\") should be A.K.L.");
+            verify(Main.initials("  grace   hopper ").equals("G.H."), "extra spaces are ignored");
+        - type: test
+          name: isPalindrome
+          code: |
+            verify(Main.isPalindrome("A man, a plan, a canal: Panama!"), "punctuation and case are ignored");
+            verify(Main.isPalindrome("") && !Main.isPalindrome("java"), "empty is a palindrome; java isn't");
+        - type: test
+          name: censor
+          code: |
+            verify(Main.censor("Darn it, DARN!", "darn").equals("**** it, ****!"), "case-insensitive replacement");
+            verify(Main.censor("all fine", "bad").equals("all fine"), "nothing to censor");
+      hints:
+        - "initials: `for (String w : name.strip().split(\"\\\\s+\"))` — but check for an empty name first."
+        - "isPalindrome: build a cleaned lower-case string with a StringBuilder (keep `Character.isLetterOrDigit` chars), then compare it with its reverse (`new StringBuilder(clean).reverse().toString()`)."
+      solution: |
+        public class Main {
+            static String initials(String name) {
+                var sb = new StringBuilder();
+                String trimmed = name.strip();
+                if (trimmed.isEmpty()) return "";
+                for (String w : trimmed.split("\\s+")) {
+                    sb.append(Character.toUpperCase(w.charAt(0))).append('.');
+                }
+                return sb.toString();
+            }
+
+            static boolean isPalindrome(String s) {
+                var clean = new StringBuilder();
+                for (char c : s.toCharArray()) {
+                    if (Character.isLetterOrDigit(c)) clean.append(Character.toLowerCase(c));
+                }
+                String forward = clean.toString();
+                return forward.equals(clean.reverse().toString());
+            }
+
+            static String censor(String text, String word) {
+                var sb = new StringBuilder();
+                String lower = text.toLowerCase(), target = word.toLowerCase();
+                int i = 0;
+                while (i < text.length()) {
+                    if (!target.isEmpty() && lower.startsWith(target, i)) {
+                        sb.append("*".repeat(word.length()));
+                        i += word.length();
+                    } else {
+                        sb.append(text.charAt(i));
+                        i++;
+                    }
+                }
+                return sb.toString();
+            }
+
+            public static void main(String[] args) {
+                System.out.println(initials("ada lovelace"));
+            }
+        }
+      wrong:
+        - |
+          public class Main {
+              static String initials(String name) {
+                  var sb = new StringBuilder();
+                  for (String w : name.split(" ")) sb.append(w.toUpperCase().charAt(0)).append('.');
+                  return sb.toString();
+              }
+              static boolean isPalindrome(String s) { return s.equals(new StringBuilder(s).reverse().toString()); }
+              static String censor(String text, String word) { return text.replace(word, "*".repeat(word.length())); }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-input
+    kind: lesson
+    title: Reading input with Scanner
+    objective: Read numbers and lines from the user safely.
+    minutes: 13
+    body: |
+      `java.util.Scanner` reads input:
+
+      ```java
+      import java.util.Scanner;
+
+      Scanner in = new Scanner(System.in);
+      String name = in.nextLine();       // a whole line
+      int age = in.nextInt();            // the next whole number
+      double h = in.nextDouble();
+      ```
+
+      Two common traps:
+
+      1. `nextInt()` leaves the newline behind, so a following `nextLine()` returns an empty string. Call an extra `in.nextLine()` to consume it — or read every line with `nextLine()` and convert with `Integer.parseInt(...)`.
+      2. Bad input (`"abc"` for `nextInt()`) throws `InputMismatchException`. Check first with `in.hasNextInt()`, or catch `NumberFormatException` from `Integer.parseInt`.
+
+      Loop until the input ends with `while (in.hasNextLine()) { ... }`.
+    example:
+      code: |
+        import java.util.Scanner;
+
+        public class Main {
+            public static void main(String[] args) {
+                Scanner in = new Scanner(System.in);
+                System.out.print("Name: ");
+                String name = in.nextLine();
+                System.out.print("Age: ");
+                String ageText = in.nextLine();
+                try {
+                    int age = Integer.parseInt(ageText.trim());
+                    System.out.println(name + " will be " + (age + 1) + " next year");
+                } catch (NumberFormatException e) {
+                    System.out.println("'" + ageText + "' is not a number");
+                }
+            }
+        }
+      stdin: "Grace\n85\n"
+    exercise:
+      prompt: |
+        Read lines until the input ends. Each valid line is a whole number; skip lines that aren't. Print:
+
+        ```
+        Count: 4
+        Sum: 30
+        Average: 7.50
+        Skipped: 1
+        ```
+
+        If there are no valid numbers, print only `Count: 0` and `Skipped: N`.
+      starter: |
+        import java.util.Scanner;
+
+        public class Main {
+            public static void main(String[] args) {
+                Scanner in = new Scanner(System.in);
+            }
+        }
+      checks:
+        - { type: output, name: Mixed input, stdin: "5\n10\nhello\n7\n8\n", expect: "Count: 4\nSum: 30\nAverage: 7.50\nSkipped: 1" }
+        - { type: output, name: Nothing valid, stdin: "x\ny\n", expect: "Count: 0\nSkipped: 2" }
+      hints:
+        - "`while (in.hasNextLine()) { String line = in.nextLine().trim(); try { int n = Integer.parseInt(line); ... } catch (NumberFormatException e) { skipped++; } }`"
+        - "Average: `System.out.printf(\"Average: %.2f%n\", (double) sum / count);`"
+      solution: |
+        import java.util.Scanner;
+
+        public class Main {
+            public static void main(String[] args) {
+                Scanner in = new Scanner(System.in);
+                int count = 0, sum = 0, skipped = 0;
+                while (in.hasNextLine()) {
+                    String line = in.nextLine().trim();
+                    try {
+                        sum += Integer.parseInt(line);
+                        count++;
+                    } catch (NumberFormatException e) {
+                        skipped++;
+                    }
+                }
+                System.out.println("Count: " + count);
+                if (count > 0) {
+                    System.out.println("Sum: " + sum);
+                    System.out.printf("Average: %.2f%n", (double) sum / count);
+                }
+                System.out.println("Skipped: " + skipped);
+            }
+        }
+      wrong:
+        - |
+          import java.util.Scanner;
+
+          public class Main {
+              public static void main(String[] args) {
+                  Scanner in = new Scanner(System.in);
+                  int count = 0, sum = 0;
+                  while (in.hasNextInt()) { sum += in.nextInt(); count++; }
+                  System.out.println("Count: " + count);
+                  System.out.println("Sum: " + sum);
+                  System.out.printf("Average: %.2f%n", (double) sum / count);
+              }
+          }
+
+  - id: java-predict-basics
+    kind: predict
+    title: "Predict: types and strings"
+    objective: Trace integer division, casting, concatenation and string comparison.
+    minutes: 6
+    body: Predict every line before you run it.
+    predict:
+      code: |
+        public class Main {
+            public static void main(String[] args) {
+                System.out.println(9 / 2 + " " + 9 % 2);
+                System.out.println(9 / 2 * 2.0);
+                System.out.println(1 + 2 + "3" + 4 + 5);
+                System.out.println((int) 'A' + 1);
+                System.out.println((char) ('A' + 2));
+                String s = "java";
+                System.out.println(s.toUpperCase() + s);
+                System.out.println("Java".equals("java") + " " + "Java".equalsIgnoreCase("java"));
+            }
+        }
+      explain: |
+        - `9 / 2` is **4**, remainder **1**.
+        - `9 / 2` is 4 first, then `4 * 2.0` = **8.0**.
+        - Left to right: `1 + 2` = 3, then text: "3" + "3" + "4" + "5" → **3345**.
+        - `'A'` is character code 65; plus 1 is **66**.
+        - Casting 67 back to a char gives **C**.
+        - `toUpperCase` returns a new string; `s` itself is unchanged: **JAVAjava**.
+        - `equals` is case-sensitive: **false true**.
+
+  - id: java-quiz-basics
+    kind: quiz
+    title: "Quiz: Java basics"
+    objective: Check your understanding of Java basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How should you compare two Strings a and b for equal text?"
+        choices: ["a == b", "a.equals(b)", "a.compare(b)", "a = b"]
+        answer: 1
+        explain: "== compares object identity."
+      - q: "What is `(double) 7 / 2`?"
+        choices: ["3", "3.0", "3.5", "4"]
+        answer: 2
+        explain: "The cast applies to 7 first, so the division uses doubles."
+      - q: "Which file must `public class Shop` be in?"
+        choices: ["Main.java", "shop.java", "Shop.java", "Any .java file"]
+        answer: 2
+        explain: "A public class's file name must match exactly."
+      - q: "What does `var x = 5;` make x?"
+        choices: ["A dynamic variable", "An int", "An Object", "A String"]
+        answer: 1
+        explain: "var infers the type at compile time; it's fixed."
+      - q: "After `int n = in.nextInt();`, why might `in.nextLine()` return \"\"?"
+        choices: ["Scanner is broken", "nextInt leaves the newline in the input", "n is zero", "nextLine skips numbers"]
+        answer: 1
+        explain: "Consume the leftover newline with an extra nextLine()."

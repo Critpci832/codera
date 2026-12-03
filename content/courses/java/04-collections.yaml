@@ -1,0 +1,427 @@
+id: java-collections
+title: Arrays and collections
+level: intermediate
+summary: Arrays and the Arrays class, ArrayList, HashMap and TreeMap, HashSet, iterating and sorting.
+lessons:
+  - id: java-arrays
+    kind: lesson
+    title: Arrays
+    objective: Create, loop over, sort and copy arrays.
+    minutes: 13
+    body: |
+      ```java
+      int[] scores = {90, 72, 85};       // literal
+      double[] prices = new double[5];    // five zeros
+      scores[0] = 95;
+      scores.length;                      // 3 (a field, not a method)
+      ```
+
+      The `java.util.Arrays` class has helpers:
+
+      ```java
+      Arrays.sort(scores);
+      Arrays.toString(scores);            // "[72, 85, 95]"
+      Arrays.copyOf(scores, 5);           // bigger copy, padded with zeros
+      Arrays.fill(prices, 1.0);
+      Arrays.equals(a, b);                // compares contents
+      ```
+
+      Arrays have a **fixed length**. Reading past the end throws `ArrayIndexOutOfBoundsException`.
+
+      Two-dimensional arrays are arrays of arrays: `int[][] grid = new int[3][4];` and `grid[row][col]`.
+    example:
+      code: |
+        import java.util.Arrays;
+
+        public class Main {
+            public static void main(String[] args) {
+                int[] temps = {14, 17, 9, 21, 18};
+                int hottest = temps[0];
+                for (int t : temps) hottest = Math.max(hottest, t);
+                int[] sorted = Arrays.copyOf(temps, temps.length);
+                Arrays.sort(sorted);
+                System.out.println(Arrays.toString(temps) + " hottest " + hottest);
+                System.out.println("sorted " + Arrays.toString(sorted) + ", median " + sorted[sorted.length / 2]);
+
+                int[][] grid = new int[2][3];
+                grid[1][2] = 7;
+                System.out.println(Arrays.deepToString(grid));
+            }
+        }
+    exercise:
+      prompt: |
+        Write in `Main`:
+
+        - `static int[] runningTotals(int[] values)` — `{3, 1, 4}` → `{3, 4, 8}`
+        - `static int[][] transpose(int[][] m)` — rows become columns: `{{1,2,3},{4,5,6}}` → `{{1,4},{2,5},{3,6}}`
+        - `static int secondLargest(int[] values)` — the second largest **distinct** value; throws `IllegalArgumentException` if there isn't one
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: runningTotals and transpose
+          code: |
+            verify(Arrays.equals(Main.runningTotals(new int[] {3, 1, 4}), new int[] {3, 4, 8}), "running totals");
+            int[][] t = Main.transpose(new int[][] {{1, 2, 3}, {4, 5, 6}});
+            verify(Arrays.deepToString(t).equals("[[1, 4], [2, 5], [3, 6]]"), "transpose gives " + Arrays.deepToString(t));
+        - type: test
+          name: secondLargest
+          code: |
+            verify(Main.secondLargest(new int[] {5, 9, 9, 3}) == 5, "second largest distinct value of 5, 9, 9, 3 is 5");
+            boolean threw = false;
+            try { Main.secondLargest(new int[] {4, 4}); } catch (IllegalArgumentException e) { threw = true; }
+            verify(threw, "no second distinct value throws IllegalArgumentException");
+      hints:
+        - "transpose: `int[][] out = new int[m[0].length][m.length];` then `out[c][r] = m[r][c]`."
+        - "secondLargest: track `largest` and `second` (start them as `Integer.MIN_VALUE`, or use a boolean for 'found'); skip values equal to the largest."
+      solution: |
+        public class Main {
+            static int[] runningTotals(int[] values) {
+                int[] out = new int[values.length];
+                int sum = 0;
+                for (int i = 0; i < values.length; i++) {
+                    sum += values[i];
+                    out[i] = sum;
+                }
+                return out;
+            }
+
+            static int[][] transpose(int[][] m) {
+                int[][] out = new int[m[0].length][m.length];
+                for (int r = 0; r < m.length; r++)
+                    for (int c = 0; c < m[0].length; c++)
+                        out[c][r] = m[r][c];
+                return out;
+            }
+
+            static int secondLargest(int[] values) {
+                Integer largest = null, second = null;
+                for (int v : values) {
+                    if (largest == null || v > largest) {
+                        second = largest;
+                        largest = v;
+                    } else if (v < largest && (second == null || v > second)) {
+                        second = v;
+                    }
+                }
+                if (second == null) throw new IllegalArgumentException("no second largest value");
+                return second;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(secondLargest(new int[] {1, 2, 3}));
+            }
+        }
+      wrong:
+        - |
+          import java.util.Arrays;
+
+          public class Main {
+              static int[] runningTotals(int[] values) { return values; }
+              static int[][] transpose(int[][] m) { return m; }
+              static int secondLargest(int[] values) {
+                  int[] s = Arrays.copyOf(values, values.length);
+                  Arrays.sort(s);
+                  return s[s.length - 2];
+              }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-lists
+    kind: lesson
+    title: ArrayList
+    objective: Store a growing list of objects with ArrayList.
+    minutes: 14
+    body: |
+      `ArrayList<T>` (in `java.util`) grows and shrinks as needed:
+
+      ```java
+      List<String> names = new ArrayList<>();
+      names.add("Ada");
+      names.add(0, "Ken");          // insert at index 0
+      names.get(1);                 // "Ada"
+      names.set(1, "Grace");
+      names.remove("Ken");          // by value
+      names.remove(0);              // by index
+      names.size();
+      names.contains("Grace");
+      names.indexOf("Grace");
+      Collections.sort(names);      // or names.sort(null)
+      List<Integer> fixed = List.of(1, 2, 3);   // unmodifiable
+      ```
+
+      Collections hold **objects**, so for numbers you use the **wrapper** types: `List<Integer>`, `List<Double>`. Java converts between `int` and `Integer` automatically (*autoboxing*).
+
+      Watch out: `List<Integer>` has both `remove(int index)` and `remove(Object value)`, so `list.remove(1)` removes **index 1**. Use `list.remove(Integer.valueOf(1))` to remove the value 1.
+
+      Don't remove elements inside an enhanced for loop over the same list (`ConcurrentModificationException`); use `list.removeIf(x -> ...)` instead.
+    example:
+      code: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+                List<String> queue = new ArrayList<>(List.of("Ada", "Bo", "Cy"));
+                queue.add("Di");
+                queue.add(1, "Ed");
+                System.out.println(queue);
+                queue.removeIf(n -> n.length() < 3);
+                System.out.println(queue + " size " + queue.size());
+
+                List<Integer> nums = new ArrayList<>(List.of(5, 1, 4));
+                nums.remove(Integer.valueOf(1));
+                Collections.sort(nums);
+                System.out.println(nums);
+            }
+        }
+    exercise:
+      prompt: |
+        Write in `Main`:
+
+        - `static List<Integer> evens(List<Integer> values)` — a new list of the even values, in order
+        - `static List<String> dedupe(List<String> items)` — a new list without repeats, keeping first occurrences
+        - `static List<List<Integer>> chunk(List<Integer> items, int size)` — splits into lists of at most `size`
+      starter: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: evens and dedupe
+          code: |
+            List<Integer> in = new ArrayList<>(List.of(1, 2, 3, 4, 6));
+            verify(Main.evens(in).equals(List.of(2, 4, 6)) && in.size() == 5, "evens returns a new list and leaves the input alone");
+            verify(Main.dedupe(List.of("a", "b", "a", "c", "b")).equals(List.of("a", "b", "c")), "dedupe keeps first occurrences");
+        - type: test
+          name: chunk
+          code: |
+            verify(Main.chunk(List.of(1, 2, 3, 4, 5), 2).toString().equals("[[1, 2], [3, 4], [5]]"), "chunk by 2");
+            verify(Main.chunk(List.of(), 3).isEmpty(), "empty input gives no chunks");
+      hints:
+        - "dedupe: keep a `Set<String> seen = new HashSet<>();` — `seen.add(x)` returns false if x was already there."
+        - "chunk: `for (int i = 0; i < items.size(); i += size) out.add(new ArrayList<>(items.subList(i, Math.min(i + size, items.size()))));`"
+      solution: |
+        import java.util.*;
+
+        public class Main {
+            static List<Integer> evens(List<Integer> values) {
+                List<Integer> out = new ArrayList<>();
+                for (int v : values) if (v % 2 == 0) out.add(v);
+                return out;
+            }
+
+            static List<String> dedupe(List<String> items) {
+                Set<String> seen = new HashSet<>();
+                List<String> out = new ArrayList<>();
+                for (String s : items) if (seen.add(s)) out.add(s);
+                return out;
+            }
+
+            static List<List<Integer>> chunk(List<Integer> items, int size) {
+                List<List<Integer>> out = new ArrayList<>();
+                for (int i = 0; i < items.size(); i += size) {
+                    out.add(new ArrayList<>(items.subList(i, Math.min(i + size, items.size()))));
+                }
+                return out;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(chunk(List.of(1, 2, 3), 2));
+            }
+        }
+      wrong:
+        - |
+          import java.util.*;
+
+          public class Main {
+              static List<Integer> evens(List<Integer> values) { values.removeIf(v -> v % 2 != 0); return values; }
+              static List<String> dedupe(List<String> items) { return new ArrayList<>(new TreeSet<>(items)); }
+              static List<List<Integer>> chunk(List<Integer> items, int size) { return List.of(items); }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-maps
+    kind: lesson
+    title: Maps and sets
+    objective: Look things up with HashMap and TreeMap, and keep unique values with HashSet.
+    minutes: 15
+    body: |
+      A **Map** stores key → value pairs:
+
+      ```java
+      Map<String, Integer> stock = new HashMap<>();
+      stock.put("apples", 12);
+      stock.get("apples");                    // 12
+      stock.get("kiwis");                     // null — missing keys give null
+      stock.getOrDefault("kiwis", 0);         // 0
+      stock.containsKey("apples");
+      stock.remove("apples");
+      stock.merge("pears", 1, Integer::sum);  // add 1 (or start at 1)
+      for (var e : stock.entrySet()) {
+          System.out.println(e.getKey() + ": " + e.getValue());
+      }
+      ```
+
+      - `HashMap` — fast, **no particular order**.
+      - `TreeMap` — keys kept **sorted**.
+      - `LinkedHashMap` — keeps insertion order.
+
+      A **Set** holds unique values: `Set<String> tags = new HashSet<>();` (`TreeSet` for sorted, `LinkedHashSet` for insertion order). `set.add(x)` returns `false` if `x` was already present.
+    example:
+      code: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+                String text = "the cat and the hat and the bat";
+                Map<String, Integer> counts = new TreeMap<>();
+                for (String w : text.split(" ")) counts.merge(w, 1, Integer::sum);
+                System.out.println(counts);
+
+                Set<Character> letters = new TreeSet<>();
+                for (char c : text.replace(" ", "").toCharArray()) letters.add(c);
+                System.out.println(letters.size() + " letters: " + letters);
+                System.out.println(counts.getOrDefault("dog", 0));
+            }
+        }
+    exercise:
+      prompt: |
+        Write in `Main`:
+
+        - `static Map<String, Integer> wordCounts(String text)` — lower-cased words split on anything that isn't a letter (`text.toLowerCase().split("[^a-z]+")`), skipping empty strings; return a `TreeMap` so it's sorted
+        - `static Map<Character, List<String>> byInitial(List<String> words)` — groups words by their upper-cased first letter, keeping order; sorted by letter
+        - `static Set<String> common(List<String> a, List<String> b)` — values in both lists, sorted
+      starter: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: wordCounts
+          code: |
+            Map<String, Integer> c = Main.wordCounts("The cat. The DOG, the cat!");
+            verify(c.toString().equals("{cat=2, dog=1, the=3}"), "got " + c);
+        - type: test
+          name: byInitial and common
+          code: |
+            verify(Main.byInitial(List.of("banana", "apple", "Avocado", "blueberry")).toString().equals("{A=[apple, Avocado], B=[banana, blueberry]}"), "grouped and sorted by initial");
+            verify(Main.common(List.of("x", "b", "a"), List.of("a", "c", "x")).toString().equals("[a, x]"), "common values sorted");
+      hints:
+        - "wordCounts: `for (String w : text.toLowerCase().split(\"[^a-z]+\")) if (!w.isEmpty()) counts.merge(w, 1, Integer::sum);`"
+        - "byInitial: `map.computeIfAbsent(Character.toUpperCase(w.charAt(0)), k -> new ArrayList<>()).add(w);` with a TreeMap."
+      solution: |
+        import java.util.*;
+
+        public class Main {
+            static Map<String, Integer> wordCounts(String text) {
+                Map<String, Integer> counts = new TreeMap<>();
+                for (String w : text.toLowerCase().split("[^a-z]+")) {
+                    if (!w.isEmpty()) counts.merge(w, 1, Integer::sum);
+                }
+                return counts;
+            }
+
+            static Map<Character, List<String>> byInitial(List<String> words) {
+                Map<Character, List<String>> groups = new TreeMap<>();
+                for (String w : words) {
+                    if (w.isEmpty()) continue;
+                    groups.computeIfAbsent(Character.toUpperCase(w.charAt(0)), k -> new ArrayList<>()).add(w);
+                }
+                return groups;
+            }
+
+            static Set<String> common(List<String> a, List<String> b) {
+                Set<String> out = new TreeSet<>(a);
+                out.retainAll(new HashSet<>(b));
+                return out;
+            }
+
+            public static void main(String[] args) {
+                System.out.println(wordCounts("a b a"));
+            }
+        }
+      wrong:
+        - |
+          import java.util.*;
+
+          public class Main {
+              static Map<String, Integer> wordCounts(String text) { Map<String, Integer> c = new HashMap<>(); for (String w : text.split(" ")) c.merge(w, 1, Integer::sum); return c; }
+              static Map<Character, List<String>> byInitial(List<String> words) { Map<Character, List<String>> g = new HashMap<>(); for (String w : words) g.computeIfAbsent(w.charAt(0), k -> new ArrayList<>()).add(w); return g; }
+              static Set<String> common(List<String> a, List<String> b) { Set<String> s = new HashSet<>(a); s.addAll(b); return s; }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-predict-collections
+    kind: predict
+    title: "Predict: collections"
+    objective: Trace list removal, map lookups and set behaviour.
+    minutes: 6
+    body: Predict each line of output.
+    predict:
+      code: |
+        import java.util.*;
+
+        public class Main {
+            public static void main(String[] args) {
+                List<Integer> list = new ArrayList<>(List.of(10, 20, 30));
+                list.remove(1);
+                System.out.println(list);
+                list.remove(Integer.valueOf(10));
+                System.out.println(list);
+
+                Map<String, Integer> m = new HashMap<>();
+                m.put("a", 1);
+                m.put("a", 2);
+                System.out.println(m.size() + " " + m.get("a") + " " + m.get("b"));
+
+                Set<String> s = new TreeSet<>(List.of("pear", "apple", "pear"));
+                System.out.println(s + " " + s.add("apple"));
+
+                List<Integer> other = list;
+                other.add(99);
+                System.out.println(list);
+            }
+        }
+      explain: |
+        - `remove(1)` with an int removes **index** 1: **[10, 30]**.
+        - `remove(Integer.valueOf(10))` removes the **value** 10: **[30]**.
+        - Putting the same key replaces the value: size **1**, value **2**, missing key **null**.
+        - A TreeSet removes duplicates and sorts; adding an existing value returns false: **[apple, pear] false**.
+        - `other` is the same list: **[30, 99]**.
+
+  - id: java-quiz-collections
+    kind: quiz
+    title: "Quiz: collections"
+    objective: Check your understanding of arrays and collections.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Why write `List<Integer>` rather than `List<int>`?"
+        choices: ["int is deprecated", "Collections hold objects, so primitives use wrapper classes", "Integer is faster", "It's optional"]
+        answer: 1
+        explain: "Autoboxing converts between int and Integer."
+      - q: "Which map keeps its keys sorted?"
+        choices: ["HashMap", "TreeMap", "LinkedHashMap", "All of them"]
+        answer: 1
+        explain: "HashMap has no defined order; LinkedHashMap keeps insertion order."
+      - q: "What does `map.get(key)` return for a missing key?"
+        choices: ["0", "An exception", "null", "An empty string"]
+        answer: 2
+        explain: "Use getOrDefault to avoid nulls."
+      - q: "How do you get an array's length?"
+        choices: ["arr.length()", "arr.size()", "arr.length", "length(arr)"]
+        answer: 2
+        explain: "length is a field on arrays; Strings use length(), collections size()."
+      - q: "What's the safe way to remove items while iterating a list?"
+        choices: ["remove inside a for-each loop", "list.removeIf(predicate)", "Set them to null", "You can't"]
+        answer: 1
+        explain: "Removing inside for-each throws ConcurrentModificationException."

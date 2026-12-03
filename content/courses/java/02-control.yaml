@@ -1,0 +1,346 @@
+id: java-control
+title: Control flow
+level: beginner
+summary: if/else, logical operators, switch expressions, and for, while, do-while and enhanced for loops.
+lessons:
+  - id: java-decisions
+    kind: lesson
+    title: if and switch expressions
+    objective: Branch with if/else and modern switch expressions.
+    minutes: 14
+    body: |
+      ```java
+      if (score >= 90) {
+          grade = 'A';
+      } else if (score >= 80) {
+          grade = 'B';
+      } else {
+          grade = 'C';
+      }
+      ```
+
+      Comparisons `== != < > <= >=`; logic `&&`, `||` (short-circuit) and `!`; the ternary `cond ? a : b`.
+
+      Modern Java (14+) has **switch expressions** with arrows — no fall-through, no `break`, and they produce a value:
+
+      ```java
+      String type = switch (day) {
+          case "SAT", "SUN" -> "weekend";
+          case "MON", "TUE", "WED", "THU", "FRI" -> "weekday";
+          default -> "unknown";
+      };
+
+      int days = switch (month) {
+          case 2 -> leap ? 29 : 28;
+          case 4, 6, 9, 11 -> 30;
+          default -> 31;
+      };
+      ```
+
+      Use `yield` to return a value from a block arm: `case 3 -> { log(); yield 7; }`.
+    example:
+      code: |
+        public class Main {
+            static String classify(int hour) {
+                if (hour < 0 || hour > 23) return "invalid";
+                return hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+            }
+
+            public static void main(String[] args) {
+                System.out.println(classify(9) + ", " + classify(15) + ", " + classify(30));
+                String day = "SUN";
+                String kind = switch (day) {
+                    case "SAT", "SUN" -> "weekend";
+                    default -> "weekday";
+                };
+                System.out.println(day + " is a " + kind);
+                int month = 2;
+                boolean leap = true;
+                int days = switch (month) {
+                    case 2 -> leap ? 29 : 28;
+                    case 4, 6, 9, 11 -> 30;
+                    default -> 31;
+                };
+                System.out.println("days: " + days);
+            }
+        }
+    exercise:
+      prompt: |
+        Write in `Main`:
+
+        - `static int daysInMonth(int month, int year)` using a switch expression; February has 29 days in leap years (divisible by 4, except centuries unless divisible by 400); return `-1` for invalid months
+        - `static String shippingBand(double kg)` — `"small"` up to 2 kg, `"medium"` up to 10 kg, `"large"` up to 30 kg, otherwise `"freight"`; negative weights give `"invalid"`
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: daysInMonth
+          code: |
+            verify(Main.daysInMonth(1, 2023) == 31 && Main.daysInMonth(4, 2023) == 30, "January 31, April 30");
+            verify(Main.daysInMonth(2, 2024) == 29 && Main.daysInMonth(2, 1900) == 28 && Main.daysInMonth(2, 2000) == 29, "leap year rules for February");
+            verify(Main.daysInMonth(13, 2024) == -1 && Main.daysInMonth(0, 2024) == -1, "invalid months give -1");
+        - type: test
+          name: shippingBand
+          code: |
+            verify(Main.shippingBand(2).equals("small") && Main.shippingBand(2.1).equals("medium"), "2 kg is small, 2.1 kg is medium");
+            verify(Main.shippingBand(30).equals("large") && Main.shippingBand(31).equals("freight"), "30 kg is large, 31 is freight");
+            verify(Main.shippingBand(-1).equals("invalid"), "negative weights are invalid");
+        - { type: source, name: Uses a switch expression, pattern: "switch\\s*\\([^)]*\\)\\s*\\{[^}]*->", message: "Use a switch expression with arrows (case X -> ...)." }
+      hints:
+        - "`boolean leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;`"
+        - "`return switch (month) { case 2 -> leap ? 29 : 28; case 4, 6, 9, 11 -> 30; case 1, 3, 5, 7, 8, 10, 12 -> 31; default -> -1; };`"
+      solution: |
+        public class Main {
+            static int daysInMonth(int month, int year) {
+                boolean leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+                return switch (month) {
+                    case 2 -> leap ? 29 : 28;
+                    case 4, 6, 9, 11 -> 30;
+                    case 1, 3, 5, 7, 8, 10, 12 -> 31;
+                    default -> -1;
+                };
+            }
+
+            static String shippingBand(double kg) {
+                if (kg < 0) return "invalid";
+                if (kg <= 2) return "small";
+                if (kg <= 10) return "medium";
+                if (kg <= 30) return "large";
+                return "freight";
+            }
+
+            public static void main(String[] args) {
+                System.out.println(daysInMonth(2, 2024));
+            }
+        }
+      wrong:
+        - |
+          public class Main {
+              static int daysInMonth(int month, int year) {
+                  return switch (month) {
+                      case 2 -> year % 4 == 0 ? 29 : 28;
+                      case 4, 6, 9, 11 -> 30;
+                      default -> 31;
+                  };
+              }
+              static String shippingBand(double kg) {
+                  if (kg < 2) return "small";
+                  if (kg < 10) return "medium";
+                  if (kg < 30) return "large";
+                  return "freight";
+              }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-loops
+    kind: lesson
+    title: Loops
+    objective: Repeat code with for, while, do-while and the enhanced for loop.
+    minutes: 13
+    body: |
+      ```java
+      for (int i = 1; i <= 5; i++) { ... }      // counting
+      while (balance < goal) { ... }            // repeat while true
+      do { ... } while (choice != 'q');         // body runs at least once
+      for (String name : names) { ... }         // enhanced for: every element
+      ```
+
+      `break` exits a loop; `continue` jumps to the next repetition. A label (`outer:`) lets `break outer;` leave nested loops.
+
+      Watch for **off-by-one** errors: an array of length `n` has indexes `0` to `n - 1`, so loop with `i < n`.
+    example:
+      code: |
+        public class Main {
+            public static void main(String[] args) {
+                int sum = 0;
+                for (int i = 1; i <= 100; i++) {
+                    if (i % 3 != 0 && i % 5 != 0) continue;
+                    sum += i;
+                }
+                System.out.println("Sum of multiples of 3 or 5: " + sum);
+
+                double balance = 1000;
+                int years = 0;
+                while (balance < 2000) {
+                    balance *= 1.05;
+                    years++;
+                }
+                System.out.println("Doubles in " + years + " years");
+
+                for (String lang : new String[] {"Java", "Kotlin", "Scala"}) {
+                    System.out.print(lang.charAt(0));
+                }
+                System.out.println();
+            }
+        }
+    exercise:
+      prompt: |
+        Write in `Main`:
+
+        - `static boolean isPrime(int n)`
+        - `static int collatzSteps(int n)` — the number of steps to reach 1 (halve even numbers, `3n + 1` odd ones); `collatzSteps(1)` is 0
+        - `static String triangle(int h)` — rows of `*` from 1 to `h` stars, joined with `"\n"` (no trailing newline)
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: isPrime
+          code: |
+            verify(Main.isPrime(2) && Main.isPrime(97) && !Main.isPrime(1) && !Main.isPrime(91) && !Main.isPrime(-3), "prime checks");
+        - type: test
+          name: collatzSteps and triangle
+          code: |
+            verify(Main.collatzSteps(1) == 0 && Main.collatzSteps(6) == 8 && Main.collatzSteps(27) == 111, "collatz step counts");
+            verify(Main.triangle(3).equals("*\n**\n***"), "triangle(3)");
+            verify(Main.triangle(1).equals("*"), "triangle(1)");
+      hints:
+        - "isPrime: return false below 2, then try divisors `d` while `d * d <= n`."
+        - "triangle: use a StringBuilder; append `\"*\".repeat(i)` and a newline between rows (not after the last one)."
+      solution: |
+        public class Main {
+            static boolean isPrime(int n) {
+                if (n < 2) return false;
+                for (int d = 2; d * d <= n; d++) {
+                    if (n % d == 0) return false;
+                }
+                return true;
+            }
+
+            static int collatzSteps(int n) {
+                int steps = 0;
+                while (n != 1) {
+                    n = n % 2 == 0 ? n / 2 : 3 * n + 1;
+                    steps++;
+                }
+                return steps;
+            }
+
+            static String triangle(int h) {
+                var sb = new StringBuilder();
+                for (int i = 1; i <= h; i++) {
+                    if (i > 1) sb.append('\n');
+                    sb.append("*".repeat(i));
+                }
+                return sb.toString();
+            }
+
+            public static void main(String[] args) {
+                System.out.println(triangle(4));
+            }
+        }
+      wrong:
+        - |
+          public class Main {
+              static boolean isPrime(int n) {
+                  for (int d = 2; d < n; d++) if (n % d == 0) return false;
+                  return true;
+              }
+              static int collatzSteps(int n) {
+                  int s = 0;
+                  while (n > 1) { n = n % 2 == 0 ? n / 2 : 3 * n + 1; s++; }
+                  return s;
+              }
+              static String triangle(int h) {
+                  var sb = new StringBuilder();
+                  for (int i = 1; i <= h; i++) sb.append("*".repeat(i)).append('\n');
+                  return sb.toString();
+              }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-debug-control
+    kind: debug
+    title: "Debug: the grade counter"
+    objective: Fix string comparison, loop bounds and condition order.
+    minutes: 9
+    body: This program counts passes and distinctions in a class. It crashes and then gives wrong counts. Find the three bugs.
+    exercise:
+      prompt: |
+        A mark of 70 or more is a distinction, 40 or more a pass (distinctions count as passes too). Students marked `"absent"` are skipped. Fix the program so it prints:
+
+        ```
+        Passed: 3
+        Distinctions: 2
+        Absent: 1
+        ```
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+                String[] marks = {"72", "35", "absent", "40", "88"};
+                int passed = 0, distinctions = 0, absent = 0;
+                for (int i = 0; i <= marks.length; i++) {
+                    if (marks[i] == "absent") {
+                        absent++;
+                        continue;
+                    }
+                    int m = Integer.parseInt(marks[i]);
+                    if (m >= 40) {
+                        passed++;
+                    } else if (m >= 70) {
+                        distinctions++;
+                    }
+                }
+                System.out.println("Passed: " + passed);
+                System.out.println("Distinctions: " + distinctions);
+                System.out.println("Absent: " + absent);
+            }
+        }
+      checks:
+        - { type: output, name: Correct counts, expect: "Passed: 3\nDistinctions: 2\nAbsent: 1" }
+        - { type: source, name: Compares strings with equals, pattern: "\\.equals\\(\\s*\"absent\"\\s*\\)|\"absent\"\\.equals", message: "Compare strings with .equals, not ==." }
+      hints:
+        - "`i <= marks.length` reads one past the end — use `<`."
+        - "`m >= 70` can never be reached in the else branch, because 70 is already >= 40. Count distinctions in a separate `if`. And compare text with `.equals`."
+      solution: |
+        public class Main {
+            public static void main(String[] args) {
+                String[] marks = {"72", "35", "absent", "40", "88"};
+                int passed = 0, distinctions = 0, absent = 0;
+                for (int i = 0; i < marks.length; i++) {
+                    if (marks[i].equals("absent")) {
+                        absent++;
+                        continue;
+                    }
+                    int m = Integer.parseInt(marks[i]);
+                    if (m >= 40) passed++;
+                    if (m >= 70) distinctions++;
+                }
+                System.out.println("Passed: " + passed);
+                System.out.println("Distinctions: " + distinctions);
+                System.out.println("Absent: " + absent);
+            }
+        }
+
+  - id: java-quiz-control
+    kind: quiz
+    title: "Quiz: control flow"
+    objective: Check your understanding of Java control flow.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Do arrow-style switch cases (case X -> ...) fall through?"
+        choices: ["Yes", "No", "Only with default", "Only for strings"]
+        answer: 1
+        explain: "Arrow cases never fall through, so no break is needed."
+      - q: "What are the valid indexes of an array of length 5?"
+        choices: ["1-5", "0-5", "0-4", "1-4"]
+        answer: 2
+        explain: "Indexes start at 0."
+      - q: "Which loop always runs at least once?"
+        choices: ["for", "while", "do-while", "enhanced for"]
+        answer: 2
+        explain: "do-while checks its condition after the body."
+      - q: "What does `break outer;` do?"
+        choices: ["Exits the program", "Leaves the loop labelled outer", "Skips one repetition", "Nothing"]
+        answer: 1
+        explain: "Labels let you break out of nested loops."
+      - q: "In `a != null && a.length() > 3`, what happens when a is null?"
+        choices: ["NullPointerException", "The second part isn't evaluated, so the result is false", "true", "Compile error"]
+        answer: 1
+        explain: "&& short-circuits."

@@ -1,0 +1,255 @@
+id: java-methods
+title: Methods
+level: beginner
+summary: Static methods, parameters and return values, overloading, pass-by-value, and recursion.
+lessons:
+  - id: java-method-basics
+    kind: lesson
+    title: Writing methods
+    objective: Define static methods with parameters and return types, and overload them.
+    minutes: 14
+    body: |
+      ```java
+      static double area(double width, double height) {
+          return width * height;
+      }
+
+      static void greet(String name) {     // void: returns nothing
+          System.out.println("Hi " + name);
+      }
+      ```
+
+      - `static` means the method belongs to the class — call it as `area(2, 3)` inside the class, or `Main.area(2, 3)` from elsewhere.
+      - The return type comes first; `return` sends the value back.
+      - Access: no modifier means visible within the same package; `public` means visible everywhere; `private` only inside the class.
+
+      **Overloading**: methods can share a name if their parameter lists differ:
+
+      ```java
+      static int max(int a, int b) { ... }
+      static double max(double a, double b) { ... }
+      static int max(int a, int b, int c) { return max(max(a, b), c); }
+      ```
+
+      Java passes arguments **by value** — a method gets a copy of each primitive. For objects, the *reference* is copied, so a method can change an object's contents (like an array's elements) but not make the caller's variable point somewhere else.
+    example:
+      code: |
+        public class Main {
+            static double circleArea(double r) {
+                return Math.PI * r * r;
+            }
+
+            static String repeat(String s, int times) {
+                return s.repeat(times);
+            }
+
+            static String repeat(char c, int times) {
+                return String.valueOf(c).repeat(times);
+            }
+
+            static void doubleFirst(int[] values, int x) {
+                values[0] *= 2;
+                x *= 2;
+            }
+
+            public static void main(String[] args) {
+                System.out.printf("%.2f%n", circleArea(2));
+                System.out.println(repeat("ab", 3) + " " + repeat('z', 4));
+                int[] data = {5, 6};
+                int n = 5;
+                doubleFirst(data, n);
+                System.out.println(data[0] + " " + n);
+            }
+        }
+    exercise:
+      prompt: |
+        Write in `Main`:
+
+        - `static double average(int[] values)` — 0 for an empty array
+        - `static int clamp(int value, int min, int max)` and an overload `static double clamp(double value, double min, double max)`
+        - `static void reverseInPlace(int[] values)` — reverses the array the caller passed in
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: average and clamp
+          code: |
+            verify(Main.average(new int[] {2, 4, 9}) == 5.0 && Main.average(new int[0]) == 0.0, "average of 2, 4, 9 is 5.0; empty is 0");
+            verify(Main.clamp(15, 0, 10) == 10 && Main.clamp(-3, 0, 10) == 0 && Main.clamp(4, 0, 10) == 4, "int clamp");
+            verify(Main.clamp(2.5, 0.0, 1.0) == 1.0, "double clamp");
+        - type: test
+          name: reverseInPlace
+          code: |
+            int[] a = {1, 2, 3, 4};
+            Main.reverseInPlace(a);
+            verify(Arrays.equals(a, new int[] {4, 3, 2, 1}), "the caller's array is reversed: " + Arrays.toString(a));
+            int[] empty = {};
+            Main.reverseInPlace(empty);
+            verify(empty.length == 0, "an empty array is fine");
+      hints:
+        - "average: return `(double) sum / values.length` after checking `values.length == 0`."
+        - "reverseInPlace: swap `values[i]` and `values[values.length - 1 - i]` for `i < values.length / 2`."
+      solution: |
+        public class Main {
+            static double average(int[] values) {
+                if (values.length == 0) return 0;
+                int sum = 0;
+                for (int v : values) sum += v;
+                return (double) sum / values.length;
+            }
+
+            static int clamp(int value, int min, int max) {
+                return Math.max(min, Math.min(max, value));
+            }
+
+            static double clamp(double value, double min, double max) {
+                return Math.max(min, Math.min(max, value));
+            }
+
+            static void reverseInPlace(int[] values) {
+                for (int i = 0; i < values.length / 2; i++) {
+                    int j = values.length - 1 - i;
+                    int tmp = values[i];
+                    values[i] = values[j];
+                    values[j] = tmp;
+                }
+            }
+
+            public static void main(String[] args) {
+                System.out.println(average(new int[] {1, 2}));
+            }
+        }
+      wrong:
+        - |
+          public class Main {
+              static double average(int[] values) { int s = 0; for (int v : values) s += v; return s / values.length; }
+              static int clamp(int v, int min, int max) { return Math.max(min, Math.min(max, v)); }
+              static double clamp(double v, double min, double max) { return Math.max(min, Math.min(max, v)); }
+              static void reverseInPlace(int[] values) {
+                  int[] copy = new int[values.length];
+                  for (int i = 0; i < values.length; i++) copy[i] = values[values.length - 1 - i];
+                  values = copy;
+              }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-recursion
+    kind: lesson
+    title: Recursion
+    objective: Solve problems with methods that call themselves.
+    minutes: 12
+    body: |
+      A **recursive** method calls itself on a smaller problem, until it reaches a **base case**:
+
+      ```java
+      static long factorial(int n) {
+          if (n <= 1) return 1;            // base case
+          return n * factorial(n - 1);     // recursive case
+      }
+      ```
+
+      Each call is stored on the **call stack**. With no base case (or one that's never reached) the stack fills up and Java throws a `StackOverflowError`.
+
+      Recursion suits problems that contain smaller copies of themselves: tree structures, nested folders, divide-and-conquer algorithms like merge sort and binary search.
+    example:
+      code: |
+        public class Main {
+            static int binarySearch(int[] a, int target, int lo, int hi) {
+                if (lo > hi) return -1;
+                int mid = (lo + hi) / 2;
+                if (a[mid] == target) return mid;
+                if (a[mid] < target) return binarySearch(a, target, mid + 1, hi);
+                return binarySearch(a, target, lo, mid - 1);
+            }
+
+            static String binary(int n) {
+                return n < 2 ? String.valueOf(n) : binary(n / 2) + (n % 2);
+            }
+
+            public static void main(String[] args) {
+                int[] sorted = {2, 5, 8, 12, 16, 23, 38, 56};
+                System.out.println(binarySearch(sorted, 23, 0, sorted.length - 1));
+                System.out.println(binary(37));
+            }
+        }
+    exercise:
+      prompt: |
+        Write these **recursively** (no loops) in `Main`:
+
+        - `static int sumDigits(int n)` — for n ≥ 0
+        - `static int power(int base, int exp)` — exp ≥ 0
+        - `static int countChar(String s, char c)` — how many times `c` appears in `s`
+      starter: |
+        public class Main {
+            public static void main(String[] args) {
+            }
+        }
+      checks:
+        - type: test
+          name: Recursive methods
+          code: |
+            verify(Main.sumDigits(9045) == 18 && Main.sumDigits(0) == 0, "sumDigits(9045) is 18");
+            verify(Main.power(3, 4) == 81 && Main.power(7, 0) == 1, "3^4 = 81 and 7^0 = 1");
+            verify(Main.countChar("mississippi", 's') == 4 && Main.countChar("", 'x') == 0, "4 s's in mississippi");
+        - { type: source, name: No loops, pattern: "\\b(for|while)\\s*\\(", absent: true, message: "Use recursion instead of loops." }
+      hints:
+        - "sumDigits: `n < 10 ? n : n % 10 + sumDigits(n / 10)`"
+        - "countChar: base case is the empty string; otherwise `(s.charAt(0) == c ? 1 : 0) + countChar(s.substring(1), c)`."
+      solution: |
+        public class Main {
+            static int sumDigits(int n) {
+                return n < 10 ? n : n % 10 + sumDigits(n / 10);
+            }
+
+            static int power(int base, int exp) {
+                return exp == 0 ? 1 : base * power(base, exp - 1);
+            }
+
+            static int countChar(String s, char c) {
+                if (s.isEmpty()) return 0;
+                return (s.charAt(0) == c ? 1 : 0) + countChar(s.substring(1), c);
+            }
+
+            public static void main(String[] args) {
+                System.out.println(sumDigits(123));
+            }
+        }
+      wrong:
+        - |
+          public class Main {
+              static int sumDigits(int n) { return n < 10 ? n : n % 10 + sumDigits(n / 10); }
+              static int power(int base, int exp) { return exp == 1 ? base : base * power(base, exp - 1); }
+              static int countChar(String s, char c) { if (s.isEmpty()) return 0; return countChar(s.substring(1), c); }
+              public static void main(String[] args) {}
+          }
+
+  - id: java-quiz-methods
+    kind: quiz
+    title: "Quiz: methods"
+    objective: Check your understanding of methods.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "After `static void f(int x) { x = 99; }` and `int n = 1; f(n);`, what is n?"
+        choices: ["99", "1", "0", "Compile error"]
+        answer: 1
+        explain: "Primitives are passed by value; f changed its own copy."
+      - q: "Can a method change the elements of an array passed to it?"
+        choices: ["No, arrays are copied", "Yes — the reference is copied, so both point to the same array", "Only if the array is final", "Only for int arrays"]
+        answer: 1
+        explain: "Changing elements affects the caller's array."
+      - q: "What makes two overloaded methods different?"
+        choices: ["Their return types only", "Their parameter lists", "Their names", "Their access modifiers"]
+        answer: 1
+        explain: "Overloads must differ in the number or types of parameters."
+      - q: "What does a recursive method need to stop?"
+        choices: ["A loop", "A base case", "A return type", "Static"]
+        answer: 1
+        explain: "Without a reachable base case it overflows the stack."
+      - q: "What does `static` mean on a method?"
+        choices: ["It can't change", "It belongs to the class and doesn't need an object", "It's private", "It runs first"]
+        answer: 1
+        explain: "Static methods are called on the class."
