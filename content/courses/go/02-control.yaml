@@ -1,0 +1,448 @@
+id: go-control
+title: Control flow
+level: beginner
+summary: if with init statements, switch without fallthrough, the one loop keyword for, and range.
+lessons:
+  - id: go-if-switch
+    kind: lesson
+    title: if and switch
+    objective: Branch with if (including init statements) and switch.
+    minutes: 14
+    body: |
+      ```go
+      if temp > 30 {
+          fmt.Println("hot")
+      } else if temp > 15 {
+          fmt.Println("mild")
+      } else {
+          fmt.Println("cold")
+      }
+      ```
+
+      No brackets around the condition, but braces are always required.
+
+      An `if` can start with a short statement — the variable exists only inside the if/else. This is everywhere in Go error handling:
+
+      ```go
+      if n, err := strconv.Atoi(text); err != nil {
+          fmt.Println("bad number")
+      } else {
+          fmt.Println(n * 2)
+      }
+      ```
+
+      `switch` cases **don't fall through** (no `break` needed), can list several values, and a switch with no expression is a neat if/else chain:
+
+      ```go
+      switch day {
+      case "Sat", "Sun":
+          fmt.Println("weekend")
+      default:
+          fmt.Println("weekday")
+      }
+
+      switch {
+      case score >= 90:
+          grade = "A"
+      case score >= 80:
+          grade = "B"
+      default:
+          grade = "C"
+      }
+      ```
+    example:
+      code: |
+        package main
+
+        import (
+            "fmt"
+            "strconv"
+        )
+
+        func classify(n int) string {
+            switch {
+            case n < 0:
+                return "negative"
+            case n == 0:
+                return "zero"
+            case n%2 == 0:
+                return "even"
+            default:
+                return "odd"
+            }
+        }
+
+        func main() {
+            for _, text := range []string{"4", "-3", "x"} {
+                if n, err := strconv.Atoi(text); err != nil {
+                    fmt.Printf("%q is not a number\n", text)
+                } else {
+                    fmt.Println(n, classify(n))
+                }
+            }
+        }
+    exercise:
+      prompt: |
+        Write `func Grade(score int) string` using a tagless `switch`:
+
+        | Score | Result |
+        |---|---|
+        | below 0 or above 100 | `invalid` |
+        | 90–100 | `A` |
+        | 80–89 | `B` |
+        | 70–79 | `C` |
+        | 50–69 | `D` |
+        | below 50 | `F` |
+
+        and `func DayType(day string) string` returning `weekend` for `"Sat"` or `"Sun"`, `weekday` for `"Mon"` to `"Fri"`, and `unknown` otherwise.
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Grade
+          code: |
+            verify(Grade(95) == "A" && Grade(90) == "A" && Grade(85) == "B" && Grade(70) == "C", "A, B and C bands")
+            verify(Grade(50) == "D" && Grade(49) == "F" && Grade(0) == "F", "D and F bands")
+            verify(Grade(101) == "invalid" && Grade(-1) == "invalid", "out of range scores are invalid")
+        - type: test
+          name: DayType
+          code: |
+            verify(DayType("Sat") == "weekend" && DayType("Sun") == "weekend", "Sat and Sun are the weekend")
+            verify(DayType("Wed") == "weekday" && DayType("Fri") == "weekday", "Mon-Fri are weekdays")
+            verify(DayType("Funday") == "unknown", "anything else is unknown")
+      hints:
+        - "Order the cases so the invalid check comes first: `case score < 0 || score > 100: return \"invalid\"`."
+        - "`switch day { case \"Sat\", \"Sun\": return \"weekend\"; case \"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\": return \"weekday\" }` then `return \"unknown\"`."
+      solution: |
+        package main
+
+        import "fmt"
+
+        func Grade(score int) string {
+            switch {
+            case score < 0 || score > 100:
+                return "invalid"
+            case score >= 90:
+                return "A"
+            case score >= 80:
+                return "B"
+            case score >= 70:
+                return "C"
+            case score >= 50:
+                return "D"
+            default:
+                return "F"
+            }
+        }
+
+        func DayType(day string) string {
+            switch day {
+            case "Sat", "Sun":
+                return "weekend"
+            case "Mon", "Tue", "Wed", "Thu", "Fri":
+                return "weekday"
+            }
+            return "unknown"
+        }
+
+        func main() {
+            fmt.Println(Grade(88), DayType("Sun"))
+        }
+      wrong:
+        - |
+          package main
+
+          import "fmt"
+
+          func Grade(score int) string {
+              switch {
+              case score >= 90:
+                  return "A"
+              case score >= 80:
+                  return "B"
+              case score >= 70:
+                  return "C"
+              case score >= 50:
+                  return "D"
+              default:
+                  return "F"
+              }
+          }
+
+          func DayType(day string) string {
+              if day == "Sat" || day == "Sun" {
+                  return "weekend"
+              }
+              return "weekday"
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-for
+    kind: lesson
+    title: The for loop
+    objective: Use Go's single loop keyword in all its forms, plus range.
+    minutes: 13
+    body: |
+      Go has only **one** loop keyword, `for`, used three ways:
+
+      ```go
+      for i := 0; i < 5; i++ { ... }     // classic counting loop
+      for balance < goal { ... }         // like while
+      for { ... }                        // forever — leave with break or return
+      ```
+
+      `range` iterates over strings, slices, maps and channels:
+
+      ```go
+      for i, v := range []string{"a", "b"} { ... }   // index and value
+      for _, v := range values { ... }               // _ ignores the index
+      for i := range 5 { ... }                       // Go 1.22+: 0, 1, 2, 3, 4
+      ```
+
+      `break` and `continue` work as usual; labels let you break out of nested loops (`outer: for ...` then `break outer`).
+    example:
+      code: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            sum := 0
+            for i := 1; i <= 100; i++ {
+                if i%3 != 0 {
+                    continue
+                }
+                sum += i
+            }
+            fmt.Println("sum of multiples of 3:", sum)
+
+            n, steps := 27, 0
+            for n != 1 {
+                if n%2 == 0 {
+                    n /= 2
+                } else {
+                    n = 3*n + 1
+                }
+                steps++
+            }
+            fmt.Println("27 reaches 1 in", steps, "steps")
+
+        outer:
+            for a := 1; a < 20; a++ {
+                for b := a; b < 20; b++ {
+                    if a*a+b*b == 13*13 {
+                        fmt.Println("found:", a, b)
+                        break outer
+                    }
+                }
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `func SumDigits(n int) int` — sum of the digits (use the absolute value for negatives)
+        - `func Primes(limit int) []int` — all primes up to and including `limit`, in order (an empty slice if there are none)
+        - `func Pyramid(h int) string` — rows of `*`, centred, joined with newlines, no trailing spaces. `Pyramid(3)` is `"  *\n ***\n*****"`
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: SumDigits and Primes
+          code: |
+            verify(SumDigits(4096) == 19 && SumDigits(-123) == 6 && SumDigits(0) == 0, "SumDigits(4096) is 19 and SumDigits(-123) is 6")
+            verify(fmt.Sprint(Primes(20)) == "[2 3 5 7 11 13 17 19]", "primes up to 20, got "+fmt.Sprint(Primes(20)))
+            verify(len(Primes(1)) == 0, "no primes up to 1")
+        - type: test
+          name: Pyramid
+          code: |
+            verify(Pyramid(3) == "  *\n ***\n*****", "got:\n"+Pyramid(3))
+            verify(Pyramid(1) == "*", "a height of 1 is a single star")
+      hints:
+        - "Primes: for each n from 2 to limit, test divisors `d` while `d*d <= n`."
+        - "Pyramid row i (1..h) is `strings.Repeat(\" \", h-i) + strings.Repeat(\"*\", 2*i-1)`. Collect rows in a slice and `strings.Join(rows, \"\\n\")`."
+      solution: |
+        package main
+
+        import (
+            "fmt"
+            "strings"
+        )
+
+        func SumDigits(n int) int {
+            if n < 0 {
+                n = -n
+            }
+            sum := 0
+            for n > 0 {
+                sum += n % 10
+                n /= 10
+            }
+            return sum
+        }
+
+        func Primes(limit int) []int {
+            primes := []int{}
+            for n := 2; n <= limit; n++ {
+                isPrime := true
+                for d := 2; d*d <= n; d++ {
+                    if n%d == 0 {
+                        isPrime = false
+                        break
+                    }
+                }
+                if isPrime {
+                    primes = append(primes, n)
+                }
+            }
+            return primes
+        }
+
+        func Pyramid(h int) string {
+            rows := make([]string, 0, h)
+            for i := 1; i <= h; i++ {
+                rows = append(rows, strings.Repeat(" ", h-i)+strings.Repeat("*", 2*i-1))
+            }
+            return strings.Join(rows, "\n")
+        }
+
+        func main() {
+            fmt.Println(Pyramid(4))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "fmt"
+              "strings"
+          )
+
+          func SumDigits(n int) int {
+              s := 0
+              for n > 0 {
+                  s += n % 10
+                  n /= 10
+              }
+              return s
+          }
+
+          func Primes(limit int) []int {
+              p := []int{}
+              for n := 2; n < limit; n++ {
+                  ok := true
+                  for d := 2; d*d <= n; d++ {
+                      if n%d == 0 {
+                          ok = false
+                      }
+                  }
+                  if ok {
+                      p = append(p, n)
+                  }
+              }
+              return p
+          }
+
+          func Pyramid(h int) string {
+              rows := []string{}
+              for i := 1; i <= h; i++ {
+                  rows = append(rows, strings.Repeat("*", 2*i-1))
+              }
+              return strings.Join(rows, "\n")
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-debug-control
+    kind: debug
+    title: "Debug: the FizzBuzz that buzzed wrong"
+    objective: Fix condition order and loop bound bugs.
+    minutes: 8
+    body: This FizzBuzz has three bugs. Fix them so it prints the classic sequence from 1 to 15.
+    exercise:
+      prompt: |
+        Print 1 to 15, one per line, with `Fizz` for multiples of 3, `Buzz` for multiples of 5 and `FizzBuzz` for multiples of both.
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            for i := 1; i < 15; i++ {
+                switch {
+                case i%3 == 0:
+                    fmt.Println("Fizz")
+                case i%5 == 0:
+                    fmt.Println("Buzz")
+                case i%15 == 0:
+                    fmt.Println("FizzBuzz")
+                default:
+                    fmt.Println("i")
+                }
+            }
+        }
+      checks:
+        - { type: output, name: FizzBuzz 1 to 15, expect: "1\n2\nFizz\n4\nBuzz\nFizz\n7\n8\nFizz\nBuzz\n11\nFizz\n13\n14\nFizzBuzz" }
+      hints:
+        - "The loop stops at 14 — it should include 15 (`i <= 15`)."
+        - "The FizzBuzz case must come first, since 15 also matches `i%3 == 0`. And `\"i\"` prints the letter i — print the variable instead."
+      solution: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            for i := 1; i <= 15; i++ {
+                switch {
+                case i%15 == 0:
+                    fmt.Println("FizzBuzz")
+                case i%3 == 0:
+                    fmt.Println("Fizz")
+                case i%5 == 0:
+                    fmt.Println("Buzz")
+                default:
+                    fmt.Println(i)
+                }
+            }
+        }
+
+  - id: go-quiz-control
+    kind: quiz
+    title: "Quiz: control flow"
+    objective: Check your understanding of Go's control flow.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How do you write a while loop in Go?"
+        choices: ["while cond { }", "for cond { }", "loop cond { }", "do { } while cond"]
+        answer: 1
+        explain: "for covers every kind of loop."
+      - q: "Do Go switch cases fall through to the next case?"
+        choices: ["Yes, without break", "No — each case ends automatically", "Only for strings", "Only in tagless switches"]
+        answer: 1
+        explain: "Use the fallthrough keyword if you really need it."
+      - q: "In `if n, err := f(); err != nil { ... }`, where can n be used?"
+        choices: ["Anywhere in the function", "Only in the if and its else branches", "Only in the condition", "Nowhere"]
+        answer: 1
+        explain: "Variables from an if's init statement are scoped to the if/else."
+      - q: "What does `for _, v := range xs` do with the index?"
+        choices: ["Stores it in _", "Discards it", "Starts at 1", "Causes an error"]
+        answer: 1
+        explain: "_ is the blank identifier."
+      - q: "How do you exit two nested loops at once?"
+        choices: ["break 2", "A labelled break: break outer", "return only", "goto end"]
+        answer: 1
+        explain: "Label the outer loop and break with the label."

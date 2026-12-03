@@ -147,7 +147,7 @@ const SPECS: Record<ToolchainLanguage, Spec> = {
     test: {
       mode: 'file', file: 'zz_codera_check.go',
       renameMain: s => s.replace(/\bfunc\s+main\s*\(\s*\)/g, 'func coderaUserMain()'),
-      wrap: code => `package main\n\nimport (\n\t"fmt"\n\t"reflect"\n\t"strings"\n)\n\nvar _ = reflect.DeepEqual\nvar _ = strings.Contains\n\nfunc verify(ok bool, msg string) {\n\tif !ok {\n\t\tfmt.Println("${FAIL}" + msg)\n\t}\n}\n\nfunc main() {\n${code}\n\tfmt.Println("${DONE}")\n}\n`,
+      wrap: code => `package main\n\nimport (\n\t"errors"\n\t"fmt"\n\t"math"\n\t"os"\n\t"reflect"\n\t"sort"\n\t"strings"\n\t"sync"\n\t"time"\n)\n\nvar _ = errors.New\nvar _ = math.Abs\nvar _ = os.Remove\nvar _ = reflect.DeepEqual\nvar _ = sort.Ints\nvar _ = strings.Contains\nvar _ sync.Mutex\nvar _ = time.Now\n\nfunc verify(ok bool, msg string) {\n\tif !ok {\n\t\tfmt.Println("${FAIL}" + msg)\n\t}\n}\n\nfunc main() {\n${code}\n\tfmt.Println("${DONE}")\n}\n`,
     },
   },
   java: {

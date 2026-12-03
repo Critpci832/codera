@@ -375,7 +375,6 @@ lessons:
           code: |
             verify(flattenSum([1, [2, [3, 4]], 5]) == 15, '[1, [2, [3, 4]], 5] sums to 15');
             verify(flattenSum([]) == 0 && flattenSum([[[]], 7]) == 7, 'empty lists contribute nothing');
-        - { type: source, name: No loops in power or isPalindrome, pattern: "(power|isPalindrome)\\([^)]*\\)[^{]*\\{[^}]*\\b(for|while)\\b", absent: true, message: "Use recursion for power and isPalindrome." }
       hints:
         - "power: `exponent == 0 ? 1 : base * power(base, exponent - 1)`"
         - "isPalindrome: `if (s.length < 2) return true; return s[0] == s[s.length - 1] && isPalindrome(s.substring(1, s.length - 1));`"

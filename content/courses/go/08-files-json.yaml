@@ -1,0 +1,419 @@
+id: go-files
+title: Files and JSON
+level: advanced
+summary: Reading and writing files with os and bufio, and encoding structs as JSON with struct tags.
+lessons:
+  - id: go-file-io
+    kind: lesson
+    title: Reading and writing files
+    objective: Read and write files with os and bufio, closing them with defer.
+    minutes: 14
+    body: |
+      Small files can be read or written in one call:
+
+      ```go
+      data, err := os.ReadFile("notes.txt")        // []byte
+      if err != nil { ... }
+      text := string(data)
+
+      err = os.WriteFile("out.txt", []byte("hello\n"), 0o644)
+      ```
+
+      For line-by-line reading or appending, open the file and **always** close it with `defer`:
+
+      ```go
+      f, err := os.Open("big.log")
+      if err != nil {
+          return err
+      }
+      defer f.Close()
+      scanner := bufio.NewScanner(f)
+      for scanner.Scan() { line := scanner.Text(); ... }
+      return scanner.Err()
+
+      f, err := os.OpenFile("log.txt", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+      fmt.Fprintln(f, "new line")
+      ```
+
+      `errors.Is(err, os.ErrNotExist)` tells you the file is missing. `0o644` is the Unix permission (owner read/write, others read); on Windows it's mostly ignored.
+
+      In CODERA your program runs in its own temporary folder, so it can create files freely.
+    example:
+      code: |
+        package main
+
+        import (
+            "bufio"
+            "errors"
+            "fmt"
+            "os"
+        )
+
+        func main() {
+            _ = os.WriteFile("todo.txt", []byte("buy milk\nwrite report\n"), 0o644)
+
+            f, err := os.OpenFile("todo.txt", os.O_APPEND|os.O_WRONLY, 0o644)
+            if err == nil {
+                fmt.Fprintln(f, "call Sam")
+                f.Close()
+            }
+
+            in, err := os.Open("todo.txt")
+            if err != nil {
+                fmt.Println("open failed:", err)
+                return
+            }
+            defer in.Close()
+            sc := bufio.NewScanner(in)
+            for n := 1; sc.Scan(); n++ {
+                fmt.Printf("%d. %s\n", n, sc.Text())
+            }
+
+            if _, err := os.ReadFile("missing.txt"); errors.Is(err, os.ErrNotExist) {
+                fmt.Println("missing.txt does not exist")
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `func AppendLine(path, line string) error` — appends `line` plus a newline, creating the file if needed
+        - `func ReadLines(path string) ([]string, error)` — the non-empty lines; a missing file returns `nil, nil` (no error)
+        - `func CountMatches(path, word string) (int, error)` — lines containing `word`, case-insensitive
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Append and read
+          code: |
+            os.Remove("lines.txt")
+            verify(AppendLine("lines.txt", "Buy milk") == nil, "AppendLine creates the file")
+            AppendLine("lines.txt", "Call MUM about milk")
+            data, _ := os.ReadFile("lines.txt")
+            verify(string(data) == "Buy milk\nCall MUM about milk\n", "the file should have both lines")
+            lines, err := ReadLines("lines.txt")
+            verify(err == nil && len(lines) == 2, "ReadLines returns both lines")
+            n, _ := CountMatches("lines.txt", "MILK")
+            verify(n == 2, "matching ignores case")
+        - type: test
+          name: Missing files
+          code: |
+            lines, err := ReadLines("nope.txt")
+            verify(err == nil && lines == nil, "a missing file gives nil, nil")
+      hints:
+        - "AppendLine: `os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)`, then `defer f.Close()` and `fmt.Fprintln(f, line)`."
+        - "ReadLines: `data, err := os.ReadFile(path); if errors.Is(err, os.ErrNotExist) { return nil, nil }`, then split on \"\\n\" and skip empty lines."
+      solution: |
+        package main
+
+        import (
+            "errors"
+            "fmt"
+            "os"
+            "strings"
+        )
+
+        func AppendLine(path, line string) error {
+            f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+            if err != nil {
+                return err
+            }
+            defer f.Close()
+            _, err = fmt.Fprintln(f, line)
+            return err
+        }
+
+        func ReadLines(path string) ([]string, error) {
+            data, err := os.ReadFile(path)
+            if errors.Is(err, os.ErrNotExist) {
+                return nil, nil
+            }
+            if err != nil {
+                return nil, err
+            }
+            var lines []string
+            for _, l := range strings.Split(string(data), "\n") {
+                if strings.TrimSpace(l) != "" {
+                    lines = append(lines, strings.TrimRight(l, "\r"))
+                }
+            }
+            return lines, nil
+        }
+
+        func CountMatches(path, word string) (int, error) {
+            lines, err := ReadLines(path)
+            if err != nil {
+                return 0, err
+            }
+            n := 0
+            for _, l := range lines {
+                if strings.Contains(strings.ToLower(l), strings.ToLower(word)) {
+                    n++
+                }
+            }
+            return n, nil
+        }
+
+        func main() {
+            AppendLine("demo.txt", "hello")
+            fmt.Println(ReadLines("demo.txt"))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "fmt"
+              "os"
+              "strings"
+          )
+
+          func AppendLine(path, line string) error { return os.WriteFile(path, []byte(line+"\n"), 0o644) }
+
+          func ReadLines(path string) ([]string, error) {
+              data, err := os.ReadFile(path)
+              if err != nil {
+                  return nil, err
+              }
+              return strings.Split(string(data), "\n"), nil
+          }
+
+          func CountMatches(path, word string) (int, error) {
+              l, _ := ReadLines(path)
+              n := 0
+              for _, x := range l {
+                  if strings.Contains(x, word) {
+                      n++
+                  }
+              }
+              return n, nil
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-json
+    kind: lesson
+    title: JSON and struct tags
+    objective: Encode and decode JSON with encoding/json and struct tags.
+    minutes: 15
+    body: |
+      `encoding/json` converts between Go values and JSON. **Struct tags** control the JSON names:
+
+      ```go
+      type Task struct {
+          ID    int      `json:"id"`
+          Title string   `json:"title"`
+          Done  bool     `json:"done"`
+          Tags  []string `json:"tags,omitempty"`   // left out when empty
+          note  string                            // unexported: never encoded
+      }
+
+      data, err := json.Marshal(task)                  // []byte
+      pretty, _ := json.MarshalIndent(task, "", "  ")
+
+      var t Task
+      err = json.Unmarshal(data, &t)                   // note the pointer
+      ```
+
+      - Only **exported** (capitalised) fields are encoded.
+      - Unknown JSON fields are ignored; missing ones keep their zero values.
+      - Invalid JSON or wrong types give an error from `Unmarshal`.
+
+      Slices and maps of structs work the same way: `var tasks []Task; json.Unmarshal(data, &tasks)`.
+    example:
+      code: |
+        package main
+
+        import (
+            "encoding/json"
+            "fmt"
+        )
+
+        type Player struct {
+            Name  string   `json:"name"`
+            Score int      `json:"score"`
+            Tags  []string `json:"tags,omitempty"`
+        }
+
+        func main() {
+            team := []Player{{Name: "Ada", Score: 12, Tags: []string{"captain"}}, {Name: "Bo", Score: 7}}
+            data, _ := json.Marshal(team)
+            fmt.Println(string(data))
+
+            var back []Player
+            if err := json.Unmarshal(data, &back); err != nil {
+                fmt.Println("error:", err)
+                return
+            }
+            fmt.Printf("%d players, first is %s\n", len(back), back[0].Name)
+
+            var bad []Player
+            err := json.Unmarshal([]byte("{oops"), &bad)
+            fmt.Println("invalid JSON:", err != nil)
+        }
+    exercise:
+      prompt: |
+        Define:
+
+        ```go
+        type Contact struct {
+            Name  string   `json:"name"`
+            Email string   `json:"email"`
+            Tags  []string `json:"tags,omitempty"`
+        }
+        ```
+
+        and write:
+
+        - `func SaveContacts(path string, cs []Contact) error` — writes indented JSON (two spaces)
+        - `func LoadContacts(path string) ([]Contact, error)` — a missing file returns an empty slice and no error; invalid JSON returns an error
+        - `func EmailsWithTag(cs []Contact, tag string) []string` — sorted emails
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Save and load
+          code: |
+            cs := []Contact{{Name: "Ada", Email: "ada@x.org", Tags: []string{"vip"}}, {Name: "Bo", Email: "bo@y.org"}}
+            verify(SaveContacts("contacts.json", cs) == nil, "saving works")
+            data, _ := os.ReadFile("contacts.json")
+            text := string(data)
+            verify(strings.Contains(text, "\"email\": \"ada@x.org\"") && strings.Contains(text, "\n  "), "the file should be indented JSON with lower-case keys")
+            verify(!strings.Contains(text, "\"tags\": null"), "empty tags are omitted")
+            back, err := LoadContacts("contacts.json")
+            verify(err == nil && len(back) == 2 && back[0].Tags[0] == "vip", "loading gives the contacts back")
+        - type: test
+          name: Missing and invalid files
+          code: |
+            cs, err := LoadContacts("missing.json")
+            verify(err == nil && len(cs) == 0, "a missing file gives an empty list")
+            os.WriteFile("broken.json", []byte("{nope"), 0o644)
+            _, err = LoadContacts("broken.json")
+            verify(err != nil, "invalid JSON returns an error")
+            got := EmailsWithTag([]Contact{{Email: "z@z", Tags: []string{"vip"}}, {Email: "a@a", Tags: []string{"vip"}}, {Email: "b@b"}}, "vip")
+            verify(fmt.Sprint(got) == "[a@a z@z]", "vip emails sorted")
+      hints:
+        - "`data, err := json.MarshalIndent(cs, \"\", \"  \")` then `os.WriteFile(path, data, 0o644)`."
+        - "LoadContacts: `if errors.Is(err, os.ErrNotExist) { return []Contact{}, nil }`; then `json.Unmarshal(data, &cs)`."
+      solution: |
+        package main
+
+        import (
+            "encoding/json"
+            "errors"
+            "fmt"
+            "os"
+            "slices"
+            "sort"
+        )
+
+        type Contact struct {
+            Name  string   `json:"name"`
+            Email string   `json:"email"`
+            Tags  []string `json:"tags,omitempty"`
+        }
+
+        func SaveContacts(path string, cs []Contact) error {
+            data, err := json.MarshalIndent(cs, "", "  ")
+            if err != nil {
+                return err
+            }
+            return os.WriteFile(path, data, 0o644)
+        }
+
+        func LoadContacts(path string) ([]Contact, error) {
+            data, err := os.ReadFile(path)
+            if errors.Is(err, os.ErrNotExist) {
+                return []Contact{}, nil
+            }
+            if err != nil {
+                return nil, err
+            }
+            var cs []Contact
+            if err := json.Unmarshal(data, &cs); err != nil {
+                return nil, err
+            }
+            return cs, nil
+        }
+
+        func EmailsWithTag(cs []Contact, tag string) []string {
+            var out []string
+            for _, c := range cs {
+                if slices.Contains(c.Tags, tag) {
+                    out = append(out, c.Email)
+                }
+            }
+            sort.Strings(out)
+            return out
+        }
+
+        func main() {
+            fmt.Println(EmailsWithTag([]Contact{{Email: "a@b", Tags: []string{"x"}}}, "x"))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "encoding/json"
+              "fmt"
+              "os"
+          )
+
+          type Contact struct {
+              Name  string
+              Email string
+              Tags  []string
+          }
+
+          func SaveContacts(path string, cs []Contact) error {
+              data, _ := json.Marshal(cs)
+              return os.WriteFile(path, data, 0o644)
+          }
+
+          func LoadContacts(path string) ([]Contact, error) {
+              data, _ := os.ReadFile(path)
+              var cs []Contact
+              json.Unmarshal(data, &cs)
+              return cs, nil
+          }
+
+          func EmailsWithTag(cs []Contact, tag string) []string { return nil }
+
+          func main() { fmt.Println() }
+
+  - id: go-quiz-files
+    kind: quiz
+    title: "Quiz: files and JSON"
+    objective: Check your understanding of files and JSON in Go.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Why `defer f.Close()` right after opening a file?"
+        choices: ["It's required by the compiler", "It guarantees the file is closed however the function returns", "It makes reading faster", "It locks the file"]
+        answer: 1
+        explain: "Deferred calls run on every return path."
+      - q: "Which fields does encoding/json encode?"
+        choices: ["All fields", "Only exported (capitalised) fields", "Only fields with tags", "Only strings"]
+        answer: 1
+        explain: "Unexported fields are invisible to other packages, including encoding/json."
+      - q: "What does `,omitempty` do in a JSON tag?"
+        choices: ["Makes the field required", "Leaves the field out when it has its zero value", "Renames it", "Encrypts it"]
+        answer: 1
+        explain: "Empty slices, zero numbers, empty strings and nil are omitted."
+      - q: "How do you check that an error means a file doesn't exist?"
+        choices: ["err == nil", "errors.Is(err, os.ErrNotExist)", "err.Error() == \"missing\"", "os.Exists(err)"]
+        answer: 1
+        explain: "errors.Is works even if the error has been wrapped."

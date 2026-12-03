@@ -608,7 +608,7 @@ lessons:
             name: Cart behaviour
             code: |
               final c = Cart()..add('pen', 1.2, 3)..add('pad', 4.5)..add('pen', 9.99, 2);
-              verify(c.count == 7 && c.quantities['pen'] == 5, 'pen quantity grows to 5; 7 units in total');
+              verify(c.count == 6 && c.quantities['pen'] == 5, 'pen quantity grows to 5; 6 units in total');
               verify(c.total() == 10.5 && c.total(discountPercent: 10) == 9.45, 'totals: 10.50, and 9.45 with 10% off');
               var threw = false;
               try { c.add('x', 1, 0); } on ArgumentError { threw = true; }

@@ -1,0 +1,749 @@
+id: go-types
+title: Structs, methods and interfaces
+level: intermediate
+summary: Structs, pointers, methods with value and pointer receivers, interfaces, Stringer, embedding and type switches.
+lessons:
+  - id: go-structs
+    kind: lesson
+    title: Structs and pointers
+    objective: Group data in structs and share it with pointers.
+    minutes: 15
+    body: |
+      A **struct** groups named fields:
+
+      ```go
+      type Book struct {
+          Title  string
+          Author string
+          Pages  int
+      }
+
+      b := Book{Title: "Dune", Author: "Herbert", Pages: 412}
+      b.Pages = 500
+      var empty Book            // all fields get their zero values
+      ```
+
+      Structs are **values**: assigning or passing one copies it. To let a function change the original, pass a **pointer**:
+
+      ```go
+      func addPages(b *Book, n int) {
+          b.Pages += n          // Go follows the pointer automatically for fields
+      }
+      addPages(&b, 10)          // & takes the address
+
+      p := &Book{Title: "Emma"} // pointer to a new struct
+      ```
+
+      - `*T` is "pointer to T"; `&x` gives the address of `x`; `*p` is the value it points to.
+      - Pointers can be `nil`; dereferencing a nil pointer panics.
+      - Go has no pointer arithmetic — pointers are just for sharing.
+
+      A **constructor** is just a function, conventionally `NewThing(...)`, often returning `*Thing`.
+    example:
+      code: |
+        package main
+
+        import "fmt"
+
+        type Point struct{ X, Y int }
+
+        func moveValue(p Point)    { p.X += 10 }
+        func movePointer(p *Point) { p.X += 10 }
+
+        func main() {
+            a := Point{1, 2}
+            moveValue(a)
+            fmt.Println("after moveValue:", a)
+            movePointer(&a)
+            fmt.Println("after movePointer:", a)
+
+            b := a
+            b.Y = 99
+            fmt.Println(a, b)
+
+            c := &a
+            c.Y = 7
+            fmt.Printf("%+v\n", a)
+        }
+    exercise:
+      prompt: |
+        Define:
+
+        ```go
+        type Account struct {
+            Owner   string
+            Balance float64
+        }
+        ```
+
+        and write:
+
+        - `func NewAccount(owner string) *Account` — balance 0
+        - `func Deposit(a *Account, amount float64) error` — error for amounts ≤ 0
+        - `func Transfer(from, to *Account, amount float64) error` — error (and no change) for amounts ≤ 0 or insufficient funds
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Deposits
+          code: |
+            a := NewAccount("Ada")
+            verify(a.Owner == "Ada" && a.Balance == 0, "a new account has a zero balance")
+            verify(Deposit(a, 50) == nil && a.Balance == 50, "depositing 50 works")
+            verify(Deposit(a, -5) != nil && a.Balance == 50, "a negative deposit is an error and changes nothing")
+        - type: test
+          name: Transfers
+          code: |
+            a, b := NewAccount("A"), NewAccount("B")
+            Deposit(a, 100)
+            verify(Transfer(a, b, 30) == nil && a.Balance == 70 && b.Balance == 30, "30 moves from A to B")
+            verify(Transfer(a, b, 500) != nil && a.Balance == 70 && b.Balance == 30, "an overdraft is an error and changes nothing")
+      hints:
+        - "`func NewAccount(owner string) *Account { return &Account{Owner: owner} }`"
+        - "Transfer: check `amount <= 0` and `from.Balance < amount` first and return `errors.New(...)`; only then change both balances."
+      solution: |
+        package main
+
+        import (
+            "errors"
+            "fmt"
+        )
+
+        type Account struct {
+            Owner   string
+            Balance float64
+        }
+
+        func NewAccount(owner string) *Account {
+            return &Account{Owner: owner}
+        }
+
+        func Deposit(a *Account, amount float64) error {
+            if amount <= 0 {
+                return errors.New("amount must be positive")
+            }
+            a.Balance += amount
+            return nil
+        }
+
+        func Transfer(from, to *Account, amount float64) error {
+            if amount <= 0 {
+                return errors.New("amount must be positive")
+            }
+            if from.Balance < amount {
+                return errors.New("insufficient funds")
+            }
+            from.Balance -= amount
+            to.Balance += amount
+            return nil
+        }
+
+        func main() {
+            a := NewAccount("Ada")
+            Deposit(a, 10)
+            fmt.Printf("%+v\n", *a)
+        }
+      wrong:
+        - |
+          package main
+
+          import "fmt"
+
+          type Account struct {
+              Owner   string
+              Balance float64
+          }
+
+          func NewAccount(owner string) *Account { return &Account{Owner: owner} }
+
+          func Deposit(a *Account, amount float64) error {
+              a.Balance += amount
+              return nil
+          }
+
+          func Transfer(from, to *Account, amount float64) error {
+              from.Balance -= amount
+              to.Balance += amount
+              return nil
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-methods
+    kind: lesson
+    title: Methods
+    objective: Attach methods to types with value and pointer receivers.
+    minutes: 14
+    body: |
+      A **method** is a function with a **receiver** — the value it's called on:
+
+      ```go
+      type Rect struct{ W, H float64 }
+
+      func (r Rect) Area() float64 {        // value receiver: works on a copy
+          return r.W * r.H
+      }
+
+      func (r *Rect) Scale(k float64) {     // pointer receiver: can modify the original
+          r.W *= k
+          r.H *= k
+      }
+
+      r := Rect{3, 4}
+      r.Scale(2)              // Go takes &r for you
+      fmt.Println(r.Area())   // 48
+      ```
+
+      Rules of thumb:
+
+      - Use a **pointer receiver** if the method changes the value, or the struct is large.
+      - Keep receivers consistent: if some methods need pointers, use pointers for all of them.
+
+      Methods can be defined on any type you declare in your package, not just structs: `type Celsius float64` can have `func (c Celsius) Fahrenheit() float64`.
+    example:
+      code: |
+        package main
+
+        import "fmt"
+
+        type Counter struct {
+            name  string
+            count int
+        }
+
+        func (c *Counter) Inc()        { c.count++ }
+        func (c Counter) String() string { return fmt.Sprintf("%s=%d", c.name, c.count) }
+
+        type Celsius float64
+
+        func (c Celsius) Fahrenheit() float64 { return float64(c)*9/5 + 32 }
+
+        func main() {
+            c := Counter{name: "visits"}
+            for i := 0; i < 3; i++ {
+                c.Inc()
+            }
+            fmt.Println(c.String())
+            fmt.Println(Celsius(100).Fahrenheit())
+        }
+    exercise:
+      prompt: |
+        Write a `Stack` type for ints with pointer-receiver methods:
+
+        ```go
+        type Stack struct {
+            items []int
+        }
+        ```
+
+        - `Push(v int)`
+        - `Pop() (int, bool)` — returns `0, false` when empty
+        - `Peek() (int, bool)`
+        - `Len() int`
+
+        And a type `type Temperature float64` with a value-receiver method `Describe() string` returning `cold` (below 10), `mild` (10 up to but not including 25) or `hot`.
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Stack
+          code: |
+            var s Stack
+            _, ok := s.Pop()
+            verify(!ok && s.Len() == 0, "an empty stack can't pop")
+            s.Push(1)
+            s.Push(2)
+            top, _ := s.Peek()
+            verify(top == 2 && s.Len() == 2, "Peek shows the last pushed value without removing it")
+            a, _ := s.Pop()
+            b, _ := s.Pop()
+            verify(a == 2 && b == 1 && s.Len() == 0, "Pop returns values in reverse order")
+        - type: test
+          name: Temperature
+          code: |
+            verify(Temperature(3).Describe() == "cold" && Temperature(10).Describe() == "mild" && Temperature(25).Describe() == "hot", "cold below 10, mild 10 to 25, hot from 25")
+      hints:
+        - "Pop: `if len(s.items) == 0 { return 0, false }; v := s.items[len(s.items)-1]; s.items = s.items[:len(s.items)-1]; return v, true`"
+        - "Describe uses a value receiver: `func (t Temperature) Describe() string { switch { case t < 10: ... } }`"
+      solution: |
+        package main
+
+        import "fmt"
+
+        type Stack struct {
+            items []int
+        }
+
+        func (s *Stack) Push(v int) { s.items = append(s.items, v) }
+
+        func (s *Stack) Pop() (int, bool) {
+            if len(s.items) == 0 {
+                return 0, false
+            }
+            v := s.items[len(s.items)-1]
+            s.items = s.items[:len(s.items)-1]
+            return v, true
+        }
+
+        func (s *Stack) Peek() (int, bool) {
+            if len(s.items) == 0 {
+                return 0, false
+            }
+            return s.items[len(s.items)-1], true
+        }
+
+        func (s *Stack) Len() int { return len(s.items) }
+
+        type Temperature float64
+
+        func (t Temperature) Describe() string {
+            switch {
+            case t < 10:
+                return "cold"
+            case t < 25:
+                return "mild"
+            default:
+                return "hot"
+            }
+        }
+
+        func main() {
+            var s Stack
+            s.Push(5)
+            fmt.Println(s.Len())
+        }
+      wrong:
+        - |
+          package main
+
+          import "fmt"
+
+          type Stack struct{ items []int }
+
+          func (s Stack) Push(v int) { s.items = append(s.items, v) }
+          func (s *Stack) Pop() (int, bool) {
+              if len(s.items) == 0 {
+                  return 0, false
+              }
+              v := s.items[len(s.items)-1]
+              s.items = s.items[:len(s.items)-1]
+              return v, true
+          }
+          func (s *Stack) Peek() (int, bool) {
+              if len(s.items) == 0 {
+                  return 0, false
+              }
+              return s.items[len(s.items)-1], true
+          }
+          func (s *Stack) Len() int { return len(s.items) }
+
+          type Temperature float64
+
+          func (t Temperature) Describe() string {
+              if t < 10 {
+                  return "cold"
+              }
+              if t <= 25 {
+                  return "mild"
+              }
+              return "hot"
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-interfaces
+    kind: lesson
+    title: Interfaces
+    objective: Define behaviour with interfaces, implemented implicitly.
+    minutes: 16
+    body: |
+      An **interface** lists methods. Any type that has those methods **automatically** satisfies it — there's no `implements` keyword:
+
+      ```go
+      type Shape interface {
+          Area() float64
+          Perimeter() float64
+      }
+
+      type Circle struct{ R float64 }
+      func (c Circle) Area() float64      { return math.Pi * c.R * c.R }
+      func (c Circle) Perimeter() float64 { return 2 * math.Pi * c.R }
+
+      var s Shape = Circle{2}      // Circle is a Shape because it has the methods
+      ```
+
+      This keeps code decoupled: functions accept the small interface they need, and any type that fits can be passed in.
+
+      Famous standard interfaces:
+
+      - `fmt.Stringer` — `String() string` controls how a value prints with `fmt`
+      - `error` — `Error() string`
+      - `io.Reader` / `io.Writer` — anything you can read from or write to
+
+      Go proverb: *"The bigger the interface, the weaker the abstraction."* Prefer small interfaces, often with one method.
+
+      A **type switch** checks which concrete type is inside an interface value:
+
+      ```go
+      switch v := s.(type) {
+      case Circle:
+          fmt.Println("circle of radius", v.R)
+      default:
+          fmt.Println("some other shape")
+      }
+      ```
+    example:
+      code: |
+        package main
+
+        import (
+            "fmt"
+            "math"
+        )
+
+        type Shape interface {
+            Area() float64
+        }
+
+        type Circle struct{ R float64 }
+        type Square struct{ Side float64 }
+
+        func (c Circle) Area() float64 { return math.Pi * c.R * c.R }
+        func (s Square) Area() float64 { return s.Side * s.Side }
+        func (s Square) String() string { return fmt.Sprintf("Square(%g)", s.Side) }
+
+        func total(shapes []Shape) float64 {
+            sum := 0.0
+            for _, s := range shapes {
+                sum += s.Area()
+            }
+            return sum
+        }
+
+        func main() {
+            shapes := []Shape{Circle{1}, Square{2}}
+            fmt.Printf("total area %.2f\n", total(shapes))
+            for _, s := range shapes {
+                switch v := s.(type) {
+                case Circle:
+                    fmt.Println("circle, radius", v.R)
+                case fmt.Stringer:
+                    fmt.Println("prints as", v)
+                }
+            }
+        }
+    exercise:
+      prompt: |
+        Define an interface:
+
+        ```go
+        type Notifier interface {
+            Notify(msg string) string
+        }
+        ```
+
+        and three types that satisfy it:
+
+        - `EmailNotifier{Address string}` → `email to ADDRESS: MSG`
+        - `SMSNotifier{Number string}` → `sms to NUMBER: MSG` — but messages longer than 20 characters are cut to 17 characters plus `...`
+        - `MultiNotifier{Targets []Notifier}` → each target's result joined with `" | "`
+
+        Also give `EmailNotifier` a `String() string` method returning `<ADDRESS>`, and write `func Describe(n Notifier) string` using a type switch: `email`, `sms`, `multi (N targets)`, or `unknown`.
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Notifiers
+          code: |
+            e := EmailNotifier{Address: "ada@x.org"}
+            s := SMSNotifier{Number: "555"}
+            verify(e.Notify("hi") == "email to ada@x.org: hi", "email format")
+            verify(s.Notify("short") == "sms to 555: short", "short SMS")
+            verify(s.Notify("this message is far too long") == "sms to 555: this message is f...", "long SMS is cut: "+s.Notify("this message is far too long"))
+            m := MultiNotifier{Targets: []Notifier{e, s}}
+            verify(m.Notify("go") == "email to ada@x.org: go | sms to 555: go", "multi joins results")
+        - type: test
+          name: Stringer and Describe
+          code: |
+            verify(fmt.Sprint(EmailNotifier{Address: "a@b"}) == "<a@b>", "EmailNotifier prints as <address>")
+            m := MultiNotifier{Targets: []Notifier{SMSNotifier{}, SMSNotifier{}}}
+            verify(Describe(EmailNotifier{}) == "email" && Describe(SMSNotifier{}) == "sms" && Describe(m) == "multi (2 targets)", "type switch descriptions")
+      hints:
+        - "Each type just needs a method `func (e EmailNotifier) Notify(msg string) string`. No `implements` needed."
+        - "MultiNotifier: collect `t.Notify(msg)` for each target into a slice and `strings.Join(parts, \" | \")`."
+      solution: |
+        package main
+
+        import (
+            "fmt"
+            "strings"
+        )
+
+        type Notifier interface {
+            Notify(msg string) string
+        }
+
+        type EmailNotifier struct{ Address string }
+        type SMSNotifier struct{ Number string }
+        type MultiNotifier struct{ Targets []Notifier }
+
+        func (e EmailNotifier) Notify(msg string) string { return "email to " + e.Address + ": " + msg }
+        func (e EmailNotifier) String() string           { return "<" + e.Address + ">" }
+
+        func (s SMSNotifier) Notify(msg string) string {
+            if len(msg) > 20 {
+                msg = msg[:17] + "..."
+            }
+            return "sms to " + s.Number + ": " + msg
+        }
+
+        func (m MultiNotifier) Notify(msg string) string {
+            parts := make([]string, 0, len(m.Targets))
+            for _, t := range m.Targets {
+                parts = append(parts, t.Notify(msg))
+            }
+            return strings.Join(parts, " | ")
+        }
+
+        func Describe(n Notifier) string {
+            switch v := n.(type) {
+            case EmailNotifier:
+                return "email"
+            case SMSNotifier:
+                return "sms"
+            case MultiNotifier:
+                return fmt.Sprintf("multi (%d targets)", len(v.Targets))
+            default:
+                return "unknown"
+            }
+        }
+
+        func main() {
+            fmt.Println(EmailNotifier{Address: "me@x.org"}.Notify("hello"))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "fmt"
+              "strings"
+          )
+
+          type Notifier interface{ Notify(msg string) string }
+          type EmailNotifier struct{ Address string }
+          type SMSNotifier struct{ Number string }
+          type MultiNotifier struct{ Targets []Notifier }
+
+          func (e EmailNotifier) Notify(msg string) string { return "email to " + e.Address + ": " + msg }
+          func (s SMSNotifier) Notify(msg string) string   { return "sms to " + s.Number + ": " + msg }
+          func (m MultiNotifier) Notify(msg string) string {
+              p := []string{}
+              for _, t := range m.Targets {
+                  p = append(p, t.Notify(msg))
+              }
+              return strings.Join(p, ", ")
+          }
+          func Describe(n Notifier) string { return "unknown" }
+          func main() { fmt.Println() }
+
+  - id: go-embedding
+    kind: lesson
+    title: Embedding and composition
+    objective: Reuse behaviour by embedding structs instead of inheritance.
+    minutes: 12
+    body: |
+      Go has no inheritance. Instead, a struct can **embed** another type, and the embedded type's fields and methods are **promoted** to the outer struct:
+
+      ```go
+      type Timestamps struct {
+          Created, Updated string
+      }
+
+      func (t *Timestamps) Touch(now string) { t.Updated = now }
+
+      type Post struct {
+          Timestamps          // embedded: no field name
+          Title string
+      }
+
+      p := Post{Title: "Hello"}
+      p.Touch("2024-05-01")     // promoted method
+      fmt.Println(p.Updated)    // promoted field
+      ```
+
+      Embedding is **composition**: a `Post` *has* `Timestamps`, and gains its methods. If `Timestamps` satisfies an interface, so does `Post`.
+
+      If the outer type defines a method with the same name, it **shadows** the embedded one; you can still call the inner version explicitly: `p.Timestamps.Touch(...)`.
+    example:
+      code: |
+        package main
+
+        import "fmt"
+
+        type Logger struct{ lines []string }
+
+        func (l *Logger) Log(msg string) { l.lines = append(l.lines, msg) }
+
+        type Service struct {
+            *Logger
+            Name string
+        }
+
+        func (s Service) Start() {
+            s.Log(s.Name + " starting")
+            s.Log(s.Name + " ready")
+        }
+
+        func main() {
+            log := &Logger{}
+            api := Service{Logger: log, Name: "api"}
+            db := Service{Logger: log, Name: "db"}
+            api.Start()
+            db.Start()
+            for _, line := range log.lines {
+                fmt.Println(line)
+            }
+        }
+    exercise:
+      prompt: |
+        Define:
+
+        - `type Inventory struct { counts map[string]int }` with pointer methods `Add(item string, n int)` (create the map lazily if nil) and `Count(item string) int`
+        - `type Shop struct { Inventory; Name string }` — embeds `Inventory`
+        - a method on Shop: `func (s *Shop) Sell(item string, n int) bool` — returns false (and changes nothing) if there aren't enough; otherwise reduces the count
+
+        Selling must use the promoted `Count` method.
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Promoted methods
+          code: |
+            s := &Shop{Name: "Corner"}
+            s.Add("apple", 5)
+            s.Add("apple", 2)
+            verify(s.Count("apple") == 7 && s.Count("pear") == 0, "Add and Count are promoted from Inventory")
+            verify(s.Sell("apple", 3) && s.Count("apple") == 4, "selling 3 leaves 4")
+            verify(!s.Sell("apple", 10) && s.Count("apple") == 4, "overselling fails and changes nothing")
+            verify(s.Inventory.Count("apple") == 4, "the embedded Inventory is the same data")
+      hints:
+        - "`func (inv *Inventory) Add(item string, n int) { if inv.counts == nil { inv.counts = map[string]int{} }; inv.counts[item] += n }`"
+        - "Sell: `if s.Count(item) < n { return false }; s.counts[item] -= n; return true` — `s.counts` is promoted too."
+      solution: |
+        package main
+
+        import "fmt"
+
+        type Inventory struct {
+            counts map[string]int
+        }
+
+        func (inv *Inventory) Add(item string, n int) {
+            if inv.counts == nil {
+                inv.counts = map[string]int{}
+            }
+            inv.counts[item] += n
+        }
+
+        func (inv *Inventory) Count(item string) int {
+            return inv.counts[item]
+        }
+
+        type Shop struct {
+            Inventory
+            Name string
+        }
+
+        func (s *Shop) Sell(item string, n int) bool {
+            if s.Count(item) < n {
+                return false
+            }
+            s.counts[item] -= n
+            return true
+        }
+
+        func main() {
+            s := &Shop{Name: "Corner"}
+            s.Add("tea", 2)
+            fmt.Println(s.Sell("tea", 1), s.Count("tea"))
+        }
+      wrong:
+        - |
+          package main
+
+          import "fmt"
+
+          type Inventory struct{ counts map[string]int }
+
+          func (inv *Inventory) Add(item string, n int) {
+              if inv.counts == nil {
+                  inv.counts = map[string]int{}
+              }
+              inv.counts[item] += n
+          }
+          func (inv *Inventory) Count(item string) int { return inv.counts[item] }
+
+          type Shop struct {
+              Inventory
+              Name string
+          }
+
+          func (s *Shop) Sell(item string, n int) bool {
+              s.counts[item] -= n
+              return true
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-quiz-types
+    kind: quiz
+    title: "Quiz: structs and interfaces"
+    objective: Check your understanding of Go's type system.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How does a type declare that it implements an interface?"
+        choices: ["With the implements keyword", "It doesn't — having the methods is enough", "By embedding the interface", "With a type assertion"]
+        answer: 1
+        explain: "Interfaces are satisfied implicitly."
+      - q: "When should a method use a pointer receiver?"
+        choices: ["Never", "When it needs to modify the receiver, or the struct is large", "Only for interfaces", "Always for strings"]
+        answer: 1
+        explain: "Value receivers work on a copy."
+      - q: "What does `fmt.Println(x)` use if x has a `String() string` method?"
+        choices: ["Nothing special", "It calls String() to format x", "It prints the type name", "It panics"]
+        answer: 1
+        explain: "That's the fmt.Stringer interface."
+      - q: "What does embedding a struct give the outer struct?"
+        choices: ["A copy of the code", "The embedded type's fields and methods, promoted", "Inheritance with virtual methods", "Nothing"]
+        answer: 1
+        explain: "It's composition with promotion, not inheritance."
+      - q: "What happens when you pass a struct (not a pointer) to a function that changes its field?"
+        choices: ["The caller's struct changes", "Only the function's copy changes", "Compile error", "Panic"]
+        answer: 1
+        explain: "Structs are values and are copied."

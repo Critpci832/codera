@@ -1,0 +1,425 @@
+id: go-errors-generics
+title: Error handling and generics
+level: advanced
+summary: Custom error types, wrapping with %w, errors.Is and errors.As, sentinel errors, and generic functions and types.
+lessons:
+  - id: go-custom-errors
+    kind: lesson
+    title: Wrapping and inspecting errors
+    objective: Create sentinel and custom errors, wrap them, and inspect them with errors.Is and errors.As.
+    minutes: 16
+    body: |
+      **Sentinel errors** are package-level values callers can compare against:
+
+      ```go
+      var ErrNotFound = errors.New("not found")
+      ```
+
+      **Custom error types** carry extra information — any type with an `Error() string` method is an `error`:
+
+      ```go
+      type ValidationError struct {
+          Field string
+      }
+      func (e *ValidationError) Error() string { return e.Field + " is invalid" }
+      ```
+
+      **Wrapping** adds context while keeping the original error inside:
+
+      ```go
+      return fmt.Errorf("loading user %d: %w", id, ErrNotFound)
+      ```
+
+      Callers inspect wrapped errors with:
+
+      ```go
+      if errors.Is(err, ErrNotFound) { ... }          // is ErrNotFound anywhere in the chain?
+
+      var ve *ValidationError
+      if errors.As(err, &ve) {                         // is there a *ValidationError in the chain?
+          fmt.Println("bad field:", ve.Field)
+      }
+      ```
+
+      Don't compare error *strings* — use `errors.Is` and `errors.As`, which keep working when messages change or context is added.
+    example:
+      code: |
+        package main
+
+        import (
+            "errors"
+            "fmt"
+        )
+
+        var ErrNotFound = errors.New("not found")
+
+        type RateLimitError struct{ RetryAfter int }
+
+        func (e *RateLimitError) Error() string { return fmt.Sprintf("rate limited, retry in %ds", e.RetryAfter) }
+
+        func fetch(id int) error {
+            switch id {
+            case 1:
+                return nil
+            case 2:
+                return fmt.Errorf("fetch %d: %w", id, ErrNotFound)
+            default:
+                return fmt.Errorf("fetch %d: %w", id, &RateLimitError{RetryAfter: 30})
+            }
+        }
+
+        func main() {
+            for _, id := range []int{1, 2, 3} {
+                err := fetch(id)
+                var rl *RateLimitError
+                switch {
+                case err == nil:
+                    fmt.Println(id, "ok")
+                case errors.Is(err, ErrNotFound):
+                    fmt.Println(id, "missing:", err)
+                case errors.As(err, &rl):
+                    fmt.Println(id, "wait", rl.RetryAfter, "seconds")
+                }
+            }
+        }
+    exercise:
+      prompt: |
+        Write a small user store:
+
+        - `var ErrNotFound = errors.New("user not found")`
+        - `type ValidationError struct { Field, Reason string }` with `Error()` returning `FIELD: REASON` (pointer receiver)
+        - `type Store struct { users map[string]int }` with `NewStore() *Store`
+        - `func (s *Store) Add(name string, age int) error` — returns `&ValidationError{"name", "empty"}` for an empty name and `&ValidationError{"age", "out of range"}` for ages outside 0–150
+        - `func (s *Store) Age(name string) (int, error)` — wraps ErrNotFound with context: `fmt.Errorf("age of %s: %w", name, ErrNotFound)`
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Validation errors
+          code: |
+            s := NewStore()
+            verify(s.Add("ada", 36) == nil, "a valid user is added")
+            err := s.Add("bo", 200)
+            var ve *ValidationError
+            verify(errors.As(err, &ve) && ve.Field == "age", "an invalid age gives a *ValidationError for the age field")
+            verify(err != nil && err.Error() == "age: out of range", "the message is FIELD: REASON, got "+fmt.Sprint(err))
+            err = s.Add("", 20)
+            verify(errors.As(err, &ve) && ve.Field == "name", "an empty name gives a *ValidationError for the name field")
+        - type: test
+          name: Wrapped not-found errors
+          code: |
+            s := NewStore()
+            s.Add("ada", 36)
+            age, err := s.Age("ada")
+            verify(err == nil && age == 36, "Age finds ada")
+            _, err = s.Age("zed")
+            verify(errors.Is(err, ErrNotFound), "a missing user's error wraps ErrNotFound")
+            verify(err != nil && strings.Contains(err.Error(), "zed"), "the error message mentions the name")
+      hints:
+        - "`func (e *ValidationError) Error() string { return e.Field + \": \" + e.Reason }` — and return it as `&ValidationError{Field: \"age\", Reason: \"out of range\"}`."
+        - "In Age: `if age, ok := s.users[name]; ok { return age, nil }` then `return 0, fmt.Errorf(\"age of %s: %w\", name, ErrNotFound)`."
+      solution: |
+        package main
+
+        import (
+            "errors"
+            "fmt"
+        )
+
+        var ErrNotFound = errors.New("user not found")
+
+        type ValidationError struct {
+            Field, Reason string
+        }
+
+        func (e *ValidationError) Error() string { return e.Field + ": " + e.Reason }
+
+        type Store struct {
+            users map[string]int
+        }
+
+        func NewStore() *Store { return &Store{users: map[string]int{}} }
+
+        func (s *Store) Add(name string, age int) error {
+            if name == "" {
+                return &ValidationError{Field: "name", Reason: "empty"}
+            }
+            if age < 0 || age > 150 {
+                return &ValidationError{Field: "age", Reason: "out of range"}
+            }
+            s.users[name] = age
+            return nil
+        }
+
+        func (s *Store) Age(name string) (int, error) {
+            if age, ok := s.users[name]; ok {
+                return age, nil
+            }
+            return 0, fmt.Errorf("age of %s: %w", name, ErrNotFound)
+        }
+
+        func main() {
+            s := NewStore()
+            _, err := s.Age("x")
+            fmt.Println(err, errors.Is(err, ErrNotFound))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "errors"
+              "fmt"
+          )
+
+          var ErrNotFound = errors.New("user not found")
+
+          type ValidationError struct{ Field, Reason string }
+
+          func (e *ValidationError) Error() string { return e.Field + ": " + e.Reason }
+
+          type Store struct{ users map[string]int }
+
+          func NewStore() *Store { return &Store{users: map[string]int{}} }
+
+          func (s *Store) Add(name string, age int) error {
+              if name == "" || age < 0 || age > 150 {
+                  return errors.New("invalid user")
+              }
+              s.users[name] = age
+              return nil
+          }
+
+          func (s *Store) Age(name string) (int, error) {
+              if a, ok := s.users[name]; ok {
+                  return a, nil
+              }
+              return 0, fmt.Errorf("age of %s: %v", name, ErrNotFound)
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-generics
+    kind: lesson
+    title: Generics
+    objective: Write functions and types with type parameters and constraints.
+    minutes: 16
+    body: |
+      **Type parameters** (Go 1.18+) let one function work for many types:
+
+      ```go
+      func Map[T, U any](xs []T, f func(T) U) []U {
+          out := make([]U, 0, len(xs))
+          for _, x := range xs {
+              out = append(out, f(x))
+          }
+          return out
+      }
+
+      lengths := Map([]string{"go", "gopher"}, func(s string) int { return len(s) })
+      ```
+
+      **Constraints** say what operations the type must support:
+
+      - `any` — anything (no operations except assigning and passing)
+      - `comparable` — supports `==` (needed for map keys)
+      - `cmp.Ordered` — supports `<`, `>` (numbers and strings)
+      - your own: `type Number interface { ~int | ~float64 }`
+
+      ```go
+      func Max[T cmp.Ordered](xs []T) T { ... }
+      func Sum[T Number](xs []T) T { ... }
+      ```
+
+      Generic **types**:
+
+      ```go
+      type Set[T comparable] struct{ m map[T]struct{} }
+      ```
+
+      Use generics for containers and algorithms that are genuinely type-independent; plain interfaces are still the right tool for behaviour.
+    example:
+      code: |
+        package main
+
+        import (
+            "cmp"
+            "fmt"
+        )
+
+        type Number interface {
+            ~int | ~int64 | ~float64
+        }
+
+        func Sum[T Number](xs []T) T {
+            var total T
+            for _, x := range xs {
+                total += x
+            }
+            return total
+        }
+
+        func MaxOf[T cmp.Ordered](xs []T) (T, bool) {
+            var zero T
+            if len(xs) == 0 {
+                return zero, false
+            }
+            best := xs[0]
+            for _, x := range xs[1:] {
+                if x > best {
+                    best = x
+                }
+            }
+            return best, true
+        }
+
+        func main() {
+            fmt.Println(Sum([]int{1, 2, 3}), Sum([]float64{0.5, 0.25}))
+            fmt.Println(MaxOf([]string{"pear", "apple", "zucchini"}))
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `func Filter[T any](xs []T, keep func(T) bool) []T`
+        - `func GroupBy[T any, K comparable](xs []T, key func(T) K) map[K][]T`
+        - a generic `type Set[T comparable] struct { items map[T]struct{} }` with `func NewSet[T comparable](values ...T) *Set[T]`, and methods `Add(v T)`, `Has(v T) bool`, `Len() int`
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Filter and GroupBy
+          code: |
+            evens := Filter([]int{1, 2, 3, 4}, func(n int) bool { return n%2 == 0 })
+            verify(fmt.Sprint(evens) == "[2 4]", "Filter keeps the evens")
+            long := Filter([]string{"go", "gopher", "rust"}, func(s string) bool { return len(s) > 3 })
+            verify(fmt.Sprint(long) == "[gopher rust]", "Filter works for strings")
+            g := GroupBy([]string{"apple", "avocado", "banana"}, func(s string) byte { return s[0] })
+            verify(len(g) == 2 && fmt.Sprint(g['a']) == "[apple avocado]", "GroupBy first letter")
+        - type: test
+          name: Set
+          code: |
+            s := NewSet(1, 2, 2, 3)
+            verify(s.Len() == 3 && s.Has(2) && !s.Has(9), "NewSet removes duplicates")
+            s.Add(9)
+            verify(s.Has(9) && s.Len() == 4, "Add adds a value")
+            words := NewSet[string]()
+            words.Add("go")
+            verify(words.Len() == 1, "works for strings, starting empty")
+      hints:
+        - "GroupBy: `out := map[K][]T{}; for _, x := range xs { k := key(x); out[k] = append(out[k], x) }`"
+        - "Set: `func NewSet[T comparable](values ...T) *Set[T] { s := &Set[T]{items: map[T]struct{}{}}; for _, v := range values { s.Add(v) }; return s }`"
+      solution: |
+        package main
+
+        import "fmt"
+
+        func Filter[T any](xs []T, keep func(T) bool) []T {
+            var out []T
+            for _, x := range xs {
+                if keep(x) {
+                    out = append(out, x)
+                }
+            }
+            return out
+        }
+
+        func GroupBy[T any, K comparable](xs []T, key func(T) K) map[K][]T {
+            out := map[K][]T{}
+            for _, x := range xs {
+                k := key(x)
+                out[k] = append(out[k], x)
+            }
+            return out
+        }
+
+        type Set[T comparable] struct {
+            items map[T]struct{}
+        }
+
+        func NewSet[T comparable](values ...T) *Set[T] {
+            s := &Set[T]{items: map[T]struct{}{}}
+            for _, v := range values {
+                s.Add(v)
+            }
+            return s
+        }
+
+        func (s *Set[T]) Add(v T)      { s.items[v] = struct{}{} }
+        func (s *Set[T]) Has(v T) bool { _, ok := s.items[v]; return ok }
+        func (s *Set[T]) Len() int     { return len(s.items) }
+
+        func main() {
+            fmt.Println(NewSet("a", "b", "a").Len())
+        }
+      wrong:
+        - |
+          package main
+
+          import "fmt"
+
+          func Filter[T any](xs []T, keep func(T) bool) []T { return xs }
+
+          func GroupBy[T any, K comparable](xs []T, key func(T) K) map[K][]T {
+              out := map[K][]T{}
+              for _, x := range xs {
+                  out[key(x)] = []T{x}
+              }
+              return out
+          }
+
+          type Set[T comparable] struct{ items []T }
+
+          func NewSet[T comparable](values ...T) *Set[T] { return &Set[T]{items: values} }
+          func (s *Set[T]) Add(v T)                        { s.items = append(s.items, v) }
+          func (s *Set[T]) Has(v T) bool {
+              for _, x := range s.items {
+                  if x == v {
+                      return true
+                  }
+              }
+              return false
+          }
+          func (s *Set[T]) Len() int { return len(s.items) }
+
+          func main() { fmt.Println() }
+
+  - id: go-quiz-advanced
+    kind: quiz
+    title: "Quiz: errors and generics"
+    objective: Check your understanding of error inspection and generics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `errors.Is(err, ErrNotFound)` check?"
+        choices: ["Whether err's message contains \"not found\"", "Whether ErrNotFound appears anywhere in err's wrap chain", "Whether err is nil", "Whether err has the same type"]
+        answer: 1
+        explain: "Is unwraps errors created with %w."
+      - q: "Which fmt verb wraps an error so it can be unwrapped later?"
+        choices: ["%v", "%s", "%w", "%e"]
+        answer: 2
+        explain: "%v only copies the message."
+      - q: "What constraint allows using a type as a map key?"
+        choices: ["any", "comparable", "cmp.Ordered", "Number"]
+        answer: 1
+        explain: "Map keys must support ==."
+      - q: "What does `errors.As(err, &target)` do?"
+        choices: ["Converts any error to target", "Finds an error of target's type in the chain and assigns it to target", "Compares messages", "Wraps err"]
+        answer: 1
+        explain: "Use it to get at a custom error's fields."
+      - q: "Which constraint lets you use `<` on type T?"
+        choices: ["any", "comparable", "cmp.Ordered", "error"]
+        answer: 2
+        explain: "Ordered covers numbers and strings."

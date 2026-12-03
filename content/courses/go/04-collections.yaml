@@ -1,0 +1,528 @@
+id: go-collections
+title: Slices and maps
+level: intermediate
+summary: Arrays and slices, append, slicing and capacity, maps, sorting, and the slices and maps packages.
+lessons:
+  - id: go-slices
+    kind: lesson
+    title: Slices
+    objective: Create, grow and slice slices, and understand that they share memory.
+    minutes: 16
+    body: |
+      An **array** has a fixed length that's part of its type (`[3]int`). In practice you almost always use **slices** — flexible views onto arrays:
+
+      ```go
+      nums := []int{3, 1, 4}          // slice literal
+      nums = append(nums, 1, 5)        // append returns the (possibly new) slice — always reassign
+      len(nums)                        // 5
+      nums[0]                          // 3
+      part := nums[1:3]                // elements 1 and 2: [1 4]
+      empty := make([]int, 0, 10)      // length 0, room for 10 before reallocating
+      ```
+
+      A slice is a small header — pointer, length, capacity — so **slicing doesn't copy**. Two slices can share the same underlying array:
+
+      ```go
+      a := []int{1, 2, 3}
+      b := a[:2]
+      b[0] = 99          // a is now [99 2 3] too!
+      ```
+
+      Use `copy(dst, src)` or `slices.Clone(s)` when you need an independent copy.
+
+      The `slices` package (Go 1.21+) has helpers: `slices.Contains`, `slices.Index`, `slices.Sort`, `slices.Reverse`, `slices.Max`.
+
+      A `nil` slice has length 0 and works fine with `len`, `range` and `append`.
+    example:
+      code: |
+        package main
+
+        import (
+            "fmt"
+            "slices"
+        )
+
+        func main() {
+            var scores []int
+            for _, s := range []int{72, 95, 64, 88} {
+                scores = append(scores, s)
+            }
+            fmt.Println(scores, len(scores), cap(scores))
+
+            top := slices.Clone(scores)
+            slices.Sort(top)
+            slices.Reverse(top)
+            fmt.Println("top two:", top[:2], "original:", scores)
+
+            view := scores[1:3]
+            view[0] = 100
+            fmt.Println("after editing the view:", scores)
+            fmt.Println(slices.Contains(scores, 88), slices.Index(scores, 64))
+        }
+    terms:
+      - { term: slice, meaning: "A variable-length view onto an underlying array: pointer, length and capacity." }
+      - { term: capacity, meaning: "How many elements fit before append must allocate a new array." }
+    mistakes:
+      - { mistake: "append(nums, 5) without assigning the result", fix: "append may return a new slice. Always write nums = append(nums, 5)." }
+      - { mistake: "Expecting b := a[1:3] to be a copy", fix: "It shares memory with a. Use slices.Clone or copy for an independent slice." }
+    exercise:
+      prompt: |
+        Write:
+
+        - `func RemoveAt(xs []int, i int) []int` — returns a **new** slice without element `i`; the original must not change; an out-of-range `i` returns a copy unchanged
+        - `func Chunk(xs []int, size int) [][]int` — splits into chunks of at most `size`
+        - `func Dedupe(xs []string) []string` — removes repeats, keeping the first occurrence and the order
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: RemoveAt
+          code: |
+            orig := []int{10, 20, 30, 40}
+            r := RemoveAt(orig, 1)
+            verify(fmt.Sprint(r) == "[10 30 40]", "RemoveAt(.., 1) gives [10 30 40], got "+fmt.Sprint(r))
+            verify(fmt.Sprint(orig) == "[10 20 30 40]", "the original must not change, got "+fmt.Sprint(orig))
+            verify(fmt.Sprint(RemoveAt(orig, 9)) == "[10 20 30 40]", "an out-of-range index returns an unchanged copy")
+        - type: test
+          name: Chunk and Dedupe
+          code: |
+            verify(fmt.Sprint(Chunk([]int{1, 2, 3, 4, 5}, 2)) == "[[1 2] [3 4] [5]]", "Chunk by 2")
+            verify(len(Chunk(nil, 3)) == 0, "chunking nothing gives no chunks")
+            verify(fmt.Sprint(Dedupe([]string{"a", "b", "a", "c", "b"})) == "[a b c]", "Dedupe keeps the first of each")
+      hints:
+        - "RemoveAt: `out := make([]int, 0, len(xs)); out = append(out, xs[:i]...); out = append(out, xs[i+1:]...)` — appending into a fresh slice avoids changing the original."
+        - "Dedupe: use a `map[string]bool` of seen values."
+      solution: |
+        package main
+
+        import "fmt"
+
+        func RemoveAt(xs []int, i int) []int {
+            out := make([]int, 0, len(xs))
+            if i < 0 || i >= len(xs) {
+                return append(out, xs...)
+            }
+            out = append(out, xs[:i]...)
+            return append(out, xs[i+1:]...)
+        }
+
+        func Chunk(xs []int, size int) [][]int {
+            var chunks [][]int
+            for start := 0; start < len(xs); start += size {
+                end := min(start+size, len(xs))
+                chunks = append(chunks, xs[start:end])
+            }
+            return chunks
+        }
+
+        func Dedupe(xs []string) []string {
+            seen := map[string]bool{}
+            var out []string
+            for _, x := range xs {
+                if !seen[x] {
+                    seen[x] = true
+                    out = append(out, x)
+                }
+            }
+            return out
+        }
+
+        func main() {
+            fmt.Println(Chunk([]int{1, 2, 3}, 2))
+        }
+      wrong:
+        - |
+          package main
+
+          import "fmt"
+
+          func RemoveAt(xs []int, i int) []int {
+              if i < 0 || i >= len(xs) {
+                  return xs
+              }
+              return append(xs[:i], xs[i+1:]...)
+          }
+
+          func Chunk(xs []int, size int) [][]int {
+              var c [][]int
+              for s := 0; s < len(xs); s += size {
+                  c = append(c, xs[s:min(s+size, len(xs))])
+              }
+              return c
+          }
+
+          func Dedupe(xs []string) []string { return xs }
+
+          func main() { fmt.Println() }
+
+  - id: go-maps
+    kind: lesson
+    title: Maps
+    objective: Store and look up key–value pairs with maps.
+    minutes: 15
+    body: |
+      ```go
+      ages := map[string]int{"ada": 36, "bo": 19}
+      ages["cy"] = 52                 // add or update
+      delete(ages, "bo")
+      fmt.Println(len(ages))
+
+      age := ages["zed"]              // missing key → the zero value, 0
+      age, ok := ages["zed"]          // "comma ok": ok is false if missing
+      if age, ok := ages["ada"]; ok { ... }
+      ```
+
+      Counting with a map is effortless because missing keys read as zero:
+
+      ```go
+      counts := map[string]int{}
+      for _, w := range words {
+          counts[w]++
+      }
+      ```
+
+      Create maps with a literal or `make(map[K]V)`. Writing to a `nil` map panics, so always initialise it.
+
+      **Map iteration order is random** — deliberately. For stable output, collect the keys, sort them, then loop:
+
+      ```go
+      keys := slices.Sorted(maps.Keys(counts))     // Go 1.23+
+      for _, k := range keys { fmt.Println(k, counts[k]) }
+      ```
+
+      Map values aren't addressable: to change a field of a struct stored in a map, read it, change it, and store it back (or store pointers).
+    example:
+      code: |
+        package main
+
+        import (
+            "fmt"
+            "maps"
+            "slices"
+            "strings"
+        )
+
+        func main() {
+            text := "the cat and the hat and the bat"
+            counts := map[string]int{}
+            for _, w := range strings.Fields(text) {
+                counts[w]++
+            }
+            for _, w := range slices.Sorted(maps.Keys(counts)) {
+                fmt.Printf("%-4s %d\n", w, counts[w])
+            }
+            if n, ok := counts["dog"]; !ok {
+                fmt.Println("no dog (n is", n, ")")
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `func WordFreq(text string) map[string]int` — lower-cased words (split with `strings.Fields`), with `.,!?` trimmed from both ends; empty words skipped
+        - `func TopN(freq map[string]int, n int) []string` — the `n` most frequent words, highest first, ties alphabetical
+        - `func Invert(m map[string]string) (map[string]string, bool)` — swaps keys and values; returns `false` (and `nil`) if two keys share a value
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: WordFreq and TopN
+          code: |
+            f := WordFreq("The cat. The DOG, the cat!")
+            verify(f["the"] == 3 && f["cat"] == 2 && f["dog"] == 1 && len(f) == 3, "the x3, cat x2, dog x1")
+            verify(fmt.Sprint(TopN(f, 2)) == "[the cat]", "top 2 is the, cat; got "+fmt.Sprint(TopN(f, 2)))
+            verify(fmt.Sprint(TopN(map[string]int{"b": 1, "a": 1, "c": 2}, 3)) == "[c a b]", "ties are alphabetical")
+        - type: test
+          name: Invert
+          code: |
+            inv, ok := Invert(map[string]string{"one": "1", "two": "2"})
+            verify(ok && inv["1"] == "one" && inv["2"] == "two", "keys and values are swapped")
+            _, ok = Invert(map[string]string{"a": "x", "b": "x"})
+            verify(!ok, "duplicate values can't be inverted")
+      hints:
+        - "Trim with `strings.Trim(w, \".,!?\")`."
+        - "TopN: collect the keys into a slice and sort with `sort.Slice(keys, func(i, j int) bool { ... })`, comparing counts first, then the words."
+      solution: |
+        package main
+
+        import (
+            "fmt"
+            "sort"
+            "strings"
+        )
+
+        func WordFreq(text string) map[string]int {
+            freq := map[string]int{}
+            for _, w := range strings.Fields(strings.ToLower(text)) {
+                w = strings.Trim(w, ".,!?")
+                if w != "" {
+                    freq[w]++
+                }
+            }
+            return freq
+        }
+
+        func TopN(freq map[string]int, n int) []string {
+            keys := make([]string, 0, len(freq))
+            for k := range freq {
+                keys = append(keys, k)
+            }
+            sort.Slice(keys, func(i, j int) bool {
+                if freq[keys[i]] != freq[keys[j]] {
+                    return freq[keys[i]] > freq[keys[j]]
+                }
+                return keys[i] < keys[j]
+            })
+            if len(keys) > n {
+                keys = keys[:n]
+            }
+            return keys
+        }
+
+        func Invert(m map[string]string) (map[string]string, bool) {
+            out := make(map[string]string, len(m))
+            for k, v := range m {
+                if _, exists := out[v]; exists {
+                    return nil, false
+                }
+                out[v] = k
+            }
+            return out, true
+        }
+
+        func main() {
+            fmt.Println(TopN(WordFreq("a b a"), 1))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "fmt"
+              "sort"
+              "strings"
+          )
+
+          func WordFreq(text string) map[string]int {
+              f := map[string]int{}
+              for _, w := range strings.Fields(text) {
+                  f[w]++
+              }
+              return f
+          }
+
+          func TopN(freq map[string]int, n int) []string {
+              keys := []string{}
+              for k := range freq {
+                  keys = append(keys, k)
+              }
+              sort.Slice(keys, func(i, j int) bool { return freq[keys[i]] > freq[keys[j]] })
+              return keys[:min(n, len(keys))]
+          }
+
+          func Invert(m map[string]string) (map[string]string, bool) {
+              out := map[string]string{}
+              for k, v := range m {
+                  out[v] = k
+              }
+              return out, true
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-predict-slices
+    kind: predict
+    title: "Predict: slices share memory"
+    objective: Trace how slicing and append interact.
+    minutes: 7
+    body: This is one of Go's most famous gotchas. Predict each line carefully.
+    predict:
+      code: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            a := []int{1, 2, 3, 4}
+            b := a[1:3]
+            b[0] = 20
+            fmt.Println(a, b, len(b), cap(b))
+
+            b = append(b, 30)
+            fmt.Println(a)
+
+            c := make([]int, 0, 2)
+            c = append(c, 1, 2)
+            d := append(c, 3)
+            d[0] = 99
+            fmt.Println(c, d)
+
+            var m map[string]int
+            fmt.Println(m["x"], len(m))
+        }
+      explain: |
+        - `b` views elements 1–2 of `a`; changing `b[0]` changes `a[1]`: **[1 20 3 4] [20 3] 2 3** (capacity runs to the end of `a`).
+        - `b` still has spare capacity, so `append` writes into `a[3]`: **[1 20 3 30]**.
+        - `c` is full (len 2, cap 2), so appending allocates a **new** array for `d`; changing `d` doesn't affect `c`: **[1 2] [99 2 3]**.
+        - Reading a nil map is fine and gives zero values: **0 0** (writing to it would panic).
+
+  - id: go-inventory
+    kind: challenge
+    title: "Challenge: inventory report"
+    objective: Combine maps, slices, sorting and formatted output.
+    minutes: 16
+    body: Read data, aggregate it in a map, then sort the keys for predictable output.
+    exercise:
+      prompt: |
+        Read lines `CATEGORY ITEM QTY PRICE` until the input ends (skip invalid lines). Print one line per category in alphabetical order:
+
+        ```
+        fruit: 3 items, 27 units, 19.50
+        tools: 1 items, 2 units, 25.00
+        ```
+
+        (items = number of lines, units = total quantity, last column = total value qty × price, 2 decimals). Finish with `total: 44.50`.
+      starter: |
+        package main
+
+        import (
+            "bufio"
+            "fmt"
+            "os"
+        )
+
+        func main() {
+            sc := bufio.NewScanner(os.Stdin)
+            for sc.Scan() {
+                fmt.Println(sc.Text())
+            }
+        }
+      checks:
+        - { type: output, name: Two categories, stdin: "fruit apple 10 0.5\ntools hammer 2 12.5\nfruit pear 12 1\nbad line\nfruit fig 5 0.5\n", expect: "fruit: 3 items, 27 units, 19.50\ntools: 1 items, 2 units, 25.00\ntotal: 44.50" }
+        - { type: output, name: Nothing valid, stdin: "x\n", expect: "total: 0.00" }
+      hints:
+        - "Keep a `type stats struct { items, units int; value float64 }` in a `map[string]*stats` (pointers let you update in place)."
+        - "Collect the category names, `sort.Strings(names)`, then print each."
+      solution: |
+        package main
+
+        import (
+            "bufio"
+            "fmt"
+            "os"
+            "sort"
+            "strconv"
+            "strings"
+        )
+
+        type stats struct {
+            items, units int
+            value        float64
+        }
+
+        func main() {
+            sc := bufio.NewScanner(os.Stdin)
+            cats := map[string]*stats{}
+            total := 0.0
+            for sc.Scan() {
+                f := strings.Fields(sc.Text())
+                if len(f) != 4 {
+                    continue
+                }
+                qty, err1 := strconv.Atoi(f[2])
+                price, err2 := strconv.ParseFloat(f[3], 64)
+                if err1 != nil || err2 != nil {
+                    continue
+                }
+                s, ok := cats[f[0]]
+                if !ok {
+                    s = &stats{}
+                    cats[f[0]] = s
+                }
+                s.items++
+                s.units += qty
+                s.value += float64(qty) * price
+                total += float64(qty) * price
+            }
+            names := make([]string, 0, len(cats))
+            for n := range cats {
+                names = append(names, n)
+            }
+            sort.Strings(names)
+            for _, n := range names {
+                s := cats[n]
+                fmt.Printf("%s: %d items, %d units, %.2f\n", n, s.items, s.units, s.value)
+            }
+            fmt.Printf("total: %.2f\n", total)
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "bufio"
+              "fmt"
+              "os"
+              "strconv"
+              "strings"
+          )
+
+          func main() {
+              sc := bufio.NewScanner(os.Stdin)
+              value := map[string]float64{}
+              total := 0.0
+              for sc.Scan() {
+                  f := strings.Fields(sc.Text())
+                  if len(f) != 4 {
+                      continue
+                  }
+                  q, _ := strconv.Atoi(f[2])
+                  p, _ := strconv.ParseFloat(f[3], 64)
+                  value[f[0]] += float64(q) * p
+                  total += float64(q) * p
+              }
+              for n, v := range value {
+                  fmt.Printf("%s: %.2f\n", n, v)
+              }
+              fmt.Printf("total: %.2f\n", total)
+          }
+
+  - id: go-quiz-collections
+    kind: quiz
+    title: "Quiz: slices and maps"
+    objective: Check your understanding of slices and maps.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Why must you write `s = append(s, x)`?"
+        choices: ["Style only", "append may return a new slice backed by a different array", "append doesn't change anything", "To avoid a panic"]
+        answer: 1
+        explain: "When capacity runs out, append allocates a new array."
+      - q: "What does `v, ok := m[\"k\"]` give for a missing key?"
+        choices: ["A panic", "The zero value and ok == false", "nil and an error", "-1 and false"]
+        answer: 1
+        explain: "That's the comma-ok idiom."
+      - q: "In what order does `range` visit a map's keys?"
+        choices: ["Insertion order", "Sorted order", "Unspecified (randomised) order", "Reverse insertion order"]
+        answer: 2
+        explain: "Sort the keys yourself when order matters."
+      - q: "After `b := a[0:2]` and `b[0] = 5`, what is `a[0]`?"
+        choices: ["Unchanged", "5", "0", "It panics"]
+        answer: 1
+        explain: "Slices share the underlying array."
+      - q: "What happens when you write to a nil map?"
+        choices: ["It creates the map", "It panics", "Nothing", "Compile error"]
+        answer: 1
+        explain: "Initialise maps with a literal or make before writing."

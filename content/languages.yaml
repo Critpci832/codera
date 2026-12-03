@@ -146,22 +146,16 @@
 
 - id: go
   name: Go
-  status: development
-  runtime: null
-  editor: text
   color: "#00ADD8"
   abbr: Go
   tagline: Simple, fast services and command-line tools
-  description: Go favours simplicity, fast compilation and built-in concurrency. The course will emphasise idiomatic error handling and goroutines.
   goodFor: [apps, automation]
-  plannedRuntime: Official Go toolchain zip from go.dev, verified by SHA-256, downloaded on first use.
-  plannedOutline:
-    - { level: beginner, title: Go basics, topics: [packages, fmt, variables and :=, types, for (the only loop), if/switch] }
-    - { level: beginner, title: Functions and collections, topics: [multiple return values, slices, maps, range] }
-    - { level: intermediate, title: Types and errors, topics: [structs, methods, interfaces, error values, errors.Is] }
-    - { level: intermediate, title: Packages and testing, topics: [modules, go test, table-driven tests] }
-    - { level: advanced, title: Concurrency, topics: [goroutines, channels, select, sync.WaitGroup, mutexes] }
-    - { level: advanced, title: "Project: concurrent link checker", topics: [worker pools, context, structured output] }
+  runtime: go
+  editor: go
+  courseId: go
+  status: full
+  runtimeNote: Real Go toolchain (Go 1.27), downloaded once (~80 MB) the first time you run Go code
+  description: "Idiomatic Go: simple syntax, explicit errors, slices and maps, structs, methods and interfaces, generics, goroutines and channels, files and JSON — compiled by the real Go toolchain."
 
 - id: ruby
   name: Ruby

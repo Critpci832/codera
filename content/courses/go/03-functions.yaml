@@ -1,0 +1,612 @@
+id: go-functions
+title: Functions and errors
+level: beginner
+summary: Functions with multiple return values, errors as values, variadic functions, closures, defer and panic.
+lessons:
+  - id: go-func-basics
+    kind: lesson
+    title: Functions and multiple results
+    objective: Write functions that return several values.
+    minutes: 13
+    body: |
+      ```go
+      func add(a, b int) int {          // parameters of the same type can share it
+          return a + b
+      }
+
+      func divmod(a, b int) (int, int) {   // multiple results
+          return a / b, a % b
+      }
+
+      q, r := divmod(17, 5)              // 3, 2
+      _, r = divmod(9, 4)                // ignore one result with _
+      ```
+
+      Results can be **named** — they start at their zero value and a bare `return` returns them. Use this sparingly, for short functions where the names document the results.
+
+      ```go
+      func minMax(xs []int) (min, max int) {
+          min, max = xs[0], xs[0]
+          for _, x := range xs { ... }
+          return
+      }
+      ```
+
+      Capitalised function names (`Add`) are **exported** from the package; lower-case ones (`add`) are private to it.
+    example:
+      code: |
+        package main
+
+        import "fmt"
+
+        func stats(values []float64) (mean, spread float64) {
+            if len(values) == 0 {
+                return 0, 0
+            }
+            lo, hi, sum := values[0], values[0], 0.0
+            for _, v := range values {
+                sum += v
+                lo = min(lo, v)
+                hi = max(hi, v)
+            }
+            return sum / float64(len(values)), hi - lo
+        }
+
+        func main() {
+            m, s := stats([]float64{3, 9, 4, 8})
+            fmt.Printf("mean %.2f, spread %.1f\n", m, s)
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `func SplitName(full string) (first, last string)` — the first word and the remaining words joined by spaces (`"Ada King Lovelace"` → `"Ada"`, `"King Lovelace"`); a single word gives an empty last name
+        - `func MinMax(xs []int) (int, int, bool)` — smallest, largest and `true`; for an empty slice return `0, 0, false`
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: SplitName
+          code: |
+            f, l := SplitName("Ada King Lovelace")
+            verify(f == "Ada" && l == "King Lovelace", "got "+f+" / "+l)
+            f, l = SplitName("Plato")
+            verify(f == "Plato" && l == "", "a single word has no last name")
+        - type: test
+          name: MinMax
+          code: |
+            lo, hi, ok := MinMax([]int{4, -2, 9, 1})
+            verify(ok && lo == -2 && hi == 9, "MinMax of 4, -2, 9, 1 is -2, 9")
+            _, _, ok = MinMax(nil)
+            verify(!ok, "an empty slice gives ok == false")
+      hints:
+        - "SplitName: `parts := strings.Fields(full)`; first is `parts[0]` and last is `strings.Join(parts[1:], \" \")`. Guard against an empty input."
+        - "MinMax: check `len(xs) == 0` first, then loop."
+      solution: |
+        package main
+
+        import (
+            "fmt"
+            "strings"
+        )
+
+        func SplitName(full string) (first, last string) {
+            parts := strings.Fields(full)
+            if len(parts) == 0 {
+                return "", ""
+            }
+            return parts[0], strings.Join(parts[1:], " ")
+        }
+
+        func MinMax(xs []int) (int, int, bool) {
+            if len(xs) == 0 {
+                return 0, 0, false
+            }
+            lo, hi := xs[0], xs[0]
+            for _, x := range xs {
+                if x < lo {
+                    lo = x
+                }
+                if x > hi {
+                    hi = x
+                }
+            }
+            return lo, hi, true
+        }
+
+        func main() {
+            fmt.Println(SplitName("Grace Hopper"))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "fmt"
+              "strings"
+          )
+
+          func SplitName(full string) (first, last string) {
+              parts := strings.Fields(full)
+              if len(parts) < 2 {
+                  return full, ""
+              }
+              return parts[0], parts[len(parts)-1]
+          }
+
+          func MinMax(xs []int) (int, int, bool) {
+              lo, hi := 0, 0
+              for _, x := range xs {
+                  if x < lo {
+                      lo = x
+                  }
+                  if x > hi {
+                      hi = x
+                  }
+              }
+              return lo, hi, len(xs) > 0
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-errors
+    kind: lesson
+    title: Errors as values
+    objective: Return and check errors the idiomatic Go way.
+    minutes: 15
+    body: |
+      Go has no exceptions for ordinary failures. A function that can fail returns an **`error`** as its last result, and the caller checks it:
+
+      ```go
+      func parseAge(s string) (int, error) {
+          n, err := strconv.Atoi(s)
+          if err != nil {
+              return 0, fmt.Errorf("age %q is not a number", s)
+          }
+          if n < 0 {
+              return 0, errors.New("age can't be negative")
+          }
+          return n, nil      // nil means "no error"
+      }
+
+      age, err := parseAge(input)
+      if err != nil {
+          fmt.Println("error:", err)
+          return
+      }
+      ```
+
+      - `errors.New("...")` makes a simple error; `fmt.Errorf` formats one.
+      - Check errors **immediately** and handle them, or return them to your caller (possibly with more context).
+      - The "happy path" stays unindented; error handling returns early.
+
+      This explicitness is a deliberate Go design choice: you can see every place something can go wrong.
+    example:
+      code: |
+        package main
+
+        import (
+            "errors"
+            "fmt"
+            "strconv"
+        )
+
+        func divide(a, b float64) (float64, error) {
+            if b == 0 {
+                return 0, errors.New("division by zero")
+            }
+            return a / b, nil
+        }
+
+        func parseAndDivide(x, y string) (float64, error) {
+            a, err := strconv.ParseFloat(x, 64)
+            if err != nil {
+                return 0, fmt.Errorf("first number: %v", err)
+            }
+            b, err := strconv.ParseFloat(y, 64)
+            if err != nil {
+                return 0, fmt.Errorf("second number: %v", err)
+            }
+            return divide(a, b)
+        }
+
+        func main() {
+            for _, pair := range [][2]string{{"10", "4"}, {"1", "0"}, {"x", "2"}} {
+                if r, err := parseAndDivide(pair[0], pair[1]); err != nil {
+                    fmt.Println("error:", err)
+                } else {
+                    fmt.Println("result:", r)
+                }
+            }
+        }
+    exercise:
+      prompt: |
+        Write `func ParseTime(s string) (int, error)` that parses `"HH:MM"` (24-hour) and returns the minutes since midnight. Return an error (any message) if:
+
+        - there isn't exactly one `:`
+        - either part isn't a number
+        - hours aren't 0–23 or minutes aren't 0–59
+
+        Also write `func Duration(start, end string) (int, error)` — minutes from start to end on the same day; an error if either time is invalid or end is before start. Wrap the parse error with context, e.g. `fmt.Errorf("start: %w", err)`.
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: ParseTime
+          code: |
+            m, err := ParseTime("09:30")
+            verify(err == nil && m == 570, "09:30 is 570 minutes after midnight")
+            m, err = ParseTime("23:59")
+            verify(err == nil && m == 1439, "23:59 is 1439")
+            for _, bad := range []string{"24:00", "12:60", "9-30", "ab:cd", "1:2:3", ""} {
+                _, err := ParseTime(bad)
+                verify(err != nil, "ParseTime should reject "+bad)
+            }
+        - type: test
+          name: Duration
+          code: |
+            d, err := Duration("09:15", "17:45")
+            verify(err == nil && d == 510, "09:15 to 17:45 is 510 minutes")
+            _, err = Duration("10:00", "09:00")
+            verify(err != nil, "an end before the start is an error")
+            _, err = Duration("bad", "09:00")
+            verify(err != nil && strings.Contains(err.Error(), "start"), "the error should mention which time was wrong: "+fmt.Sprint(err))
+      hints:
+        - "`parts := strings.Split(s, \":\"); if len(parts) != 2 { return 0, errors.New(\"expected HH:MM\") }`"
+        - "In Duration: `s, err := ParseTime(start); if err != nil { return 0, fmt.Errorf(\"start: %w\", err) }`"
+      solution: |
+        package main
+
+        import (
+            "errors"
+            "fmt"
+            "strconv"
+            "strings"
+        )
+
+        func ParseTime(s string) (int, error) {
+            parts := strings.Split(s, ":")
+            if len(parts) != 2 {
+                return 0, errors.New("expected HH:MM")
+            }
+            h, err := strconv.Atoi(parts[0])
+            if err != nil {
+                return 0, fmt.Errorf("bad hours: %w", err)
+            }
+            m, err := strconv.Atoi(parts[1])
+            if err != nil {
+                return 0, fmt.Errorf("bad minutes: %w", err)
+            }
+            if h < 0 || h > 23 || m < 0 || m > 59 {
+                return 0, fmt.Errorf("time %s out of range", s)
+            }
+            return h*60 + m, nil
+        }
+
+        func Duration(start, end string) (int, error) {
+            s, err := ParseTime(start)
+            if err != nil {
+                return 0, fmt.Errorf("start: %w", err)
+            }
+            e, err := ParseTime(end)
+            if err != nil {
+                return 0, fmt.Errorf("end: %w", err)
+            }
+            if e < s {
+                return 0, errors.New("end is before start")
+            }
+            return e - s, nil
+        }
+
+        func main() {
+            fmt.Println(Duration("09:00", "10:30"))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "fmt"
+              "strconv"
+              "strings"
+          )
+
+          func ParseTime(s string) (int, error) {
+              parts := strings.Split(s, ":")
+              h, _ := strconv.Atoi(parts[0])
+              m, _ := strconv.Atoi(parts[len(parts)-1])
+              return h*60 + m, nil
+          }
+
+          func Duration(start, end string) (int, error) {
+              s, _ := ParseTime(start)
+              e, _ := ParseTime(end)
+              return e - s, nil
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-closures-defer
+    kind: lesson
+    title: Variadic functions, closures and defer
+    objective: Use variadic parameters, function values, closures and defer.
+    minutes: 15
+    body: |
+      **Variadic** functions accept any number of arguments of one type:
+
+      ```go
+      func sum(nums ...int) int {        // nums is a []int
+          total := 0
+          for _, n := range nums { total += n }
+          return total
+      }
+      sum(1, 2, 3)
+      sum(values...)                     // spread a slice
+      ```
+
+      Functions are **values**: assign them, pass them, return them. A function literal that captures variables is a **closure**:
+
+      ```go
+      func counter() func() int {
+          n := 0
+          return func() int { n++; return n }
+      }
+      ```
+
+      **`defer`** schedules a call to run when the surrounding function returns — perfect for cleanup. Deferred calls run in reverse order (last in, first out):
+
+      ```go
+      f, err := os.Open("data.txt")
+      if err != nil { return err }
+      defer f.Close()                   // runs however the function exits
+      ```
+
+      `panic` stops normal execution for truly unrecoverable situations (a bug, not a bad input); `recover` inside a deferred function can catch it. Ordinary failures should be `error` values.
+    example:
+      code: |
+        package main
+
+        import "fmt"
+
+        func apply(xs []int, f func(int) int) []int {
+            out := make([]int, len(xs))
+            for i, x := range xs {
+                out[i] = f(x)
+            }
+            return out
+        }
+
+        func multiplier(k int) func(int) int {
+            return func(x int) int { return x * k }
+        }
+
+        func steps() {
+            defer fmt.Println("deferred 1")
+            defer fmt.Println("deferred 2")
+            fmt.Println("body")
+        }
+
+        func main() {
+            fmt.Println(apply([]int{1, 2, 3}, multiplier(10)))
+            square := func(x int) int { return x * x }
+            fmt.Println(apply([]int{4, 5}, square))
+            steps()
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `func Average(nums ...float64) float64` — 0 for no arguments
+        - `func Filter(xs []int, keep func(int) bool) []int`
+        - `func Accumulator() func(int) int` — each call adds its argument to a running total and returns the new total
+        - `func Trace(log *[]string, name string) func()` — appends `"enter NAME"` to the log immediately and returns a function that appends `"exit NAME"`; use it like `defer Trace(&log, "work")()`
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Average and Filter
+          code: |
+            verify(Average(2, 4, 9) == 5 && Average() == 0, "Average(2, 4, 9) is 5 and Average() is 0")
+            evens := Filter([]int{1, 2, 3, 4, 6}, func(n int) bool { return n%2 == 0 })
+            verify(fmt.Sprint(evens) == "[2 4 6]", "Filter keeps 2, 4, 6; got "+fmt.Sprint(evens))
+        - type: test
+          name: Accumulator
+          code: |
+            acc := Accumulator()
+            acc(5)
+            acc(10)
+            other := Accumulator()
+            verify(acc(-3) == 12 && other(1) == 1, "each accumulator keeps its own total")
+        - type: test
+          name: Trace with defer
+          code: |
+            var log []string
+            work := func() {
+                defer Trace(&log, "work")()
+                log = append(log, "working")
+            }
+            work()
+            verify(strings.Join(log, ",") == "enter work,working,exit work", "got "+strings.Join(log, ","))
+      hints:
+        - "Accumulator: `total := 0; return func(n int) int { total += n; return total }`"
+        - "Trace: `*log = append(*log, \"enter \"+name); return func() { *log = append(*log, \"exit \"+name) }`"
+      solution: |
+        package main
+
+        import "fmt"
+
+        func Average(nums ...float64) float64 {
+            if len(nums) == 0 {
+                return 0
+            }
+            sum := 0.0
+            for _, n := range nums {
+                sum += n
+            }
+            return sum / float64(len(nums))
+        }
+
+        func Filter(xs []int, keep func(int) bool) []int {
+            var out []int
+            for _, x := range xs {
+                if keep(x) {
+                    out = append(out, x)
+                }
+            }
+            return out
+        }
+
+        func Accumulator() func(int) int {
+            total := 0
+            return func(n int) int {
+                total += n
+                return total
+            }
+        }
+
+        func Trace(log *[]string, name string) func() {
+            *log = append(*log, "enter "+name)
+            return func() { *log = append(*log, "exit "+name) }
+        }
+
+        func main() {
+            fmt.Println(Average(1, 2, 3))
+        }
+      wrong:
+        - |
+          package main
+
+          import "fmt"
+
+          func Average(nums ...float64) float64 {
+              sum := 0.0
+              for _, n := range nums {
+                  sum += n
+              }
+              return sum / float64(len(nums))
+          }
+
+          func Filter(xs []int, keep func(int) bool) []int { return xs }
+
+          func Accumulator() func(int) int {
+              return func(n int) int { total := 0; total += n; return total }
+          }
+
+          func Trace(log *[]string, name string) func() {
+              return func() { *log = append(*log, "enter "+name, "exit "+name) }
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-debug-functions
+    kind: debug
+    title: "Debug: ignored errors"
+    objective: Find bugs caused by ignoring errors and shadowing variables.
+    minutes: 9
+    body: This program should total the valid prices and report how many were invalid. It ignores an error and shadows a variable. Fix it.
+    exercise:
+      prompt: |
+        Fix the program so it prints:
+
+        ```
+        total: 17.75
+        invalid: 2
+        ```
+      starter: |
+        package main
+
+        import (
+            "fmt"
+            "strconv"
+        )
+
+        func main() {
+            inputs := []string{"4.50", "abc", "10", "", "3.25"}
+            total := 0.0
+            invalid := 0
+            for _, in := range inputs {
+                price, _ := strconv.ParseFloat(in, 64)
+                if price == 0 {
+                    invalid++
+                }
+                total := total + price
+                _ = total
+            }
+            fmt.Printf("total: %.2f\n", total)
+            fmt.Printf("invalid: %d\n", invalid)
+        }
+      checks:
+        - { type: output, name: Correct totals, expect: "total: 17.75\ninvalid: 2" }
+        - { type: source, name: Checks the error, pattern: "err\\s*!=\\s*nil", message: "Check the error from ParseFloat instead of comparing the price with 0." }
+      hints:
+        - "Keep the error: `price, err := strconv.ParseFloat(in, 64)` and test `if err != nil { invalid++; continue }`."
+        - "`total := total + price` declares a NEW variable inside the loop (shadowing). Use `total += price`."
+      solution: |
+        package main
+
+        import (
+            "fmt"
+            "strconv"
+        )
+
+        func main() {
+            inputs := []string{"4.50", "abc", "10", "", "3.25"}
+            total := 0.0
+            invalid := 0
+            for _, in := range inputs {
+                price, err := strconv.ParseFloat(in, 64)
+                if err != nil {
+                    invalid++
+                    continue
+                }
+                total += price
+            }
+            fmt.Printf("total: %.2f\n", total)
+            fmt.Printf("invalid: %d\n", invalid)
+        }
+
+  - id: go-quiz-functions
+    kind: quiz
+    title: "Quiz: functions and errors"
+    objective: Check your understanding of Go functions and errors.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "How does a Go function usually report that it failed?"
+        choices: ["It throws an exception", "It returns a non-nil error as its last result", "It returns -1", "It panics"]
+        answer: 1
+        explain: "Errors are ordinary values returned to the caller."
+      - q: "When does a deferred call run?"
+        choices: ["Immediately", "When the surrounding function returns", "When the program exits", "In a new goroutine"]
+        answer: 1
+        explain: "Deferred calls run as the function exits, in last-in-first-out order."
+      - q: "What does `fmt.Errorf(\"loading: %w\", err)` do?"
+        choices: ["Prints the error", "Creates a new error that wraps err with extra context", "Ignores err", "Panics"]
+        answer: 1
+        explain: "%w wraps the original error so errors.Is and errors.As can still find it."
+      - q: "What's inside a variadic parameter `nums ...int`?"
+        choices: ["An array", "A []int slice", "A map", "One int"]
+        answer: 1
+        explain: "Variadic parameters arrive as a slice."
+      - q: "What's wrong with `x := x + 1` inside a loop when x is declared outside?"
+        choices: ["Nothing", "It declares a new x that shadows the outer one, so the outer x never changes", "It's a syntax error", "It panics"]
+        answer: 1
+        explain: "Use x = x + 1 (or x++) to update the outer variable."

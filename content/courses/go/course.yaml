@@ -1,0 +1,21 @@
+id: go
+language: go
+title: Go Programming
+description: Learn Go the idiomatic way — simple syntax, explicit errors, slices and maps, structs, methods and interfaces, generics, goroutines and channels, files and JSON — compiled by the real Go toolchain.
+outcomes:
+  - Write clear, idiomatic Go programs and handle errors explicitly
+  - Use slices, maps, structs, methods and interfaces effectively
+  - Write generic functions with type parameters
+  - Run work concurrently with goroutines, channels, select and sync
+  - Read and write files and JSON
+  - Build complete command-line programs such as a task manager and a concurrent log analyser
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-functions.yaml
+  - 04-collections.yaml
+  - 05-types.yaml
+  - 06-errors-generics.yaml
+  - 07-concurrency.yaml
+  - 08-files-json.yaml
+  - 09-projects.yaml

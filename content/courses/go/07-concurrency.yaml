@@ -1,0 +1,621 @@
+id: go-concurrency
+title: Concurrency
+level: advanced
+summary: Goroutines, sync.WaitGroup, channels, select with timeouts, mutexes and worker pools.
+lessons:
+  - id: go-goroutines
+    kind: lesson
+    title: Goroutines and WaitGroups
+    objective: Run functions concurrently with goroutines and wait for them.
+    minutes: 15
+    body: |
+      A **goroutine** is a lightweight concurrent function. Start one with `go`:
+
+      ```go
+      go fetch(url)      // runs concurrently; main carries on immediately
+      ```
+
+      Goroutines are cheap — programs routinely run thousands. But `main` doesn't wait for them: when `main` returns, the program ends. Use a **`sync.WaitGroup`** to wait:
+
+      ```go
+      var wg sync.WaitGroup
+      for _, url := range urls {
+          wg.Add(1)
+          go func(u string) {
+              defer wg.Done()
+              fetch(u)
+          }(url)
+      }
+      wg.Wait()          // blocks until every Done has been called
+      ```
+
+      When several goroutines write the same variable, you have a **data race**. Protect shared data with a **`sync.Mutex`**:
+
+      ```go
+      var mu sync.Mutex
+      mu.Lock()
+      total += n
+      mu.Unlock()
+      ```
+
+      Or avoid sharing entirely by communicating with channels (next lesson). Go's motto: *"Don't communicate by sharing memory; share memory by communicating."*
+    example:
+      code: |
+        package main
+
+        import (
+            "fmt"
+            "sync"
+            "time"
+        )
+
+        func main() {
+            start := time.Now()
+            var wg sync.WaitGroup
+            var mu sync.Mutex
+            results := map[int]int{}
+            for i := 1; i <= 5; i++ {
+                wg.Add(1)
+                go func(n int) {
+                    defer wg.Done()
+                    time.Sleep(100 * time.Millisecond)
+                    mu.Lock()
+                    results[n] = n * n
+                    mu.Unlock()
+                }(i)
+            }
+            wg.Wait()
+            fmt.Println(len(results), "results, 25 =", results[5])
+            fmt.Println("fast?", time.Since(start) < 300*time.Millisecond)
+        }
+    exercise:
+      prompt: |
+        Write `func ParallelSquares(nums []int) []int` that squares every number **concurrently** — each in its own goroutine that sleeps 50 ms (to simulate work) — and returns the results **in the original order**.
+
+        Then write `func CountConcurrently(words []string) map[string]int` that counts words using one goroutine per word and a `sync.Mutex` to protect the shared map.
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: ParallelSquares is correct and concurrent
+          code: |
+            start := time.Now()
+            got := ParallelSquares([]int{1, 2, 3, 4, 5, 6, 7, 8})
+            elapsed := time.Since(start)
+            verify(fmt.Sprint(got) == "[1 4 9 16 25 36 49 64]", "results in the original order, got "+fmt.Sprint(got))
+            verify(elapsed < 300*time.Millisecond, "eight 50 ms jobs should take about 50 ms together, took "+elapsed.String())
+        - type: test
+          name: CountConcurrently
+          code: |
+            words := strings.Fields("a b a c b a d a")
+            c := CountConcurrently(words)
+            verify(c["a"] == 4 && c["b"] == 2 && c["c"] == 1 && len(c) == 4, "counts a=4, b=2, c=1, d=1")
+      hints:
+        - "Write each result into its own index: `out := make([]int, len(nums))`, and in the goroutine `out[i] = n * n` — different indexes don't race."
+        - "Pass the loop values into the goroutine as arguments (`go func(i, n int) {...}(i, n)`) and `defer wg.Done()`."
+      solution: |
+        package main
+
+        import (
+            "fmt"
+            "sync"
+            "time"
+        )
+
+        func ParallelSquares(nums []int) []int {
+            out := make([]int, len(nums))
+            var wg sync.WaitGroup
+            for i, n := range nums {
+                wg.Add(1)
+                go func(i, n int) {
+                    defer wg.Done()
+                    time.Sleep(50 * time.Millisecond)
+                    out[i] = n * n
+                }(i, n)
+            }
+            wg.Wait()
+            return out
+        }
+
+        func CountConcurrently(words []string) map[string]int {
+            counts := map[string]int{}
+            var mu sync.Mutex
+            var wg sync.WaitGroup
+            for _, w := range words {
+                wg.Add(1)
+                go func(w string) {
+                    defer wg.Done()
+                    mu.Lock()
+                    counts[w]++
+                    mu.Unlock()
+                }(w)
+            }
+            wg.Wait()
+            return counts
+        }
+
+        func main() {
+            fmt.Println(ParallelSquares([]int{1, 2, 3}))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "fmt"
+              "time"
+          )
+
+          func ParallelSquares(nums []int) []int {
+              out := []int{}
+              for _, n := range nums {
+                  time.Sleep(50 * time.Millisecond)
+                  out = append(out, n*n)
+              }
+              return out
+          }
+
+          func CountConcurrently(words []string) map[string]int {
+              c := map[string]int{}
+              for _, w := range words {
+                  c[w]++
+              }
+              return c
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-channels
+    kind: lesson
+    title: Channels
+    objective: Send and receive values between goroutines with channels.
+    minutes: 16
+    body: |
+      A **channel** is a typed pipe between goroutines:
+
+      ```go
+      ch := make(chan int)        // unbuffered: send waits until someone receives
+      go func() { ch <- 42 }()    // send
+      v := <-ch                   // receive (waits for a value)
+      ```
+
+      - **Unbuffered** channels synchronise sender and receiver.
+      - **Buffered** channels `make(chan int, 10)` let up to 10 values wait.
+      - The sender **closes** a channel when there are no more values: `close(ch)`. Receivers can `range` over it until it's closed:
+
+      ```go
+      for v := range ch { ... }
+      ```
+
+      - Receiving from a closed channel returns the zero value immediately; `v, ok := <-ch` tells you (`ok` is false).
+      - Never send on a closed channel (it panics), and only the sender should close.
+
+      A common shape is a **pipeline**: one goroutine produces values into a channel, another transforms them into a second channel, and the main goroutine consumes the results.
+
+      Direction-restricted types make intent clear: `func producer(out chan<- int)` can only send; `func consumer(in <-chan int)` can only receive.
+    example:
+      code: |
+        package main
+
+        import "fmt"
+
+        func generate(n int) <-chan int {
+            out := make(chan int)
+            go func() {
+                for i := 1; i <= n; i++ {
+                    out <- i
+                }
+                close(out)
+            }()
+            return out
+        }
+
+        func square(in <-chan int) <-chan int {
+            out := make(chan int)
+            go func() {
+                for v := range in {
+                    out <- v * v
+                }
+                close(out)
+            }()
+            return out
+        }
+
+        func main() {
+            sum := 0
+            for v := range square(generate(5)) {
+                fmt.Print(v, " ")
+                sum += v
+            }
+            fmt.Println("\nsum:", sum)
+        }
+    exercise:
+      prompt: |
+        Build a three-stage pipeline:
+
+        - `func Source(words []string) <-chan string` — sends each word, then closes
+        - `func Upper(in <-chan string) <-chan string` — sends each word upper-cased, then closes
+        - `func Collect(in <-chan string) []string` — receives everything until the channel closes and returns the values in order
+
+        Each stage runs in its own goroutine.
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: The pipeline
+          code: |
+            got := Collect(Upper(Source([]string{"go", "is", "fun"})))
+            verify(fmt.Sprint(got) == "[GO IS FUN]", "got "+fmt.Sprint(got))
+            verify(len(Collect(Upper(Source(nil)))) == 0, "an empty input closes cleanly")
+      hints:
+        - "Each stage: `out := make(chan string); go func() { defer close(out); for ... { out <- ... } }(); return out`"
+        - "Collect: `var res []string; for w := range in { res = append(res, w) }; return res`"
+      solution: |
+        package main
+
+        import (
+            "fmt"
+            "strings"
+        )
+
+        func Source(words []string) <-chan string {
+            out := make(chan string)
+            go func() {
+                defer close(out)
+                for _, w := range words {
+                    out <- w
+                }
+            }()
+            return out
+        }
+
+        func Upper(in <-chan string) <-chan string {
+            out := make(chan string)
+            go func() {
+                defer close(out)
+                for w := range in {
+                    out <- strings.ToUpper(w)
+                }
+            }()
+            return out
+        }
+
+        func Collect(in <-chan string) []string {
+            var res []string
+            for w := range in {
+                res = append(res, w)
+            }
+            return res
+        }
+
+        func main() {
+            fmt.Println(Collect(Upper(Source([]string{"hello"}))))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "fmt"
+              "strings"
+          )
+
+          func Source(words []string) <-chan string {
+              out := make(chan string, len(words))
+              for _, w := range words {
+                  out <- w
+              }
+              close(out)
+              return out
+          }
+
+          func Upper(in <-chan string) <-chan string {
+              out := make(chan string, 100)
+              go func() {
+                  for w := range in {
+                      out <- strings.ToLower(w)
+                  }
+                  close(out)
+              }()
+              return out
+          }
+
+          func Collect(in <-chan string) []string {
+              var r []string
+              for w := range in {
+                  r = append(r, w)
+              }
+              return r
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-select
+    kind: lesson
+    title: select, timeouts and worker pools
+    objective: Wait on several channels with select and spread work across a fixed number of workers.
+    minutes: 16
+    body: |
+      `select` waits on several channel operations and runs whichever is ready first:
+
+      ```go
+      select {
+      case msg := <-messages:
+          fmt.Println(msg)
+      case <-time.After(2 * time.Second):
+          fmt.Println("timed out")
+      }
+      ```
+
+      `time.After(d)` returns a channel that receives once after `d` — the standard timeout. A `default` case makes `select` non-blocking.
+
+      A **worker pool** processes many jobs with a fixed number of goroutines:
+
+      ```go
+      jobs := make(chan int)
+      results := make(chan int)
+      var wg sync.WaitGroup
+      for w := 0; w < 3; w++ {              // 3 workers
+          wg.Add(1)
+          go func() {
+              defer wg.Done()
+              for j := range jobs {
+                  results <- process(j)
+              }
+          }()
+      }
+      go func() { for _, j := range all { jobs <- j }; close(jobs) }()
+      go func() { wg.Wait(); close(results) }()   // close results when all workers finish
+      for r := range results { ... }
+      ```
+
+      This limits concurrency — for example to avoid opening 10,000 network connections at once.
+    example:
+      code: |
+        package main
+
+        import (
+            "fmt"
+            "time"
+        )
+
+        func slow(d time.Duration, msg string) <-chan string {
+            ch := make(chan string, 1)
+            go func() {
+                time.Sleep(d)
+                ch <- msg
+            }()
+            return ch
+        }
+
+        func main() {
+            a := slow(50*time.Millisecond, "fast reply")
+            b := slow(500*time.Millisecond, "slow reply")
+            for i := 0; i < 2; i++ {
+                select {
+                case m := <-a:
+                    fmt.Println(m)
+                    a = nil // a nil channel is never ready
+                case m := <-b:
+                    fmt.Println(m)
+                case <-time.After(150 * time.Millisecond):
+                    fmt.Println("gave up waiting")
+                }
+            }
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `func WithTimeout(work <-chan string, d time.Duration) (string, bool)` — returns the first value from `work`, or `"", false` if nothing arrives within `d`
+        - `func Pool(jobs []int, workers int, f func(int) int) map[int]int` — runs `f` on every job using exactly `workers` goroutines and returns a map of job → result
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: WithTimeout
+          code: |
+            fast := make(chan string, 1)
+            fast <- "done"
+            v, ok := WithTimeout(fast, 100*time.Millisecond)
+            verify(ok && v == "done", "a ready value is returned")
+            never := make(chan string)
+            start := time.Now()
+            _, ok = WithTimeout(never, 50*time.Millisecond)
+            verify(!ok && time.Since(start) < 500*time.Millisecond, "nothing arriving gives false after the timeout")
+        - type: test
+          name: Pool uses a fixed number of workers
+          code: |
+            var mu sync.Mutex
+            active, peak := 0, 0
+            work := func(n int) int {
+                mu.Lock()
+                active++
+                if active > peak {
+                    peak = active
+                }
+                mu.Unlock()
+                time.Sleep(20 * time.Millisecond)
+                mu.Lock()
+                active--
+                mu.Unlock()
+                return n * 10
+            }
+            jobs := []int{1, 2, 3, 4, 5, 6, 7, 8, 9}
+            res := Pool(jobs, 3, work)
+            verify(len(res) == 9 && res[7] == 70, "every job has a result")
+            verify(peak <= 3 && peak >= 2, "no more than 3 jobs should run at once (peak was "+fmt.Sprint(peak)+")")
+      hints:
+        - "WithTimeout: `select { case v := <-work: return v, true; case <-time.After(d): return \"\", false }`"
+        - "Pool: send `[2]int{job, f(job)}` pairs on a results channel; close results after `wg.Wait()` in a separate goroutine, then collect into the map."
+      solution: |
+        package main
+
+        import (
+            "fmt"
+            "sync"
+            "time"
+        )
+
+        func WithTimeout(work <-chan string, d time.Duration) (string, bool) {
+            select {
+            case v := <-work:
+                return v, true
+            case <-time.After(d):
+                return "", false
+            }
+        }
+
+        func Pool(jobs []int, workers int, f func(int) int) map[int]int {
+            jobCh := make(chan int)
+            results := make(chan [2]int)
+            var wg sync.WaitGroup
+            for w := 0; w < workers; w++ {
+                wg.Add(1)
+                go func() {
+                    defer wg.Done()
+                    for j := range jobCh {
+                        results <- [2]int{j, f(j)}
+                    }
+                }()
+            }
+            go func() {
+                for _, j := range jobs {
+                    jobCh <- j
+                }
+                close(jobCh)
+            }()
+            go func() {
+                wg.Wait()
+                close(results)
+            }()
+            out := map[int]int{}
+            for r := range results {
+                out[r[0]] = r[1]
+            }
+            return out
+        }
+
+        func main() {
+            fmt.Println(Pool([]int{1, 2, 3}, 2, func(n int) int { return n * n }))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "fmt"
+              "sync"
+              "time"
+          )
+
+          func WithTimeout(work <-chan string, d time.Duration) (string, bool) {
+              v := <-work
+              return v, true
+          }
+
+          func Pool(jobs []int, workers int, f func(int) int) map[int]int {
+              out := map[int]int{}
+              var mu sync.Mutex
+              var wg sync.WaitGroup
+              for _, j := range jobs {
+                  wg.Add(1)
+                  go func(j int) {
+                      defer wg.Done()
+                      r := f(j)
+                      mu.Lock()
+                      out[j] = r
+                      mu.Unlock()
+                  }(j)
+              }
+              wg.Wait()
+              _ = time.Now
+              return out
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-predict-concurrency
+    kind: predict
+    title: "Predict: channel behaviour"
+    objective: Trace buffered channels, closing and the comma-ok receive.
+    minutes: 7
+    body: This program is deterministic — predict each line.
+    predict:
+      code: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            ch := make(chan int, 3)
+            ch <- 1
+            ch <- 2
+            fmt.Println(len(ch), cap(ch))
+            close(ch)
+            for v := range ch {
+                fmt.Print(v, " ")
+            }
+            fmt.Println()
+            v, ok := <-ch
+            fmt.Println(v, ok)
+
+            done := make(chan struct{})
+            go func() {
+                fmt.Println("worker")
+                close(done)
+            }()
+            <-done
+            fmt.Println("main")
+        }
+      explain: |
+        - Two values sit in a buffer of capacity 3: **2 3**.
+        - After closing, `range` still drains the buffered values: **1 2**.
+        - Receiving from a closed, empty channel gives the zero value and `ok == false`: **0 false**.
+        - `main` waits on `done`, so `worker` always prints before `main`.
+
+  - id: go-quiz-concurrency
+    kind: quiz
+    title: "Quiz: concurrency"
+    objective: Check your understanding of goroutines and channels.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What happens to running goroutines when main returns?"
+        choices: ["They keep running", "The program exits and they stop", "main waits for them automatically", "They panic"]
+        answer: 1
+        explain: "Use a WaitGroup or channels to wait."
+      - q: "What does sending on an unbuffered channel do?"
+        choices: ["Returns immediately", "Waits until another goroutine receives", "Drops the value", "Panics"]
+        answer: 1
+        explain: "Unbuffered channels synchronise sender and receiver."
+      - q: "Who should close a channel?"
+        choices: ["The receiver", "The sender, when it has no more values", "Anyone", "Nobody — channels close themselves"]
+        answer: 1
+        explain: "Sending on a closed channel panics, so only the sender closes."
+      - q: "How do you add a timeout to waiting on a channel?"
+        choices: ["time.Sleep before receiving", "select with a case <-time.After(d)", "A buffered channel", "context.Cancel"]
+        answer: 1
+        explain: "select picks whichever is ready first."
+      - q: "What does a sync.Mutex protect against?"
+        choices: ["Deadlocks", "Data races when several goroutines access shared data", "Slow code", "Panics"]
+        answer: 1
+        explain: "Lock around every access to the shared data."

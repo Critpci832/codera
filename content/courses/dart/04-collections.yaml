@@ -56,7 +56,7 @@ lessons:
         Write:
 
         - `List<int> runningTotals(List<int> values)` — `[3, 1, 4]` → `[3, 4, 8]`
-        - `List<T> chunk<T>(List<T> items, int size)` — splits into lists of at most `size`: `chunk([1,2,3,4,5], 2)` → `[[1,2],[3,4],[5]]`
+        - `List<List<T>> chunk<T>(List<T> items, int size)` — splits into lists of at most `size`: `chunk([1,2,3,4,5], 2)` → `[[1,2],[3,4],[5]]`
         - `List<int> mergeSorted(List<int> a, List<int> b)` — both lists are sorted; return all elements sorted, by walking both lists (don't just concatenate and sort)
       starter: |
         void main() {
@@ -83,7 +83,7 @@ lessons:
           return [for (final v in values) sum += v];
         }
 
-        List<T> chunk<T>(List<T> items, int size) {
+        List<List<T>> chunk<T>(List<T> items, int size) {
           final result = <List<T>>[];
           for (var i = 0; i < items.length; i += size) {
             final end = i + size < items.length ? i + size : items.length;
@@ -113,7 +113,7 @@ lessons:
       wrong:
         - |
           List<int> runningTotals(List<int> values) => values;
-          List<T> chunk<T>(List<T> items, int size) => [items];
+          List<List<T>> chunk<T>(List<T> items, int size) => [items];
           List<int> mergeSorted(List<int> a, List<int> b) => [...a, ...b];
           void main() {}
 

@@ -1,0 +1,927 @@
+id: go-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete programs — a task manager with JSON storage and a concurrent log analyser — and a final assessment.
+lessons:
+  - id: go-project-tasks
+    kind: project
+    title: "Project: task manager"
+    objective: Build a layered command-line tool with structs, errors, sorting, JSON and a command loop.
+    minutes: 75
+    project:
+      entry: main.go
+      brief: |
+        You'll build a task manager with priorities and due dates.
+
+        - `tasks.go` — the `Task` type and `TaskList` methods (no printing here)
+        - `main.go` — reads commands and prints results
+
+        Both files are `package main`; Go compiles them together.
+      files:
+        tasks.go: |
+          package main
+
+          // Milestones 1 and 2
+        main.go: |
+          package main
+
+          import "fmt"
+
+          func main() {
+              fmt.Println("TODO")
+          }
+      steps:
+        - title: Tasks and validation
+          instructions: |
+            In `tasks.go`:
+
+            ```go
+            type Task struct {
+                ID       int    `json:"id"`
+                Title    string `json:"title"`
+                Priority int    `json:"priority"` // 1 (high) to 3 (low)
+                Due      string `json:"due"`      // YYYY-MM-DD
+                Done     bool   `json:"done"`
+            }
+
+            type TaskList struct {
+                Tasks  []Task `json:"tasks"`
+                NextID int    `json:"next_id"`
+            }
+            ```
+
+            - `var ErrNotFound = errors.New("task not found")`
+            - `func (l *TaskList) Add(title string, priority int, due string) (Task, error)` — ids start at 1; errors for an empty title, a priority outside 1–3, or a due date that doesn't parse with `time.Parse("2006-01-02", due)`
+            - `func (l *TaskList) Complete(id int) error` — returns an error wrapping `ErrNotFound` for unknown ids
+          checks:
+            - type: test
+              name: Adding tasks
+              code: |
+                var l TaskList
+                t, err := l.Add("Write report", 1, "2024-05-10")
+                verify(err == nil && t.ID == 1 && t.Priority == 1, "the first task gets id 1")
+                t2, _ := l.Add("Tidy desk", 3, "2024-05-01")
+                verify(t2.ID == 2 && len(l.Tasks) == 2, "ids increase")
+                _, e1 := l.Add("", 1, "2024-05-01")
+                _, e2 := l.Add("x", 4, "2024-05-01")
+                _, e3 := l.Add("x", 2, "next week")
+                verify(e1 != nil && e2 != nil && e3 != nil && len(l.Tasks) == 2, "empty titles, bad priorities and bad dates are rejected")
+            - type: test
+              name: Completing tasks
+              code: |
+                var l TaskList
+                l.Add("a", 2, "2024-01-01")
+                verify(l.Complete(1) == nil && l.Tasks[0].Done, "completing task 1 works")
+                err := l.Complete(9)
+                verify(errors.Is(err, ErrNotFound), "an unknown id wraps ErrNotFound")
+          hints:
+            - "Add: `if l.NextID == 0 { l.NextID = 1 }` so a zero-value TaskList works; validate, then append and increment."
+            - "Complete: loop with an index (`for i := range l.Tasks`) so you modify the element in the slice, not a copy."
+          solution:
+            tasks.go: |
+              package main
+
+              import (
+                  "errors"
+                  "fmt"
+                  "time"
+              )
+
+              var ErrNotFound = errors.New("task not found")
+
+              type Task struct {
+                  ID       int    `json:"id"`
+                  Title    string `json:"title"`
+                  Priority int    `json:"priority"`
+                  Due      string `json:"due"`
+                  Done     bool   `json:"done"`
+              }
+
+              type TaskList struct {
+                  Tasks  []Task `json:"tasks"`
+                  NextID int    `json:"next_id"`
+              }
+
+              func (l *TaskList) Add(title string, priority int, due string) (Task, error) {
+                  if title == "" {
+                      return Task{}, errors.New("title is required")
+                  }
+                  if priority < 1 || priority > 3 {
+                      return Task{}, errors.New("priority must be 1-3")
+                  }
+                  if _, err := time.Parse("2006-01-02", due); err != nil {
+                      return Task{}, fmt.Errorf("bad due date %q", due)
+                  }
+                  if l.NextID == 0 {
+                      l.NextID = 1
+                  }
+                  t := Task{ID: l.NextID, Title: title, Priority: priority, Due: due}
+                  l.NextID++
+                  l.Tasks = append(l.Tasks, t)
+                  return t, nil
+              }
+
+              func (l *TaskList) Complete(id int) error {
+                  for i := range l.Tasks {
+                      if l.Tasks[i].ID == id {
+                          l.Tasks[i].Done = true
+                          return nil
+                      }
+                  }
+                  return fmt.Errorf("complete %d: %w", id, ErrNotFound)
+              }
+        - title: Sorting, filtering and saving
+          instructions: |
+            Add to `tasks.go`:
+
+            - `func (l *TaskList) Pending() []Task` — tasks not done, sorted by due date, then priority (1 first), then id
+            - `func (l *TaskList) Overdue(today string) []Task` — pending tasks due **before** `today` (dates in YYYY-MM-DD compare correctly as strings)
+            - `func (l *TaskList) Save(path string) error` and `func Load(path string) (*TaskList, error)` — JSON; a missing file loads as an empty list
+          checks:
+            - type: test
+              name: Pending order and overdue
+              code: |
+                var l TaskList
+                l.Add("c", 2, "2024-05-02")
+                l.Add("a", 3, "2024-05-01")
+                l.Add("b", 1, "2024-05-02")
+                l.Add("d", 1, "2024-04-01")
+                l.Complete(4)
+                ids := []int{}
+                for _, t := range l.Pending() {
+                    ids = append(ids, t.ID)
+                }
+                verify(fmt.Sprint(ids) == "[2 3 1]", "pending by due date then priority, got "+fmt.Sprint(ids))
+                verify(len(l.Overdue("2024-05-02")) == 1 && l.Overdue("2024-05-02")[0].ID == 2, "only task 2 is overdue on 2 May")
+            - type: test
+              name: Save and Load
+              code: |
+                var l TaskList
+                l.Add("x", 1, "2024-01-01")
+                l.Add("y", 2, "2024-01-02")
+                verify(l.Save("tasks.json") == nil, "saving works")
+                back, err := Load("tasks.json")
+                verify(err == nil && len(back.Tasks) == 2 && back.Tasks[1].Title == "y", "loading gives the tasks back")
+                t, _ := back.Add("z", 3, "2024-02-01")
+                verify(t.ID == 3, "ids continue after loading")
+                empty, err := Load("nothing.json")
+                verify(err == nil && len(empty.Tasks) == 0, "a missing file is an empty list")
+          hints:
+            - "Pending: copy the pending tasks into a new slice, then `sort.Slice(out, func(i, j int) bool { ... })` comparing Due, then Priority, then ID."
+            - "Load: `if errors.Is(err, os.ErrNotExist) { return &TaskList{NextID: 1}, nil }`."
+          solution:
+            tasks.go: |
+              package main
+
+              import (
+                  "encoding/json"
+                  "errors"
+                  "fmt"
+                  "os"
+                  "sort"
+                  "time"
+              )
+
+              var ErrNotFound = errors.New("task not found")
+
+              type Task struct {
+                  ID       int    `json:"id"`
+                  Title    string `json:"title"`
+                  Priority int    `json:"priority"`
+                  Due      string `json:"due"`
+                  Done     bool   `json:"done"`
+              }
+
+              type TaskList struct {
+                  Tasks  []Task `json:"tasks"`
+                  NextID int    `json:"next_id"`
+              }
+
+              func (l *TaskList) Add(title string, priority int, due string) (Task, error) {
+                  if title == "" {
+                      return Task{}, errors.New("title is required")
+                  }
+                  if priority < 1 || priority > 3 {
+                      return Task{}, errors.New("priority must be 1-3")
+                  }
+                  if _, err := time.Parse("2006-01-02", due); err != nil {
+                      return Task{}, fmt.Errorf("bad due date %q", due)
+                  }
+                  if l.NextID == 0 {
+                      l.NextID = 1
+                  }
+                  t := Task{ID: l.NextID, Title: title, Priority: priority, Due: due}
+                  l.NextID++
+                  l.Tasks = append(l.Tasks, t)
+                  return t, nil
+              }
+
+              func (l *TaskList) Complete(id int) error {
+                  for i := range l.Tasks {
+                      if l.Tasks[i].ID == id {
+                          l.Tasks[i].Done = true
+                          return nil
+                      }
+                  }
+                  return fmt.Errorf("complete %d: %w", id, ErrNotFound)
+              }
+
+              func (l *TaskList) Pending() []Task {
+                  var out []Task
+                  for _, t := range l.Tasks {
+                      if !t.Done {
+                          out = append(out, t)
+                      }
+                  }
+                  sort.Slice(out, func(i, j int) bool {
+                      a, b := out[i], out[j]
+                      if a.Due != b.Due {
+                          return a.Due < b.Due
+                      }
+                      if a.Priority != b.Priority {
+                          return a.Priority < b.Priority
+                      }
+                      return a.ID < b.ID
+                  })
+                  return out
+              }
+
+              func (l *TaskList) Overdue(today string) []Task {
+                  var out []Task
+                  for _, t := range l.Pending() {
+                      if t.Due < today {
+                          out = append(out, t)
+                      }
+                  }
+                  return out
+              }
+
+              func (l *TaskList) Save(path string) error {
+                  data, err := json.MarshalIndent(l, "", "  ")
+                  if err != nil {
+                      return err
+                  }
+                  return os.WriteFile(path, data, 0o644)
+              }
+
+              func Load(path string) (*TaskList, error) {
+                  data, err := os.ReadFile(path)
+                  if errors.Is(err, os.ErrNotExist) {
+                      return &TaskList{NextID: 1}, nil
+                  }
+                  if err != nil {
+                      return nil, err
+                  }
+                  var l TaskList
+                  if err := json.Unmarshal(data, &l); err != nil {
+                      return nil, err
+                  }
+                  return &l, nil
+              }
+        - title: The command loop
+          instructions: |
+            Write `main.go`. Read commands until the input ends:
+
+            | Command | Output |
+            |---|---|
+            | `add PRIORITY YYYY-MM-DD TITLE...` | `added #ID` |
+            | `done ID` | `completed #ID` |
+            | `list` | each pending task as `#ID [pP] DUE TITLE`, or `nothing to do` |
+            | `overdue YYYY-MM-DD` | `N overdue` |
+
+            On an error print `error: ` and the error's message. Unknown commands or unparsable numbers print `error: bad command`.
+          checks:
+            - type: output
+              name: A session
+              stdin: "add 2 2024-05-02 Write tests\nadd 1 2024-05-01 Fix login bug\nadd 5 2024-05-01 Bad priority\nlist\ndone 2\ndone 9\noverdue 2024-05-03\nhello\nlist\n"
+              expect: "added #1\nadded #2\nerror: priority must be 1-3\n#2 [p1] 2024-05-01 Fix login bug\n#1 [p2] 2024-05-02 Write tests\ncompleted #2\nerror: complete 9: task not found\n1 overdue\nerror: bad command\n#1 [p2] 2024-05-02 Write tests"
+          hints:
+            - "Split with `strings.Fields(line)`; for add, the title is `strings.Join(f[3:], \" \")`."
+            - "Use a `switch` on `f[0]`, checking `len(f)` in each case."
+          solution:
+            main.go: |
+              package main
+
+              import (
+                  "bufio"
+                  "fmt"
+                  "os"
+                  "strconv"
+                  "strings"
+              )
+
+              func main() {
+                  var list TaskList
+                  sc := bufio.NewScanner(os.Stdin)
+                  for sc.Scan() {
+                      f := strings.Fields(sc.Text())
+                      if len(f) == 0 {
+                          continue
+                      }
+                      switch {
+                      case f[0] == "add" && len(f) >= 4:
+                          p, err := strconv.Atoi(f[1])
+                          if err != nil {
+                              fmt.Println("error: bad command")
+                              continue
+                          }
+                          t, err := list.Add(strings.Join(f[3:], " "), p, f[2])
+                          if err != nil {
+                              fmt.Println("error:", err)
+                              continue
+                          }
+                          fmt.Printf("added #%d\n", t.ID)
+                      case f[0] == "done" && len(f) == 2:
+                          id, err := strconv.Atoi(f[1])
+                          if err != nil {
+                              fmt.Println("error: bad command")
+                              continue
+                          }
+                          if err := list.Complete(id); err != nil {
+                              fmt.Println("error:", err)
+                              continue
+                          }
+                          fmt.Printf("completed #%d\n", id)
+                      case f[0] == "list" && len(f) == 1:
+                          pending := list.Pending()
+                          if len(pending) == 0 {
+                              fmt.Println("nothing to do")
+                          }
+                          for _, t := range pending {
+                              fmt.Printf("#%d [p%d] %s %s\n", t.ID, t.Priority, t.Due, t.Title)
+                          }
+                      case f[0] == "overdue" && len(f) == 2:
+                          fmt.Printf("%d overdue\n", len(list.Overdue(f[1])))
+                      default:
+                          fmt.Println("error: bad command")
+                      }
+                  }
+              }
+
+  - id: go-project-logs
+    kind: project
+    title: "Project: concurrent log analyser"
+    objective: Parse records, aggregate statistics and process batches concurrently with a worker pool.
+    minutes: 70
+    project:
+      entry: main.go
+      brief: |
+        A server writes access logs like:
+
+        ```
+        2024-05-01T10:15:02 GET /api/users 200 35ms
+        ```
+
+        You'll parse them, compute statistics, and process several log files concurrently with a worker pool, merging the results safely.
+
+        - `logs.go` — parsing and statistics
+        - `main.go` — a demo that analyses three in-memory "files"
+      files:
+        logs.go: |
+          package main
+
+          // Milestones 1 and 2
+        main.go: |
+          package main
+
+          import "fmt"
+
+          func main() {
+              fmt.Println("TODO")
+          }
+      steps:
+        - title: Parsing records
+          instructions: |
+            In `logs.go`:
+
+            ```go
+            type Entry struct {
+                Method string
+                Path   string
+                Status int
+                Millis int
+            }
+            ```
+
+            Write `func ParseLine(line string) (Entry, error)` — the line has exactly 5 fields: timestamp, method, path, status and duration ending in `ms`. Return an error for the wrong number of fields, a non-numeric status, or a duration that isn't a number followed by `ms`.
+          checks:
+            - type: test
+              name: ParseLine
+              code: |
+                e, err := ParseLine("2024-05-01T10:15:02 GET /api/users 200 35ms")
+                verify(err == nil && e.Method == "GET" && e.Path == "/api/users" && e.Status == 200 && e.Millis == 35, "parses a valid line")
+                for _, bad := range []string{"", "GET /x 200 5ms", "t GET /x abc 5ms", "t GET /x 200 5s", "t GET /x 200 fastms"} {
+                    _, err := ParseLine(bad)
+                    verify(err != nil, "should reject: "+bad)
+                }
+          hints:
+            - "`f := strings.Fields(line); if len(f) != 5 { return Entry{}, errors.New(\"wrong number of fields\") }`"
+            - "Duration: `if !strings.HasSuffix(f[4], \"ms\")` → error; then `strconv.Atoi(strings.TrimSuffix(f[4], \"ms\"))`."
+          solution:
+            logs.go: |
+              package main
+
+              import (
+                  "errors"
+                  "fmt"
+                  "strconv"
+                  "strings"
+              )
+
+              type Entry struct {
+                  Method string
+                  Path   string
+                  Status int
+                  Millis int
+              }
+
+              func ParseLine(line string) (Entry, error) {
+                  f := strings.Fields(line)
+                  if len(f) != 5 {
+                      return Entry{}, errors.New("wrong number of fields")
+                  }
+                  status, err := strconv.Atoi(f[3])
+                  if err != nil {
+                      return Entry{}, fmt.Errorf("bad status: %w", err)
+                  }
+                  if !strings.HasSuffix(f[4], "ms") {
+                      return Entry{}, errors.New("duration must end in ms")
+                  }
+                  ms, err := strconv.Atoi(strings.TrimSuffix(f[4], "ms"))
+                  if err != nil {
+                      return Entry{}, fmt.Errorf("bad duration: %w", err)
+                  }
+                  return Entry{Method: f[1], Path: f[2], Status: status, Millis: ms}, nil
+              }
+        - title: Statistics and concurrency
+          instructions: |
+            Add:
+
+            ```go
+            type Stats struct {
+                Requests  int
+                Errors    int            // status >= 500
+                Invalid   int            // lines that didn't parse
+                TotalMs   int
+                PathHits  map[string]int
+            }
+            ```
+
+            - `func Analyse(lines []string) Stats` — aggregates one batch (skip blank lines entirely)
+            - `func (s *Stats) Merge(o Stats)` — adds another batch's numbers into `s` (create the map if needed)
+            - `func AnalyseAll(files [][]string, workers int) Stats` — analyses every file with a pool of `workers` goroutines, merging results with a mutex (or by collecting them over a channel)
+            - `func (s Stats) TopPath() string` — the most-hit path (ties alphabetical), or `""`
+          checks:
+            - type: test
+              name: Analyse and TopPath
+              code: |
+                s := Analyse([]string{
+                    "t GET /a 200 10ms", "t GET /b 500 30ms", "", "garbage", "t POST /a 201 20ms",
+                })
+                verify(s.Requests == 3 && s.Errors == 1 && s.Invalid == 1 && s.TotalMs == 60, "3 requests, 1 error, 1 invalid, 60 ms")
+                verify(s.PathHits["/a"] == 2 && s.TopPath() == "/a", "/a is the top path")
+            - type: test
+              name: AnalyseAll merges every file
+              code: |
+                files := [][]string{}
+                for i := 0; i < 20; i++ {
+                    files = append(files, []string{"t GET /x 200 1ms", "t GET /y 503 2ms", "bad"})
+                }
+                s := AnalyseAll(files, 4)
+                verify(s.Requests == 40 && s.Errors == 20 && s.Invalid == 20 && s.TotalMs == 60, "totals from all 20 files")
+                verify(s.PathHits["/x"] == 20 && s.TopPath() == "/x", "ties go alphabetically: /x")
+          hints:
+            - "Merge: `if s.PathHits == nil { s.PathHits = map[string]int{} }` then add each count from `o.PathHits`."
+            - "AnalyseAll: send each file on a jobs channel; each worker calls Analyse and merges into a shared Stats under a sync.Mutex."
+          solution:
+            logs.go: |
+              package main
+
+              import (
+                  "errors"
+                  "fmt"
+                  "strconv"
+                  "strings"
+                  "sync"
+              )
+
+              type Entry struct {
+                  Method string
+                  Path   string
+                  Status int
+                  Millis int
+              }
+
+              func ParseLine(line string) (Entry, error) {
+                  f := strings.Fields(line)
+                  if len(f) != 5 {
+                      return Entry{}, errors.New("wrong number of fields")
+                  }
+                  status, err := strconv.Atoi(f[3])
+                  if err != nil {
+                      return Entry{}, fmt.Errorf("bad status: %w", err)
+                  }
+                  if !strings.HasSuffix(f[4], "ms") {
+                      return Entry{}, errors.New("duration must end in ms")
+                  }
+                  ms, err := strconv.Atoi(strings.TrimSuffix(f[4], "ms"))
+                  if err != nil {
+                      return Entry{}, fmt.Errorf("bad duration: %w", err)
+                  }
+                  return Entry{Method: f[1], Path: f[2], Status: status, Millis: ms}, nil
+              }
+
+              type Stats struct {
+                  Requests int
+                  Errors   int
+                  Invalid  int
+                  TotalMs  int
+                  PathHits map[string]int
+              }
+
+              func Analyse(lines []string) Stats {
+                  s := Stats{PathHits: map[string]int{}}
+                  for _, line := range lines {
+                      if strings.TrimSpace(line) == "" {
+                          continue
+                      }
+                      e, err := ParseLine(line)
+                      if err != nil {
+                          s.Invalid++
+                          continue
+                      }
+                      s.Requests++
+                      if e.Status >= 500 {
+                          s.Errors++
+                      }
+                      s.TotalMs += e.Millis
+                      s.PathHits[e.Path]++
+                  }
+                  return s
+              }
+
+              func (s *Stats) Merge(o Stats) {
+                  if s.PathHits == nil {
+                      s.PathHits = map[string]int{}
+                  }
+                  s.Requests += o.Requests
+                  s.Errors += o.Errors
+                  s.Invalid += o.Invalid
+                  s.TotalMs += o.TotalMs
+                  for p, n := range o.PathHits {
+                      s.PathHits[p] += n
+                  }
+              }
+
+              func AnalyseAll(files [][]string, workers int) Stats {
+                  var total Stats
+                  var mu sync.Mutex
+                  var wg sync.WaitGroup
+                  jobs := make(chan []string)
+                  for w := 0; w < workers; w++ {
+                      wg.Add(1)
+                      go func() {
+                          defer wg.Done()
+                          for lines := range jobs {
+                              s := Analyse(lines)
+                              mu.Lock()
+                              total.Merge(s)
+                              mu.Unlock()
+                          }
+                      }()
+                  }
+                  for _, f := range files {
+                      jobs <- f
+                  }
+                  close(jobs)
+                  wg.Wait()
+                  return total
+              }
+
+              func (s Stats) TopPath() string {
+                  best, bestN := "", 0
+                  for p, n := range s.PathHits {
+                      if n > bestN || (n == bestN && p < best) {
+                          best, bestN = p, n
+                      }
+                  }
+                  return best
+              }
+        - title: The report
+          instructions: |
+            Write `main.go` to analyse these three "files" with 2 workers and print a report:
+
+            ```go
+            files := [][]string{
+                {"t GET /home 200 12ms", "t GET /api/items 200 40ms", "t GET /api/items 500 95ms"},
+                {"t POST /api/items 201 60ms", "broken line", "t GET /home 200 8ms"},
+                {"t GET /api/items 200 35ms", "t GET /login 503 120ms"},
+            }
+            ```
+
+            Output:
+
+            ```
+            requests: 7
+            errors: 2 (28.6%)
+            invalid: 1
+            average: 52.9ms
+            top path: /api/items
+            ```
+
+            (Percentages and averages have one decimal place.)
+          checks:
+            - type: output
+              name: The report
+              expect: "requests: 7\nerrors: 2 (28.6%)\ninvalid: 1\naverage: 52.9ms\ntop path: /api/items"
+          hints:
+            - "`s := AnalyseAll(files, 2)` then compute `float64(s.Errors) / float64(s.Requests) * 100`."
+            - "Print with `fmt.Printf(\"errors: %d (%.1f%%)\\n\", ...)` — `%%` prints a percent sign."
+          solution:
+            main.go: |
+              package main
+
+              import "fmt"
+
+              func main() {
+                  files := [][]string{
+                      {"t GET /home 200 12ms", "t GET /api/items 200 40ms", "t GET /api/items 500 95ms"},
+                      {"t POST /api/items 201 60ms", "broken line", "t GET /home 200 8ms"},
+                      {"t GET /api/items 200 35ms", "t GET /login 503 120ms"},
+                  }
+                  s := AnalyseAll(files, 2)
+                  fmt.Printf("requests: %d\n", s.Requests)
+                  fmt.Printf("errors: %d (%.1f%%)\n", s.Errors, float64(s.Errors)/float64(s.Requests)*100)
+                  fmt.Printf("invalid: %d\n", s.Invalid)
+                  fmt.Printf("average: %.1fms\n", float64(s.TotalMs)/float64(s.Requests))
+                  fmt.Printf("top path: %s\n", s.TopPath())
+              }
+
+  - id: go-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 40
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "How does Go report that a function failed?"
+        choices: ["Exceptions", "A returned error value", "A global error flag", "Panics only"]
+        answer: 1
+        explain: "Check err != nil after each call that can fail."
+      - q: "What does `append` return?"
+        choices: ["Nothing", "The slice, possibly backed by a new array", "The new length", "An error"]
+        answer: 1
+        explain: "Always assign it: s = append(s, x)."
+      - q: "How does a type satisfy an interface?"
+        choices: ["implements keyword", "By having all the interface's methods", "By embedding it", "By registering it"]
+        answer: 1
+        explain: "Interfaces are implicit."
+      - q: "Which statement starts a goroutine?"
+        choices: ["async f()", "go f()", "spawn f()", "thread f()"]
+        answer: 1
+        explain: "go runs the call concurrently."
+      - q: "What does `defer` do?"
+        choices: ["Delays a goroutine", "Schedules a call to run when the function returns", "Pauses the program", "Catches errors"]
+        answer: 1
+        explain: "Typically used for cleanup like closing files."
+      - q: "What does `v, ok := m[k]` give when k is missing?"
+        choices: ["A panic", "The zero value and false", "nil and an error", "It adds k"]
+        answer: 1
+        explain: "The comma-ok form."
+      - q: "Which wraps err so errors.Is can find it?"
+        choices: ["fmt.Errorf(\"ctx: %v\", err)", "fmt.Errorf(\"ctx: %w\", err)", "errors.New(err.Error())", "panic(err)"]
+        answer: 1
+        explain: "%w wraps; %v only copies the text."
+      - q: "What happens if you receive from a closed channel?"
+        choices: ["It panics", "It blocks forever", "It returns the zero value immediately (ok is false)", "It reopens the channel"]
+        answer: 2
+        explain: "Sending on a closed channel panics; receiving doesn't."
+    tasks:
+      - title: Run-length encoding
+        prompt: |
+          Write `func Encode(s string) string` (e.g. `"aaabcc"` → `"a3b1c2"`, working on runes) and `func Decode(s string) (string, error)` that reverses it, returning an error for malformed input such as `"a"` or `"3a"`.
+        starter: |
+          package main
+
+          import "fmt"
+
+          func main() {
+              fmt.Println("TODO")
+          }
+        checks:
+          - type: test
+            name: Encode and Decode
+            code: |
+              verify(Encode("aaabcc") == "a3b1c2" && Encode("") == "" && Encode("zzzzzzzzzzzz") == "z12", "Encode examples")
+              d, err := Decode("a3b1c2")
+              verify(err == nil && d == "aaabcc", "Decode reverses Encode")
+              d, err = Decode("x12")
+              verify(err == nil && d == "xxxxxxxxxxxx", "multi-digit counts")
+              _, err1 := Decode("a")
+              _, err2 := Decode("3a")
+              verify(err1 != nil && err2 != nil, "malformed input is an error")
+        hints:
+          - "Encode: walk `[]rune(s)`, counting how long each run is, then append `string(r) + strconv.Itoa(count)`."
+          - "Decode: read one rune (it must not be a digit), then one or more digits; if there are no digits, return an error."
+        solution: |
+          package main
+
+          import (
+              "errors"
+              "fmt"
+              "strconv"
+              "strings"
+              "unicode"
+          )
+
+          func Encode(s string) string {
+              r := []rune(s)
+              var b strings.Builder
+              for i := 0; i < len(r); {
+                  j := i
+                  for j < len(r) && r[j] == r[i] {
+                      j++
+                  }
+                  b.WriteString(string(r[i]) + strconv.Itoa(j-i))
+                  i = j
+              }
+              return b.String()
+          }
+
+          func Decode(s string) (string, error) {
+              r := []rune(s)
+              var b strings.Builder
+              for i := 0; i < len(r); {
+                  ch := r[i]
+                  if unicode.IsDigit(ch) {
+                      return "", errors.New("expected a character, found a digit")
+                  }
+                  j := i + 1
+                  for j < len(r) && unicode.IsDigit(r[j]) {
+                      j++
+                  }
+                  if j == i+1 {
+                      return "", errors.New("missing count")
+                  }
+                  n, err := strconv.Atoi(string(r[i+1 : j]))
+                  if err != nil {
+                      return "", err
+                  }
+                  b.WriteString(strings.Repeat(string(ch), n))
+                  i = j
+              }
+              return b.String(), nil
+          }
+
+          func main() {
+              fmt.Println(Encode("hello"))
+          }
+      - title: Bank with interfaces
+        prompt: |
+          Define `type Account interface { Balance() float64; Withdraw(amount float64) error }` and two implementations:
+
+          - `Checking` with a field `Funds float64` — withdrawing more than the funds is an error
+          - `Savings` with `Funds float64` and `Withdrawals int` — like Checking, but at most 3 withdrawals (the 4th returns an error)
+
+          Then `func TotalBalance(accounts []Account) float64`. Both types use pointer receivers.
+        starter: |
+          package main
+
+          import "fmt"
+
+          func main() {
+              fmt.Println("TODO")
+          }
+        checks:
+          - type: test
+            name: Accounts
+            code: |
+              c := &Checking{Funds: 100}
+              s := &Savings{Funds: 100}
+              verify(c.Withdraw(30) == nil && c.Withdraw(500) != nil && c.Balance() == 70, "checking withdrawals")
+              for i := 0; i < 3; i++ {
+                  verify(s.Withdraw(10) == nil, "the first three savings withdrawals work")
+              }
+              verify(s.Withdraw(10) != nil && s.Balance() == 70, "the fourth is refused")
+              verify(TotalBalance([]Account{c, s}) == 140, "total balance 140")
+        hints:
+          - "`func (c *Checking) Withdraw(amount float64) error { if amount > c.Funds { return errors.New(\"insufficient funds\") }; c.Funds -= amount; return nil }`"
+          - "Savings checks `s.Withdrawals >= 3` first and increments it on success."
+        solution: |
+          package main
+
+          import (
+              "errors"
+              "fmt"
+          )
+
+          type Account interface {
+              Balance() float64
+              Withdraw(amount float64) error
+          }
+
+          type Checking struct{ Funds float64 }
+
+          func (c *Checking) Balance() float64 { return c.Funds }
+          func (c *Checking) Withdraw(amount float64) error {
+              if amount > c.Funds {
+                  return errors.New("insufficient funds")
+              }
+              c.Funds -= amount
+              return nil
+          }
+
+          type Savings struct {
+              Funds       float64
+              Withdrawals int
+          }
+
+          func (s *Savings) Balance() float64 { return s.Funds }
+          func (s *Savings) Withdraw(amount float64) error {
+              if s.Withdrawals >= 3 {
+                  return errors.New("withdrawal limit reached")
+              }
+              if amount > s.Funds {
+                  return errors.New("insufficient funds")
+              }
+              s.Funds -= amount
+              s.Withdrawals++
+              return nil
+          }
+
+          func TotalBalance(accounts []Account) float64 {
+              total := 0.0
+              for _, a := range accounts {
+                  total += a.Balance()
+              }
+              return total
+          }
+
+          func main() {
+              fmt.Println(TotalBalance([]Account{&Checking{Funds: 5}}))
+          }
+      - title: Concurrent fetch with a limit
+        prompt: |
+          Write `func FetchAll(ids []int, limit int, fetch func(int) string) []string` that calls `fetch` for every id with at most `limit` calls running at once, and returns the results **in the same order as ids**. (Hint: a buffered channel of size `limit` works as a semaphore.)
+        starter: |
+          package main
+
+          import "fmt"
+
+          func main() {
+              fmt.Println("TODO")
+          }
+        checks:
+          - type: test
+            name: Order and limit
+            code: |
+              var mu sync.Mutex
+              active, peak := 0, 0
+              fetch := func(id int) string {
+                  mu.Lock()
+                  active++
+                  if active > peak {
+                      peak = active
+                  }
+                  mu.Unlock()
+                  time.Sleep(20 * time.Millisecond)
+                  mu.Lock()
+                  active--
+                  mu.Unlock()
+                  return fmt.Sprintf("item-%d", id)
+              }
+              got := FetchAll([]int{5, 3, 9, 1, 7, 2}, 2, fetch)
+              verify(fmt.Sprint(got) == "[item-5 item-3 item-9 item-1 item-7 item-2]", "results in id order, got "+fmt.Sprint(got))
+              verify(peak <= 2 && peak >= 1, "at most 2 fetches at once (peak "+fmt.Sprint(peak)+")")
+        hints:
+          - "`sem := make(chan struct{}, limit)`; each goroutine does `sem <- struct{}{}` before fetching and `<-sem` afterwards."
+          - "Write each result into `out[i]` so the order is preserved, and wait with a WaitGroup."
+        solution: |
+          package main
+
+          import (
+              "fmt"
+              "sync"
+          )
+
+          func FetchAll(ids []int, limit int, fetch func(int) string) []string {
+              out := make([]string, len(ids))
+              sem := make(chan struct{}, limit)
+              var wg sync.WaitGroup
+              for i, id := range ids {
+                  wg.Add(1)
+                  go func(i, id int) {
+                      defer wg.Done()
+                      sem <- struct{}{}
+                      defer func() { <-sem }()
+                      out[i] = fetch(id)
+                  }(i, id)
+              }
+              wg.Wait()
+              return out
+          }
+
+          func main() {
+              fmt.Println(FetchAll([]int{1, 2}, 1, func(id int) string { return fmt.Sprint(id) }))
+          }

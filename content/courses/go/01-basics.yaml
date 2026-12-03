@@ -1,0 +1,700 @@
+id: go-basics
+title: Go basics
+level: beginner
+summary: Packages and main, variables and types, constants, conversions, formatted printing and reading input.
+lessons:
+  - id: go-hello
+    kind: lesson
+    title: Hello, Go
+    objective: Write and run a complete Go program.
+    minutes: 10
+    body: |
+      Go was designed at Google to be simple, fast to compile and good at concurrency. It powers Docker, Kubernetes and countless web services. CODERA compiles your code with the real **Go toolchain**.
+
+      ```go
+      package main
+
+      import "fmt"
+
+      func main() {
+          fmt.Println("Hello, world!")
+      }
+      ```
+
+      - Every file starts with a **package** declaration; runnable programs use `package main`.
+      - `import "fmt"` brings in the formatting package. Exported names start with a **capital letter**: `fmt.Println`.
+      - Execution starts at `func main()`.
+      - No semicolons needed, and the opening `{` must be on the same line as `func`.
+
+      Go is strict in helpful ways: an **unused import or unused variable is a compile error**, which keeps code tidy.
+    example:
+      code: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("Hello, world!")
+            fmt.Println("Go was announced in", 2009)
+            fmt.Print("No newline... ")
+            fmt.Println("then a newline.")
+        }
+    terms:
+      - { term: package main, meaning: "The package that builds into a runnable program." }
+      - { term: exported name, meaning: "A name starting with a capital letter, usable from other packages." }
+    mistakes:
+      - { mistake: "Putting { on the next line", fix: "Go requires the opening brace on the same line: func main() {" }
+      - { mistake: "Leaving an unused import", fix: "Go refuses to compile it. Remove the import, or use it." }
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from Go!
+        7 * 6 = 42
+        ```
+
+        Let Go calculate the `42`.
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - { type: output, name: Prints both lines, expect: "Hello from Go!\n7 * 6 = 42" }
+        - { type: source, name: Calculates 7 * 6, pattern: "7\\s*\\*\\s*6\\s*\\)", message: "Let Go work out 7 * 6, e.g. fmt.Println(\"7 * 6 =\", 7*6)." }
+      hints:
+        - "Print the greeting with `fmt.Println(\"Hello from Go!\")`."
+        - "`fmt.Println` puts a space between its arguments: `fmt.Println(\"7 * 6 =\", 7*6)`."
+      solution: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("Hello from Go!")
+            fmt.Println("7 * 6 =", 7*6)
+        }
+      wrong:
+        - |
+          package main
+
+          import "fmt"
+
+          func main() {
+              fmt.Println("Hello from Go!")
+              fmt.Println("7 * 6 = 42")
+          }
+
+  - id: go-variables
+    kind: lesson
+    title: Variables, types and constants
+    objective: Declare variables with var and :=, understand zero values and use constants.
+    minutes: 14
+    body: |
+      ```go
+      var name string = "Ada"   // full form
+      var age = 36              // type inferred (int)
+      city := "London"          // short declaration — only inside functions
+      var count int             // no value: gets the ZERO VALUE, 0
+      ```
+
+      Every type has a **zero value**: `0` for numbers, `""` for strings, `false` for bools, `nil` for pointers, slices and maps. Go never has uninitialised variables.
+
+      Basic types: `int`, `float64`, `string`, `bool`, `rune` (a Unicode character), `byte`.
+
+      **Constants** are fixed at compile time:
+
+      ```go
+      const Pi = 3.14159
+      const MaxUsers = 100
+      ```
+
+      Several at once:
+
+      ```go
+      var (
+          width  = 80
+          height = 24
+      )
+      x, y := 1, 2
+      x, y = y, x      // swap!
+      ```
+    example:
+      code: |
+        package main
+
+        import "fmt"
+
+        const Gravity = 9.81
+
+        func main() {
+            var (
+                name   string
+                points int
+                active bool
+            )
+            fmt.Printf("zero values: %q %d %t\n", name, points, active)
+
+            mass := 70.0
+            weight := mass * Gravity
+            fmt.Println("weight:", weight)
+
+            a, b := 3, 8
+            a, b = b, a
+            fmt.Println(a, b)
+        }
+    exercise:
+      prompt: |
+        In `main`, declare:
+
+        - a constant `TaxRate` of `0.2`
+        - `product := "Monitor"`
+        - `price := 150.0`
+        - `var quantity int`, then set it to `3`
+
+        Print:
+
+        ```
+        3 x Monitor
+        Total: 540
+        ```
+
+        The total includes tax (`price * quantity * (1 + TaxRate)`). Remember to convert `quantity` to `float64` when multiplying.
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - { type: output, name: Prints the order, expect: "3 x Monitor\nTotal: 540" }
+        - { type: source, name: Declares the constant, pattern: "const\\s+TaxRate\\s*=", message: "Declare const TaxRate = 0.2." }
+        - { type: source, name: Uses :=, pattern: "product\\s*:=", message: "Declare product with :=." }
+      hints:
+        - "Go never converts between number types automatically: `price * float64(quantity)`."
+        - "`fmt.Println(\"Total:\", total)` prints 540 for a float64 with no fractional part."
+      solution: |
+        package main
+
+        import "fmt"
+
+        const TaxRate = 0.2
+
+        func main() {
+            product := "Monitor"
+            price := 150.0
+            var quantity int
+            quantity = 3
+            total := price * float64(quantity) * (1 + TaxRate)
+            fmt.Println(quantity, "x", product)
+            fmt.Println("Total:", total)
+        }
+      wrong:
+        - |
+          package main
+
+          import "fmt"
+
+          const TaxRate = 0.2
+
+          func main() {
+              product := "Monitor"
+              price := 150.0
+              var quantity int
+              quantity = 3
+              fmt.Println(quantity, "x", product)
+              fmt.Println("Total:", price*float64(quantity))
+          }
+
+  - id: go-numbers
+    kind: lesson
+    title: Numbers, conversions and formatting
+    objective: Calculate with ints and floats, convert explicitly and format output with Printf.
+    minutes: 15
+    body: |
+      ```go
+      fmt.Println(7 / 2)      // 3   — int division
+      fmt.Println(7.0 / 2)    // 3.5
+      fmt.Println(7 % 2)      // 1
+      ```
+
+      Go **never converts types implicitly**. Mixing `int` and `float64` is a compile error — convert explicitly:
+
+      ```go
+      n := 7
+      avg := float64(n) / 2    // 3.5
+      whole := int(3.99)       // 3 (truncates)
+      ```
+
+      Numbers ↔ text uses the `strconv` package:
+
+      ```go
+      s := strconv.Itoa(42)           // "42"
+      n, err := strconv.Atoi("42")    // 42, nil — err is non-nil for bad input
+      f, err := strconv.ParseFloat("3.5", 64)
+      ```
+
+      **Printf** formats with *verbs*:
+
+      | Verb | Meaning |
+      |---|---|
+      | `%d` | integer |
+      | `%f`, `%.2f` | float, 2 decimals |
+      | `%s` | string |
+      | `%q` | quoted string |
+      | `%v` | any value, default format |
+      | `%t` | bool |
+      | `%5d`, `%-8s` | width (right / left aligned) |
+
+      `fmt.Sprintf` returns the formatted string instead of printing it.
+    example:
+      code: |
+        package main
+
+        import (
+            "fmt"
+            "strconv"
+        )
+
+        func main() {
+            total, count := 17, 4
+            fmt.Printf("average: %.2f\n", float64(total)/float64(count))
+            fmt.Printf("%-8s|%5d|\n", "apples", 12)
+            fmt.Printf("%v %q %t\n", []int{1, 2}, "go", true)
+
+            n, err := strconv.Atoi("123")
+            fmt.Println(n+1, err)
+            _, err = strconv.Atoi("12x")
+            fmt.Println("error:", err)
+            label := fmt.Sprintf("item-%03d", 7)
+            fmt.Println(label)
+        }
+    exercise:
+      prompt: |
+        Given `seconds := 98765`, print it as days, hours, minutes and seconds, and the total in hours with one decimal:
+
+        ```
+        1d 03:26:05
+        27.4 hours
+        ```
+
+        Hours, minutes and seconds are padded to 2 digits (`%02d`).
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            seconds := 98765
+            fmt.Println(seconds)
+        }
+      checks:
+        - { type: output, name: Formats 98765 seconds, expect: "1d 03:26:05\n27.4 hours" }
+        - { type: source, name: Uses Printf, pattern: "Printf\\s*\\(", message: "Format the output with fmt.Printf." }
+      hints:
+        - "`days := seconds / 86400`, then `seconds % 86400 / 3600` for hours, and so on."
+        - "`fmt.Printf(\"%.1f hours\\n\", float64(seconds)/3600)`"
+      solution: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            seconds := 98765
+            days := seconds / 86400
+            hours := seconds % 86400 / 3600
+            minutes := seconds % 3600 / 60
+            secs := seconds % 60
+            fmt.Printf("%dd %02d:%02d:%02d\n", days, hours, minutes, secs)
+            fmt.Printf("%.1f hours\n", float64(seconds)/3600)
+        }
+      wrong:
+        - |
+          package main
+
+          import "fmt"
+
+          func main() {
+              seconds := 98765
+              fmt.Printf("%dd %d:%d:%d\n", seconds/86400, seconds%86400/3600, seconds%3600/60, seconds%60)
+              fmt.Printf("%.1f hours\n", float64(seconds/3600))
+          }
+
+  - id: go-strings
+    kind: lesson
+    title: Strings and runes
+    objective: Work with strings using the strings package and understand bytes vs runes.
+    minutes: 14
+    body: |
+      Strings are **immutable** sequences of bytes, usually UTF-8 text. The `strings` package does most of the work:
+
+      ```go
+      s := "Hello, Gophers"
+      strings.ToUpper(s)
+      strings.Contains(s, "Go")        // true
+      strings.HasPrefix(s, "Hell")     // true
+      strings.Index(s, ",")            // 5
+      strings.Split("a,b,c", ",")      // [a b c]
+      strings.Fields("  a  b ")        // [a b] — splits on any whitespace
+      strings.Join(parts, "-")
+      strings.Repeat("ab", 3)
+      strings.TrimSpace("  x  ")
+      strings.ReplaceAll(s, "o", "0")
+      ```
+
+      `len(s)` counts **bytes**, not characters. Non-ASCII letters take several bytes. A **rune** is one Unicode character; ranging over a string gives runes:
+
+      ```go
+      for i, r := range "héllo" {
+          fmt.Println(i, string(r))   // byte index and character
+      }
+      len([]rune("héllo"))             // 5 characters (len("héllo") is 6 bytes)
+      ```
+
+      For building long strings efficiently, use `strings.Builder`.
+    example:
+      code: |
+        package main
+
+        import (
+            "fmt"
+            "strings"
+        )
+
+        func main() {
+            title := "  the go programming language  "
+            words := strings.Fields(title)
+            for i, w := range words {
+                words[i] = strings.ToUpper(w[:1]) + w[1:]
+            }
+            fmt.Println(strings.Join(words, " "))
+
+            word := "café"
+            fmt.Println(len(word), "bytes,", len([]rune(word)), "runes")
+
+            var b strings.Builder
+            for i := 3; i > 0; i-- {
+                fmt.Fprintf(&b, "%d...", i)
+            }
+            b.WriteString("go!")
+            fmt.Println(b.String())
+        }
+    exercise:
+      prompt: |
+        Write these functions (above or below `main`):
+
+        - `func Initials(name string) string` — `"ada king lovelace"` → `"A.K.L."` (words separated by any whitespace)
+        - `func CountVowels(s string) int` — counts `a e i o u`, case-insensitive
+        - `func Reverse(s string) string` — reverses by **runes**, so `"héllo"` → `"olléh"`
+      starter: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            fmt.Println("TODO")
+        }
+      checks:
+        - type: test
+          name: Initials
+          code: |
+            verify(Initials("ada king lovelace") == "A.K.L.", "Initials(\"ada king lovelace\") should be A.K.L.")
+            verify(Initials("  grace   hopper ") == "G.H.", "extra spaces are ignored")
+            verify(Initials("") == "", "an empty name gives an empty string")
+        - type: test
+          name: CountVowels and Reverse
+          code: |
+            verify(CountVowels("Programming in Go") == 5, "\"Programming in Go\" has 5 vowels")
+            verify(Reverse("héllo") == "olléh", "reverse by runes: olléh")
+            verify(Reverse("") == "", "the empty string reverses to itself")
+      hints:
+        - "Initials: `for _, w := range strings.Fields(name) { b.WriteString(strings.ToUpper(w[:1]) + \".\") }`"
+        - "Reverse: `r := []rune(s)`, swap `r[i]` and `r[j]` moving inwards, then `return string(r)`."
+      solution: |
+        package main
+
+        import (
+            "fmt"
+            "strings"
+        )
+
+        func Initials(name string) string {
+            var b strings.Builder
+            for _, w := range strings.Fields(name) {
+                b.WriteString(strings.ToUpper(w[:1]) + ".")
+            }
+            return b.String()
+        }
+
+        func CountVowels(s string) int {
+            count := 0
+            for _, r := range strings.ToLower(s) {
+                if strings.ContainsRune("aeiou", r) {
+                    count++
+                }
+            }
+            return count
+        }
+
+        func Reverse(s string) string {
+            r := []rune(s)
+            for i, j := 0, len(r)-1; i < j; i, j = i+1, j-1 {
+                r[i], r[j] = r[j], r[i]
+            }
+            return string(r)
+        }
+
+        func main() {
+            fmt.Println(Initials("ada lovelace"), CountVowels("gopher"), Reverse("go"))
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "fmt"
+              "strings"
+          )
+
+          func Initials(name string) string {
+              var b strings.Builder
+              for _, w := range strings.Split(name, " ") {
+                  if w != "" {
+                      b.WriteString(strings.ToUpper(w[:1]) + ".")
+                  }
+              }
+              return b.String()
+          }
+
+          func CountVowels(s string) int {
+              c := 0
+              for _, r := range s {
+                  if strings.ContainsRune("aeiou", r) {
+                      c++
+                  }
+              }
+              return c
+          }
+
+          func Reverse(s string) string {
+              b := []byte(s)
+              for i, j := 0, len(b)-1; i < j; i, j = i+1, j-1 {
+                  b[i], b[j] = b[j], b[i]
+              }
+              return string(b)
+          }
+
+          func main() { fmt.Println() }
+
+  - id: go-input
+    kind: lesson
+    title: Reading input
+    objective: Read lines with bufio.Scanner and convert them with strconv.
+    minutes: 13
+    body: |
+      The idiomatic way to read input line by line is a `bufio.Scanner`:
+
+      ```go
+      scanner := bufio.NewScanner(os.Stdin)
+      for scanner.Scan() {
+          line := scanner.Text()
+          // use line
+      }
+      ```
+
+      `Scan()` returns `false` when the input ends. To read just one line, call `scanner.Scan()` once.
+
+      Converting with `strconv.Atoi` returns **two** values — the number and an `error`. Go handles errors by checking them, not with exceptions:
+
+      ```go
+      n, err := strconv.Atoi(strings.TrimSpace(line))
+      if err != nil {
+          fmt.Println("not a number:", line)
+          continue
+      }
+      ```
+
+      For quick, whitespace-separated input, `fmt.Scan(&a, &b)` also works.
+    example:
+      code: |
+        package main
+
+        import (
+            "bufio"
+            "fmt"
+            "os"
+            "strconv"
+            "strings"
+        )
+
+        func main() {
+            scanner := bufio.NewScanner(os.Stdin)
+            total := 0
+            for scanner.Scan() {
+                line := strings.TrimSpace(scanner.Text())
+                n, err := strconv.Atoi(line)
+                if err != nil {
+                    fmt.Printf("skipping %q\n", line)
+                    continue
+                }
+                total += n
+            }
+            fmt.Println("total:", total)
+        }
+      stdin: "5\n10\nabc\n7\n"
+    exercise:
+      prompt: |
+        Read lines until the input ends. Each line is `NAME SCORE`. Print each valid line as `NAME: SCORE`, skip invalid lines (wrong number of fields or a score that isn't a whole number), and finish with:
+
+        ```
+        best: NAME (SCORE)
+        ```
+
+        If there were no valid lines, print `no scores`. The first of equal best scores wins.
+      starter: |
+        package main
+
+        import (
+            "bufio"
+            "fmt"
+            "os"
+        )
+
+        func main() {
+            scanner := bufio.NewScanner(os.Stdin)
+            for scanner.Scan() {
+                fmt.Println(scanner.Text())
+            }
+        }
+      checks:
+        - { type: output, name: Mixed input, stdin: "ada 90\nbo 72\nbad line here\ncy 95\ndi xx\n", expect: "ada: 90\nbo: 72\ncy: 95\nbest: cy (95)" }
+        - { type: output, name: No valid lines, stdin: "oops\n", expect: "no scores" }
+        - { type: output, name: Ties keep the first, stdin: "a 5\nb 5\n", expect: "a: 5\nb: 5\nbest: a (5)" }
+      hints:
+        - "`fields := strings.Fields(scanner.Text())`; skip if `len(fields) != 2`; convert `fields[1]` with `strconv.Atoi`."
+        - "Track `bestName`, `bestScore` and a `found` bool; replace only when `!found || score > bestScore`."
+      solution: |
+        package main
+
+        import (
+            "bufio"
+            "fmt"
+            "os"
+            "strconv"
+            "strings"
+        )
+
+        func main() {
+            scanner := bufio.NewScanner(os.Stdin)
+            bestName, bestScore, found := "", 0, false
+            for scanner.Scan() {
+                fields := strings.Fields(scanner.Text())
+                if len(fields) != 2 {
+                    continue
+                }
+                score, err := strconv.Atoi(fields[1])
+                if err != nil {
+                    continue
+                }
+                fmt.Printf("%s: %d\n", fields[0], score)
+                if !found || score > bestScore {
+                    bestName, bestScore, found = fields[0], score, true
+                }
+            }
+            if !found {
+                fmt.Println("no scores")
+                return
+            }
+            fmt.Printf("best: %s (%d)\n", bestName, bestScore)
+        }
+      wrong:
+        - |
+          package main
+
+          import (
+              "bufio"
+              "fmt"
+              "os"
+              "strconv"
+              "strings"
+          )
+
+          func main() {
+              scanner := bufio.NewScanner(os.Stdin)
+              bestName, bestScore := "", 0
+              for scanner.Scan() {
+                  fields := strings.Fields(scanner.Text())
+                  score, _ := strconv.Atoi(fields[len(fields)-1])
+                  fmt.Printf("%s: %d\n", fields[0], score)
+                  if score >= bestScore {
+                      bestName, bestScore = fields[0], score
+                  }
+              }
+              fmt.Printf("best: %s (%d)\n", bestName, bestScore)
+          }
+
+  - id: go-predict-basics
+    kind: predict
+    title: "Predict: types and formatting"
+    objective: Trace Go's integer division, conversions and formatting verbs.
+    minutes: 6
+    body: Predict every line of output.
+    predict:
+      code: |
+        package main
+
+        import "fmt"
+
+        func main() {
+            a, b := 17, 5
+            fmt.Println(a/b, a%b)
+            fmt.Println(float64(a) / float64(b))
+            f := -2.9
+            fmt.Println(int(f))
+            var s string
+            var n int
+            fmt.Printf("[%s] [%d] [%q]\n", s, n, s)
+            fmt.Printf("|%6.2f|%-4d|\n", 3.14159, 7)
+            fmt.Println(len("héllo"), len([]rune("héllo")))
+        }
+      explain: |
+        - Integer division and remainder: **3 2**.
+        - Converted to floats: **3.4**.
+        - Converting a float to int truncates towards zero: **-2**.
+        - Zero values: an empty string and 0, so **[] [0] [""]**.
+        - `%6.2f` pads to width 6 → `|  3.14|`; `%-4d` left-aligns → `7   |`.
+        - `é` takes 2 bytes in UTF-8: **6 5**.
+
+  - id: go-quiz-basics
+    kind: quiz
+    title: "Quiz: Go basics"
+    objective: Check your understanding of Go basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What happens if you import a package and never use it?"
+        choices: ["A warning", "A compile error", "Nothing", "It's removed automatically at run time"]
+        answer: 1
+        explain: "Unused imports and variables are compile errors in Go."
+      - q: "What is the zero value of a string?"
+        choices: ["nil", "\"\"", "\" \"", "undefined"]
+        answer: 1
+        explain: "Strings default to the empty string."
+      - q: "Where can you use `:=`?"
+        choices: ["Anywhere", "Only inside functions", "Only for constants", "Only at package level"]
+        answer: 1
+        explain: "Package-level declarations need var."
+      - q: "How do you multiply `n int` by `x float64`?"
+        choices: ["n * x", "float64(n) * x", "n.(float64) * x", "cast(n) * x"]
+        answer: 1
+        explain: "Go requires explicit conversions between numeric types."
+      - q: "What does `strconv.Atoi(\"12x\")` return?"
+        choices: ["12 and nil", "0 and a non-nil error", "It panics", "12x"]
+        answer: 1
+        explain: "Errors are returned as values; check err != nil."
