@@ -1,0 +1,433 @@
+id: r-basics
+title: R basics
+level: beginner
+summary: cat and print, assignment with <-, types, vectors and vectorised arithmetic, strings and reading input.
+lessons:
+  - id: r-hello
+    kind: lesson
+    title: Hello, R
+    objective: Write and run your first R script.
+    minutes: 8
+    body: |
+      R is the language statisticians, scientists and data analysts use to explore data, run statistics and build reports. CODERA runs your scripts with the real R interpreter (`Rscript`).
+
+      ```r
+      cat("Hello, world!\n")
+      print("Hello, world!")
+      ```
+
+      - `cat()` prints values plainly, separated by spaces — add `"\n"` for a newline. Use it for clean output.
+      - `print()` shows a value the way the console would, with a `[1]` index prefix: `[1] "Hello, world!"`.
+      - Comments start with `#`.
+      - R is case-sensitive, and statements don't need semicolons.
+    example:
+      code: |
+        # My first R script
+        cat("Hello, world!\n")
+        print("print shows quotes and [1]")
+        cat("6 x 7 =", 6 * 7, "\n")
+        cat("No", "spaces", sep = "")
+        cat("\n")
+        print(1:10)
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from R!
+        7 x 6 = 42
+        ```
+
+        Use `cat` and let R calculate the 42.
+      starter: |
+        # Your code here
+      checks:
+        - { type: output, name: Prints both lines, expect: "Hello from R!\n7 x 6 = 42" }
+        - { type: source, name: Calculates 7 * 6, pattern: "7\\s*\\*\\s*6", message: "Let R calculate 7 * 6." }
+      hints:
+        - "`cat(\"Hello from R!\\n\")`"
+        - "`cat` puts spaces between its arguments: `cat(\"7 x 6 =\", 7 * 6, \"\\n\")` — but that leaves a space before the newline. Use `sep = \"\"` or `paste`."
+      solution: |
+        cat("Hello from R!\n")
+        cat("7 x 6 = ", 7 * 6, "\n", sep = "")
+      wrong:
+        - |
+          print("Hello from R!")
+          print(7 * 6)
+
+  - id: r-variables
+    kind: lesson
+    title: Variables and types
+    objective: Assign values with <- and recognise R's basic types, NA and NULL.
+    minutes: 13
+    body: |
+      R assigns with `<-` (you'll also see `=`, which works too):
+
+      ```r
+      name <- "Ada"         # character
+      age <- 36             # numeric (double)
+      count <- 3L           # integer (the L suffix)
+      ready <- TRUE         # logical: TRUE / FALSE
+      missing <- NA         # a missing value
+      nothing <- NULL       # the absence of a value
+      ```
+
+      `class(x)` tells you the type. Conversions: `as.numeric("3.5")`, `as.integer("7")`, `as.character(42)`, `as.logical("TRUE")`. A failed conversion gives `NA` with a warning.
+
+      Arithmetic:
+
+      ```r
+      7 / 2      # 3.5
+      7 %/% 2    # 3   (integer division)
+      7 %% 2     # 1   (remainder)
+      2 ^ 10     # 1024
+      round(3.14159, 2); floor(3.7); sqrt(16); abs(-2)
+      ```
+
+      **NA is contagious**: `NA + 1` is `NA`. Test with `is.na(x)`, never `x == NA`. Many functions accept `na.rm = TRUE` to skip missing values.
+    example:
+      code: |
+        item <- "Keyboard"
+        qty <- 3
+        price <- 24.5
+        total <- qty * price
+        cat(item, "x", qty, "=", total, "\n")
+        cat(7 / 2, 7 %/% 2, 7 %% 2, 2^8, "\n")
+        cat(class(item), class(qty), class(3L), class(TRUE), "\n")
+        cat(as.numeric("12") + 1, "\n")
+        x <- NA
+        cat(x + 1, is.na(x), "\n")
+        cat(round(1 / 3, 3), "\n")
+    exercise:
+      prompt: |
+        Create `city <- "Lima"`, `population <- 10000000` and `area <- 2672.3`, then print:
+
+        ```
+        Lima has 10000000 people
+        Density: 3742.1 per km2
+        Big city: TRUE
+        ```
+
+        Round the density to 1 decimal place. A city is big if its population is over 1 million. (`cat` may print big numbers like `1e+07` — use `format(population, scientific = FALSE)`.)
+      starter: |
+        # Your code here
+      checks:
+        - { type: output, name: Prints the summary, expect: "Lima has 10000000 people\nDensity: 3742.1 per km2\nBig city: TRUE" }
+      hints:
+        - "`cat(city, \"has\", format(population, scientific = FALSE), \"people\\n\")`"
+        - "`cat(\"Density:\", round(population / area, 1), \"per km2\\n\")` and `cat(\"Big city:\", population > 1e6, \"\\n\")` — watch the trailing space before \\n; use `sep = \"\"` with explicit spaces if needed."
+      solution: |
+        city <- "Lima"
+        population <- 10000000
+        area <- 2672.3
+        cat(city, " has ", format(population, scientific = FALSE), " people\n", sep = "")
+        cat("Density: ", round(population / area, 1), " per km2\n", sep = "")
+        cat("Big city: ", population > 1e6, "\n", sep = "")
+      wrong:
+        - |
+          city <- "Lima"
+          population <- 10000000
+          area <- 2672.3
+          cat(city, " has ", population, " people\n", sep = "")
+          cat("Density: ", population / area, " per km2\n", sep = "")
+          cat("Big city: ", population > 1e6, "\n", sep = "")
+
+  - id: r-vectors
+    kind: lesson
+    title: Vectors
+    objective: Create vectors, index them and use vectorised arithmetic.
+    minutes: 15
+    body: |
+      The **vector** is R's fundamental type — even a single number is a vector of length 1. All elements share one type.
+
+      ```r
+      temps <- c(14, 17, 9, 21, 18)       # combine
+      1:5                                  # 1 2 3 4 5
+      seq(0, 1, by = 0.25)                 # 0.00 0.25 0.50 0.75 1.00
+      rep("a", 3)                          # "a" "a" "a"
+      length(temps)
+      temps[1]                             # 14 — indexes start at 1!
+      temps[c(1, 3)]                       # 14 9
+      temps[-1]                            # everything except the first
+      temps[temps > 15]                    # logical indexing: 17 21 18
+      ```
+
+      **Operations are vectorised** — they apply to every element at once, no loop needed:
+
+      ```r
+      temps * 9 / 5 + 32                   # every temperature in Fahrenheit
+      temps > 15                           # FALSE TRUE FALSE TRUE TRUE
+      sum(temps > 15)                      # 3 — TRUE counts as 1
+      c(1, 2, 3) + c(10, 20, 30)           # 11 22 33
+      ```
+
+      Summaries: `sum`, `mean`, `median`, `min`, `max`, `range`, `sd`, `sort`, `rev`, `which.max`, `cumsum`.
+
+      Mixing types **coerces** to the most general one: `c(1, "a", TRUE)` becomes all character.
+    example:
+      code: |
+        temps <- c(14, 17, 9, 21, 18)
+        cat("readings:", length(temps), "\n")
+        cat("mean:", mean(temps), "max:", max(temps), "on day", which.max(temps), "\n")
+        cat("in F:", temps * 9 / 5 + 32, "\n")
+        warm <- temps[temps > 15]
+        cat("warm days:", warm, "(", length(warm), ")\n")
+        cat("sorted:", sort(temps), "\n")
+        cat("running total:", cumsum(temps), "\n")
+        cat(c(1, 2, 3) + c(10, 20, 30), "\n")
+        print(c(1, "a", TRUE))
+    exercise:
+      prompt: |
+        Write these functions **without loops** (use vectorised operations):
+
+        - `to_celsius(f)` — converts a vector of Fahrenheit temperatures: `(f - 32) * 5 / 9`, rounded to 1 decimal
+        - `count_above(x, limit)` — how many values are above `limit`
+        - `normalise(x)` — rescales to 0–1: `(x - min) / (max - min)`
+        - `running_mean(x)` — the mean of the first 1, 2, 3 … values (`cumsum(x) / seq_along(x)`)
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Vectorised functions
+          code: |
+            verify(identical(to_celsius(c(32, 212, 50)), c(0, 100, 10)), "to_celsius")
+            verify(count_above(c(5, 12, 8, 20), 7) == 3, "count_above")
+            verify(isTRUE(all.equal(normalise(c(10, 20, 15)), c(0, 1, 0.5))), "normalise")
+            verify(isTRUE(all.equal(running_mean(c(2, 4, 6)), c(2, 3, 4))), "running_mean")
+        - { type: source, name: No loops, pattern: "\\b(for|while|repeat)\\b", absent: true, message: "Use vectorised operations instead of loops." }
+      hints:
+        - "Functions are written `name <- function(args) { ... }` — the last expression is returned."
+        - "`count_above <- function(x, limit) sum(x > limit)`"
+      solution: |
+        to_celsius <- function(f) round((f - 32) * 5 / 9, 1)
+
+        count_above <- function(x, limit) sum(x > limit)
+
+        normalise <- function(x) (x - min(x)) / (max(x) - min(x))
+
+        running_mean <- function(x) cumsum(x) / seq_along(x)
+
+        cat(to_celsius(c(98.6)), "\n")
+      wrong:
+        - |
+          to_celsius <- function(f) (f - 32) * 5 / 9
+          count_above <- function(x, limit) length(x)
+          normalise <- function(x) x / max(x)
+          running_mean <- function(x) mean(x)
+
+  - id: r-strings
+    kind: lesson
+    title: Strings
+    objective: Build and manipulate text with paste, sprintf and string functions.
+    minutes: 14
+    body: |
+      ```r
+      paste("Hello", "R")               # "Hello R" — joins with a space
+      paste0("file", 1:3, ".csv")       # "file1.csv" "file2.csv" "file3.csv" — vectorised!
+      paste(c("a", "b"), collapse = "-")   # "a-b" — collapse joins a vector
+      sprintf("%-8s|%6.2f|%03d", "tea", 3.14159, 7L)
+      format(1234567.891, big.mark = ",", nsmall = 2)   # "1,234,568"
+      nchar("hello")                    # 5
+      toupper("r"); tolower("R")
+      substr("Hello, R", 1, 5)          # "Hello"
+      strsplit("a,b,c", ",")[[1]]       # "a" "b" "c" — returns a list
+      trimws("  hi  ")
+      sub("a", "o", "banana")           # first match: "bonana"
+      gsub("a", "o", "banana")          # all: "bonono"
+      grepl("an", c("banana", "kiwi"))  # TRUE FALSE
+      rev(strsplit("abc", "")[[1]])     # reverse the letters
+      ```
+
+      Most string functions are vectorised, so they work on whole vectors of strings at once.
+    example:
+      code: |
+        title <- "  the r project  "
+        clean <- trimws(title)
+        words <- strsplit(clean, " ")[[1]]
+        capitalised <- paste0(toupper(substr(words, 1, 1)), substr(words, 2, nchar(words)))
+        cat(paste(capitalised, collapse = " "), "\n")
+        cat(nchar(clean), toupper(clean), "\n")
+        cat(paste0("report_", 1:3, ".csv"), "\n")
+        cat(sprintf("%-6s|%6.2f|%03d", "pi", pi, 7L), "\n")
+        cat(gsub("\\s+", " ", "too    many   spaces"), "\n")
+        cat(grepl("an", c("banana", "kiwi", "mango")), "\n")
+    exercise:
+      prompt: |
+        Write:
+
+        - `initials(name)` — `"ada king lovelace"` → `"A.K.L."` (extra spaces ignored — split on `"\\s+"` after `trimws`)
+        - `is_palindrome(s)` — ignoring case and anything that isn't a letter or digit (`gsub("[^a-z0-9]", "", tolower(s))`)
+        - `file_names(prefix, n)` — `file_names("img", 3)` → `c("img_01.png", "img_02.png", "img_03.png")` (use `sprintf` with `%02d`)
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: initials
+          code: |
+            verify(identical(initials("ada king lovelace"), "A.K.L."), paste("initials(\"ada king lovelace\") should be A.K.L., got", initials("ada king lovelace")))
+            verify(identical(initials("  grace   hopper "), "G.H."), "extra spaces are ignored")
+        - type: test
+          name: is_palindrome and file_names
+          code: |
+            verify(is_palindrome("Never odd or even!") && !is_palindrome("R lang"), "palindrome checks")
+            verify(identical(file_names("img", 3), c("img_01.png", "img_02.png", "img_03.png")), "file_names")
+      hints:
+        - "initials: `words <- strsplit(trimws(name), \"\\\\s+\")[[1]]` then `paste0(toupper(substr(words, 1, 1)), \".\", collapse = \"\")`."
+        - "is_palindrome: split the clean string into letters, reverse with `rev`, paste back with `collapse = \"\"`, and compare."
+      solution: |
+        initials <- function(name) {
+          words <- strsplit(trimws(name), "\\s+")[[1]]
+          paste0(toupper(substr(words, 1, 1)), ".", collapse = "")
+        }
+
+        is_palindrome <- function(s) {
+          clean <- gsub("[^a-z0-9]", "", tolower(s))
+          clean == paste(rev(strsplit(clean, "")[[1]]), collapse = "")
+        }
+
+        file_names <- function(prefix, n) sprintf("%s_%02d.png", prefix, 1:n)
+
+        cat(initials("ada lovelace"), "\n")
+      wrong:
+        - |
+          initials <- function(name) {
+            words <- strsplit(name, " ")[[1]]
+            paste0(substr(words, 1, 1), ".", collapse = "")
+          }
+          is_palindrome <- function(s) s == paste(rev(strsplit(s, "")[[1]]), collapse = "")
+          file_names <- function(prefix, n) paste0(prefix, "_", 1:n, ".png")
+
+  - id: r-input
+    kind: lesson
+    title: Reading input
+    objective: Read lines from standard input and convert them safely.
+    minutes: 11
+    body: |
+      A script reads standard input through a connection:
+
+      ```r
+      con <- file("stdin")
+      lines <- readLines(con)       # every line, as a character vector
+      close(con)
+      ```
+
+      (Interactive functions like `readline()` don't work in scripts run with `Rscript`.)
+
+      Because R is vectorised, you usually convert **all the lines at once**:
+
+      ```r
+      nums <- suppressWarnings(as.numeric(lines))   # NA where a line isn't a number
+      valid <- nums[!is.na(nums)]
+      ```
+
+      `suppressWarnings` hides the "NAs introduced by coercion" warning, since you're handling the NAs yourself.
+    example:
+      code: |
+        con <- file("stdin")
+        lines <- readLines(con)
+        close(con)
+        cat("Read", length(lines), "lines\n")
+        name <- lines[1]
+        age <- suppressWarnings(as.integer(lines[2]))
+        if (is.na(age)) {
+          cat("That's not a number\n")
+        } else {
+          cat(name, "will be", age + 1, "next year\n")
+        }
+      stdin: "Grace\n85\n"
+    exercise:
+      prompt: |
+        Read every line. Lines that are numbers are scores; skip anything else. Print:
+
+        ```
+        Scores: 4
+        Best: 19
+        Average: 13.25
+        Skipped: 2
+        ```
+
+        With no valid scores, print only `Scores: 0` and `Skipped: N`. Format the average with `sprintf("%.2f", ...)`. Do it without a loop.
+      starter: |
+        # Your code here
+      checks:
+        - { type: output, name: Mixed input, stdin: "12\nabc\n19\n7\n\n15\n", expect: "Scores: 4\nBest: 19\nAverage: 13.25\nSkipped: 2" }
+        - { type: output, name: Nothing valid, stdin: "x\n", expect: "Scores: 0\nSkipped: 1" }
+      hints:
+        - "`nums <- suppressWarnings(as.numeric(lines))`, `scores <- nums[!is.na(nums)]`."
+        - "Skipped is `length(lines) - length(scores)`. Use `if (length(scores) > 0) { ... }` for the optional lines."
+      solution: |
+        con <- file("stdin")
+        lines <- readLines(con)
+        close(con)
+        nums <- suppressWarnings(as.numeric(lines))
+        scores <- nums[!is.na(nums)]
+        cat("Scores:", length(scores), "\n", sep = " ")
+        if (length(scores) > 0) {
+          cat("Best: ", max(scores), "\n", sep = "")
+          cat("Average: ", sprintf("%.2f", mean(scores)), "\n", sep = "")
+        }
+        cat("Skipped: ", length(lines) - length(scores), "\n", sep = "")
+      wrong:
+        - |
+          con <- file("stdin")
+          lines <- readLines(con)
+          close(con)
+          nums <- as.numeric(lines)
+          cat("Scores: ", length(nums), "\n", sep = "")
+          cat("Best: ", max(nums), "\n", sep = "")
+          cat("Average: ", mean(nums), "\n", sep = "")
+
+  - id: r-predict-basics
+    kind: predict
+    title: "Predict: vectors"
+    objective: Trace vectorised arithmetic, recycling, NA and coercion.
+    minutes: 6
+    body: Predict every line before you run it.
+    predict:
+      code: |
+        x <- c(4, 8, 15, 16, 23, 42)
+        cat(x[2], x[length(x)], x[-1][1], "\n")
+        cat(x[x %% 2 == 0], "\n")
+        cat(sum(x > 10), mean(x > 10), "\n")
+        cat(c(1, 2, 3, 4) * c(10, 100), "\n")
+        cat(mean(c(1, NA, 3)), mean(c(1, NA, 3), na.rm = TRUE), "\n")
+        cat(class(c(1, "2")), class(c(1L, 2.5)), "\n")
+        cat(7 %/% 2, 7 %% 2, 2^3, "\n")
+        cat(paste0("x", 1:3), "\n")
+      explain: |
+        - Indexes start at 1: **8 42 8**.
+        - Even values: **4 8 16 42**.
+        - 4 values are above 10; as a proportion that's 4/6 = **0.6666667**.
+        - The shorter vector is **recycled**: 1×10, 2×100, 3×10, 4×100 → **10 200 30 400**.
+        - NA spreads: **NA**, unless you remove it: **2**.
+        - Mixing numbers and text gives **character**; integers with doubles give **numeric**.
+        - **3 1 8**.
+        - **x1 x2 x3**.
+
+  - id: r-quiz-basics
+    kind: quiz
+    title: "Quiz: R basics"
+    objective: Check your understanding of R basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What is the first index of an R vector?"
+        choices: ["0", "1", "-1", "Any"]
+        answer: 1
+        explain: "R counts from 1."
+      - q: "What does `c(1, 2, 3) * 2` give?"
+        choices: ["An error", "2 4 6", "1 2 3 1 2 3", "12"]
+        answer: 1
+        explain: "Arithmetic is vectorised."
+      - q: "How do you test whether x is missing?"
+        choices: ["x == NA", "is.na(x)", "x = NA", "missing(x)"]
+        answer: 1
+        explain: "x == NA is itself NA."
+      - q: "What's the difference between cat and print?"
+        choices: ["None", "cat prints plain text; print shows the value like the console, with [1]", "print is faster", "cat adds newlines automatically"]
+        answer: 1
+        explain: "Use cat for clean output."
+      - q: "What does `paste(c(\"a\", \"b\"), collapse = \"-\")` return?"
+        choices: ["\"a b\"", "\"a-b\"", "c(\"a-\", \"b-\")", "An error"]
+        answer: 1
+        explain: "collapse joins a vector into one string."

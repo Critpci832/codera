@@ -1,0 +1,230 @@
+id: r-data-frames
+title: Data frames
+level: intermediate
+summary: Creating data frames, selecting rows and columns, adding columns, sorting, factors and tables, grouped summaries with aggregate and tapply, and merging.
+lessons:
+  - id: r-df-basics
+    kind: lesson
+    title: Data frames
+    objective: Create data frames and select, filter, add and sort.
+    minutes: 16
+    body: |
+      A **data frame** is a table: each column is a vector, and all columns have the same length.
+
+      ```r
+      df <- data.frame(
+        name = c("Ada", "Bo", "Cy"),
+        dept = c("eng", "ops", "eng"),
+        salary = c(95, 60, 80)
+      )
+      nrow(df); ncol(df); names(df); str(df); head(df, 2); summary(df)
+      df$salary                         # a column, as a vector
+      df[2, ]                           # row 2
+      df[, c("name", "salary")]         # columns
+      df[df$salary > 70, ]              # rows matching a condition
+      subset(df, dept == "eng", select = c(name, salary))
+      df$bonus <- df$salary * 0.1       # add a column (vectorised!)
+      df[order(-df$salary, df$name), ]  # sort: salary descending, then name
+      ```
+
+      Note the comma in `df[rows, columns]` — leave one side empty to mean "all".
+
+      Printing a data frame with `print(df)` shows a table; `row.names = FALSE` hides the row numbers.
+    example:
+      code: |
+        staff <- data.frame(
+          name = c("Ada", "Bo", "Cy", "Di", "Ed"),
+          dept = c("eng", "ops", "eng", "eng", "ops"),
+          salary = c(95, 60, 80, 95, 70),
+          years = c(6, 2, 7, 1, 9)
+        )
+        cat(nrow(staff), "rows,", ncol(staff), "columns:", names(staff), "\n")
+        cat("payroll:", sum(staff$salary), "\n")
+        veterans <- staff[staff$years >= 5, c("name", "years")]
+        print(veterans, row.names = FALSE)
+        staff$monthly <- round(staff$salary / 12, 2)
+        top <- staff[order(-staff$salary, staff$name), ]
+        print(head(top[, c("name", "salary", "monthly")], 3), row.names = FALSE)
+    exercise:
+      prompt: |
+        Given a data frame with columns `name`, `dept`, `salary` and `years`, write:
+
+        - `payroll(df)` — total salary
+        - `top_earners(df, n)` — the names of the n highest earners, ties by name
+        - `with_band(df)` — returns `df` with a new column `band`: `"senior"` for 5+ years, otherwise `"junior"`
+        - `filter_dept(df, dept)` — only that department's rows, sorted by name, with row names reset (`rownames(x) <- NULL`)
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Data frame functions
+          code: |
+            staff <- data.frame(name = c("Ada", "Bo", "Cy", "Di", "Ed"), dept = c("eng", "ops", "eng", "eng", "ops"),
+                                salary = c(95, 60, 80, 95, 70), years = c(6, 2, 7, 1, 9))
+            verify(payroll(staff) == 400, "payroll")
+            verify(identical(top_earners(staff, 3), c("Ada", "Di", "Cy")), paste("top_earners:", paste(top_earners(staff, 3), collapse = ",")))
+            b <- with_band(staff)
+            verify(identical(b$band, c("senior", "junior", "senior", "junior", "senior")) && ncol(b) == 5, "with_band")
+            e <- filter_dept(staff, "ops")
+            verify(nrow(e) == 2 && identical(e$name, c("Bo", "Ed")) && identical(rownames(e), c("1", "2")), "filter_dept")
+      hints:
+        - "top_earners: `df$name[order(-df$salary, df$name)][seq_len(n)]`"
+        - "with_band: `df$band <- ifelse(df$years >= 5, \"senior\", \"junior\"); df`"
+      solution: |
+        payroll <- function(df) sum(df$salary)
+
+        top_earners <- function(df, n) head(df$name[order(-df$salary, df$name)], n)
+
+        with_band <- function(df) {
+          df$band <- ifelse(df$years >= 5, "senior", "junior")
+          df
+        }
+
+        filter_dept <- function(df, dept) {
+          out <- df[df$dept == dept, ]
+          out <- out[order(out$name), ]
+          rownames(out) <- NULL
+          out
+        }
+
+        print(filter_dept(data.frame(name = c("b", "a"), dept = c("x", "x"), salary = 1:2, years = 1:2), "x"))
+      wrong:
+        - |
+          payroll <- function(df) sum(df$salary)
+          top_earners <- function(df, n) head(df$name[order(df$salary)], n)
+          with_band <- function(df) ifelse(df$years >= 5, "senior", "junior")
+          filter_dept <- function(df, dept) df[df$dept == dept, ]
+
+  - id: r-grouping
+    kind: lesson
+    title: Factors, tables and grouped summaries
+    objective: Summarise data by group with table, tapply and aggregate, and combine tables with merge.
+    minutes: 17
+    body: |
+      A **factor** stores categories with a fixed set of **levels** — R's way to represent categorical data:
+
+      ```r
+      sizes <- factor(c("M", "S", "L", "M"), levels = c("S", "M", "L"))
+      levels(sizes); table(sizes)          # counts in level order: S 1, M 2, L 1
+      as.integer(sizes)                    # the underlying codes
+      ```
+
+      **Grouped summaries**:
+
+      ```r
+      table(df$dept)                                    # counts per group
+      tapply(df$salary, df$dept, mean)                  # one statistic per group (named vector)
+      aggregate(salary ~ dept, data = df, FUN = mean)   # a data frame of group means
+      aggregate(cbind(salary, years) ~ dept, data = df, FUN = sum)
+      prop.table(table(df$dept))                        # proportions
+      ```
+
+      **Merging** joins two data frames on a shared column, like a SQL join:
+
+      ```r
+      merge(orders, customers, by = "customer_id")              # inner join
+      merge(orders, customers, by = "customer_id", all.x = TRUE) # keep all orders
+      ```
+
+      `split(df, df$dept)` breaks a data frame into a list of per-group data frames.
+    example:
+      code: |
+        sales <- data.frame(
+          region = c("north", "south", "north", "east", "south", "north"),
+          product = c("tea", "coffee", "coffee", "tea", "tea", "tea"),
+          amount = c(120, 340, 210, 80, 95, 60)
+        )
+        print(table(sales$region))
+        by_region <- tapply(sales$amount, sales$region, sum)
+        print(by_region[order(-by_region)])
+        print(aggregate(amount ~ region + product, data = sales, FUN = sum))
+        managers <- data.frame(region = c("north", "south", "west"), manager = c("Ada", "Bo", "Cy"))
+        joined <- merge(aggregate(amount ~ region, data = sales, FUN = sum), managers, by = "region", all.x = TRUE)
+        print(joined, row.names = FALSE)
+        sizes <- factor(c("M", "S", "L", "M"), levels = c("S", "M", "L"))
+        print(table(sizes))
+    exercise:
+      prompt: |
+        Given a sales data frame with `region`, `product` and `amount`, write:
+
+        - `revenue_by_region(df)` — a **named numeric vector** region → total, highest first
+        - `region_summary(df)` — a data frame with columns `region`, `total`, `orders` (number of rows) and `average` (rounded to 1 decimal), sorted by region, with row names reset
+        - `best_product_per_region(df)` — a named character vector region → product with the highest total in that region (ties: alphabetical), sorted by region
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Grouped summaries
+          code: |
+            sales <- data.frame(region = c("north", "south", "north", "east", "south", "north"),
+                                product = c("tea", "coffee", "coffee", "tea", "tea", "tea"),
+                                amount = c(120, 340, 210, 80, 95, 60))
+            r <- revenue_by_region(sales)
+            verify(identical(names(r), c("south", "north", "east")) && identical(as.numeric(r), c(435, 390, 80)), "revenue_by_region")
+            s <- region_summary(sales)
+            verify(identical(names(s), c("region", "total", "orders", "average")) && identical(s$region, c("east", "north", "south")), "region_summary columns and order")
+            verify(identical(as.numeric(s$total), c(80, 390, 435)) && identical(as.integer(s$orders), c(1L, 3L, 2L)) && identical(s$average, c(80, 130, 217.5)), "region_summary values")
+            b <- best_product_per_region(sales)
+            verify(identical(b, c(east = "tea", north = "coffee", south = "coffee")), paste("best products:", paste(names(b), b, collapse = ", ")))
+      hints:
+        - "revenue_by_region: `t <- tapply(df$amount, df$region, sum); r <- as.numeric(t); names(r) <- names(t); r[order(-r)]`"
+        - "best_product_per_region: aggregate by region and product, sort by region, then -amount, then product, and keep the first row per region with `!duplicated(x$region)`."
+      solution: |
+        revenue_by_region <- function(df) {
+          t <- tapply(df$amount, df$region, sum)
+          r <- as.numeric(t)
+          names(r) <- names(t)
+          r[order(-r)]
+        }
+
+        region_summary <- function(df) {
+          totals <- aggregate(amount ~ region, data = df, FUN = sum)
+          counts <- aggregate(amount ~ region, data = df, FUN = length)
+          out <- data.frame(region = totals$region, total = totals$amount, orders = counts$amount)
+          out$average <- round(out$total / out$orders, 1)
+          out <- out[order(out$region), ]
+          rownames(out) <- NULL
+          out
+        }
+
+        best_product_per_region <- function(df) {
+          g <- aggregate(amount ~ region + product, data = df, FUN = sum)
+          g <- g[order(g$region, -g$amount, g$product), ]
+          best <- g[!duplicated(g$region), ]
+          setNames(best$product, best$region)
+        }
+
+        print(revenue_by_region(data.frame(region = c("a", "b", "a"), amount = c(1, 5, 2))))
+      wrong:
+        - |
+          revenue_by_region <- function(df) tapply(df$amount, df$region, sum)
+          region_summary <- function(df) aggregate(amount ~ region, data = df, FUN = sum)
+          best_product_per_region <- function(df) setNames(df$product, df$region)
+
+  - id: r-quiz-df
+    kind: quiz
+    title: "Quiz: data frames"
+    objective: Check your understanding of data frames and grouping.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `df[df$age > 30, ]` return?"
+        choices: ["The age column", "The rows where age > 30, with all columns", "A logical vector", "An error"]
+        answer: 1
+        explain: "Rows before the comma, columns after."
+      - q: "How do you sort a data frame by salary, highest first?"
+        choices: ["sort(df)", "df[order(-df$salary), ]", "df$salary[order(df)]", "arrange(df)"]
+        answer: 1
+        explain: "order gives the row positions."
+      - q: "What does `tapply(df$salary, df$dept, mean)` give?"
+        choices: ["One overall mean", "The mean salary for each dept", "A data frame", "The dept names"]
+        answer: 1
+        explain: "aggregate gives the same as a data frame."
+      - q: "What is a factor?"
+        choices: ["A number", "A categorical variable with a fixed set of levels", "A multiplier", "A list"]
+        answer: 1
+        explain: "Levels control the order of tables and plots."
+      - q: "What does `merge(a, b, by = \"id\", all.x = TRUE)` keep?"
+        choices: ["Only matching rows", "All rows of a, with NA where b has no match", "All rows of b", "Nothing"]
+        answer: 1
+        explain: "That's a left join."

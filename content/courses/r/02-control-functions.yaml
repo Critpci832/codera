@@ -1,0 +1,293 @@
+id: r-control
+title: Control flow and functions
+level: beginner
+summary: if/else, ifelse and switch, for/while/repeat loops, writing functions with defaults, and returning several values in a list.
+lessons:
+  - id: r-if
+    kind: lesson
+    title: if, ifelse and switch
+    objective: Make decisions on single values with if and on whole vectors with ifelse.
+    minutes: 13
+    body: |
+      `if` works on a **single** TRUE/FALSE value:
+
+      ```r
+      if (score >= 90) {
+        grade <- "A"
+      } else if (score >= 80) {
+        grade <- "B"
+      } else {
+        grade <- "C"
+      }
+      label <- if (age >= 18) "adult" else "minor"   # if returns a value
+      ```
+
+      Logic: `&&` and `||` for single values (they short-circuit); `&` and `|` for element-wise vectors; `!` for not.
+
+      `ifelse` is the **vectorised** version — it decides for every element:
+
+      ```r
+      ifelse(temps > 15, "warm", "cold")
+      ```
+
+      For several categories, `cut` turns numbers into labelled ranges:
+
+      ```r
+      cut(scores, breaks = c(-Inf, 50, 70, Inf), labels = c("low", "mid", "high"), right = FALSE)
+      ```
+
+      `switch` picks by name:
+
+      ```r
+      area <- switch(shape, circle = pi * r^2, square = side^2, stop("unknown shape"))
+      ```
+    example:
+      code: |
+        classify <- function(hour) {
+          if (hour < 0 || hour > 23) {
+            "invalid"
+          } else if (hour < 12) {
+            "morning"
+          } else if (hour < 18) {
+            "afternoon"
+          } else {
+            "evening"
+          }
+        }
+        cat(classify(9), classify(15), classify(30), "\n")
+
+        temps <- c(12, 18, 9, 22)
+        cat(ifelse(temps > 15, "warm", "cold"), "\n")
+        scores <- c(35, 50, 69, 70, 92)
+        print(as.character(cut(scores, breaks = c(-Inf, 50, 70, Inf), labels = c("low", "mid", "high"), right = FALSE)))
+        unit <- "km"
+        cat(switch(unit, m = 1, km = 1000, mi = 1609.34), "\n")
+    exercise:
+      prompt: |
+        Write:
+
+        - `days_in_month(month, year)` — for single values; February has 29 days in leap years (divisible by 4, except centuries unless divisible by 400); `NA` for invalid months
+        - `shipping_band(kg)` — **vectorised**: `"small"` up to 2 kg, `"medium"` up to 10, `"large"` up to 30, `"freight"` above, and `"invalid"` for negatives. It must work on a whole vector at once (nested `ifelse`, or `cut` plus a fix-up for negatives).
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: days_in_month
+          code: |
+            verify(days_in_month(1, 2023) == 31 && days_in_month(4, 2023) == 30, "January 31, April 30")
+            verify(days_in_month(2, 2024) == 29 && days_in_month(2, 1900) == 28 && days_in_month(2, 2000) == 29, "leap years")
+            verify(is.na(days_in_month(13, 2024)) && is.na(days_in_month(0, 2024)), "invalid months give NA")
+        - type: test
+          name: shipping_band (vectorised)
+          code: |
+            verify(identical(shipping_band(c(2, 2.1, 30, 31, -1)), c("small", "medium", "large", "freight", "invalid")), paste("got", paste(shipping_band(c(2, 2.1, 30, 31, -1)), collapse = ", ")))
+      hints:
+        - "`leap <- (year %% 4 == 0 && year %% 100 != 0) || year %% 400 == 0`, then `c(31, if (leap) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month]` — but check the month range first."
+        - "`ifelse(kg < 0, \"invalid\", ifelse(kg <= 2, \"small\", ifelse(kg <= 10, \"medium\", ifelse(kg <= 30, \"large\", \"freight\"))))`"
+      solution: |
+        days_in_month <- function(month, year) {
+          if (month < 1 || month > 12) return(NA)
+          leap <- (year %% 4 == 0 && year %% 100 != 0) || year %% 400 == 0
+          c(31, if (leap) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month]
+        }
+
+        shipping_band <- function(kg) {
+          ifelse(kg < 0, "invalid",
+            ifelse(kg <= 2, "small",
+              ifelse(kg <= 10, "medium",
+                ifelse(kg <= 30, "large", "freight"))))
+        }
+
+        cat(days_in_month(2, 2024), "\n")
+      wrong:
+        - |
+          days_in_month <- function(month, year) {
+            c(31, if (year %% 4 == 0) 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month]
+          }
+          shipping_band <- function(kg) {
+            if (kg <= 2) "small" else if (kg <= 10) "medium" else if (kg <= 30) "large" else "freight"
+          }
+
+  - id: r-loops-functions
+    kind: lesson
+    title: Loops and functions
+    objective: Write loops when you need them, and functions with defaults and multiple results.
+    minutes: 15
+    body: |
+      **Loops**:
+
+      ```r
+      for (i in 1:5) print(i)
+      for (name in names) cat(name, "\n")
+      for (i in seq_along(x)) ...          # safe even when x is empty (1:length(x) isn't!)
+      while (balance < goal) balance <- balance * 1.05
+      repeat { ... if (done) break }
+      ```
+
+      `next` skips to the next iteration; `break` exits.
+
+      In R, prefer vectorised code when you can — but a loop is fine when each step depends on the previous one. If you build a result in a loop, **pre-allocate** it: `out <- numeric(n)` then `out[i] <- ...`.
+
+      **Functions**:
+
+      ```r
+      bmi <- function(weight, height = 1.75) {
+        weight / height^2               # the last expression is returned
+      }
+      bmi(70); bmi(height = 1.6, weight = 55)
+      ```
+
+      - `return(x)` exits early.
+      - Arguments can be passed by position or by name, and partially matched by name (avoid relying on that).
+      - To return several values, return a **list**: `list(min = lo, max = hi)` and read with `$`: `r$min`.
+      - `stopifnot(is.numeric(x))` checks inputs; `stop("message")` raises an error.
+    example:
+      code: |
+        stats <- function(x, digits = 2) {
+          stopifnot(is.numeric(x), length(x) > 0)
+          list(n = length(x), mean = round(mean(x), digits), range = range(x))
+        }
+
+        s <- stats(c(4, 8, 15, 16, 23, 42))
+        cat("n =", s$n, "mean =", s$mean, "range =", s$range, "\n")
+
+        balance <- 1000
+        years <- 0
+        while (balance < 2000) {
+          balance <- balance * 1.07
+          years <- years + 1
+        }
+        cat("Doubled after", years, "years\n")
+
+        fib <- numeric(10)
+        fib[1:2] <- c(0, 1)
+        for (i in 3:10) fib[i] <- fib[i - 1] + fib[i - 2]
+        cat(fib, "\n")
+    exercise:
+      prompt: |
+        Write:
+
+        - `is_prime(n)` — for a single number
+        - `primes_up_to(n)` — all primes up to n (you may call `is_prime` with `Filter` or `sapply`, or use a loop)
+        - `collatz_steps(n)` — steps to reach 1 (halve even numbers, `3n + 1` for odd)
+        - `summary_stats(x)` — a list with `mean`, `median`, `sd` (each rounded to 2 decimals) and `n`
+      starter: |
+        # Your functions here
+      checks:
+        - type: test
+          name: Primes and Collatz
+          code: |
+            verify(is_prime(2) && is_prime(97) && !is_prime(1) && !is_prime(91), "is_prime")
+            verify(identical(as.numeric(primes_up_to(20)), c(2, 3, 5, 7, 11, 13, 17, 19)), "primes_up_to(20)")
+            verify(collatz_steps(1) == 0 && collatz_steps(6) == 8 && collatz_steps(27) == 111, "collatz_steps")
+        - type: test
+          name: summary_stats
+          code: |
+            s <- summary_stats(c(2, 4, 4, 4, 5, 5, 7, 9))
+            verify(is.list(s) && s$mean == 5 && s$median == 4.5 && s$sd == 2.14 && s$n == 8, "summary_stats")
+      hints:
+        - "is_prime: `if (n < 2) return(FALSE)`, then `if (n < 4) return(TRUE)` and check `all(n %% 2:floor(sqrt(n)) != 0)`."
+        - "primes_up_to: `Filter(is_prime, 2:n)` (return `numeric(0)` when n < 2)."
+      solution: |
+        is_prime <- function(n) {
+          if (n < 2) return(FALSE)
+          if (n < 4) return(TRUE)
+          all(n %% 2:floor(sqrt(n)) != 0)
+        }
+
+        primes_up_to <- function(n) {
+          if (n < 2) return(numeric(0))
+          Filter(is_prime, 2:n)
+        }
+
+        collatz_steps <- function(n) {
+          steps <- 0
+          while (n != 1) {
+            n <- if (n %% 2 == 0) n / 2 else 3 * n + 1
+            steps <- steps + 1
+          }
+          steps
+        }
+
+        summary_stats <- function(x) {
+          list(mean = round(mean(x), 2), median = round(median(x), 2), sd = round(sd(x), 2), n = length(x))
+        }
+
+        cat(primes_up_to(30), "\n")
+      wrong:
+        - |
+          is_prime <- function(n) all(n %% 2:(n - 1) != 0)
+          primes_up_to <- function(n) Filter(is_prime, 1:n)
+          collatz_steps <- function(n) { s <- 0; while (n > 1) { n <- if (n %% 2 == 0) n / 2 else 3 * n + 1; s <- s + 1 }; s + 1 }
+          summary_stats <- function(x) c(mean(x), median(x), sd(x))
+
+  - id: r-debug-control
+    kind: debug
+    title: "Debug: the rainfall report"
+    objective: Fix NA handling, vector-vs-scalar conditions and off-by-one indexing.
+    minutes: 9
+    body: This script summarises a week of rainfall, but it errors and miscounts. Find the bugs.
+    exercise:
+      prompt: |
+        The data has a missing reading (NA). Fix the script so it prints:
+
+        ```
+        Days recorded: 6
+        Total: 31.5 mm
+        Wet days: 3
+        Wettest: day 4
+        ```
+      starter: |
+        rain <- c(0, 2.5, NA, 14, 0, 6, 9)
+        recorded <- length(rain)
+        total <- sum(rain)
+        wet <- 0
+        for (i in 0:length(rain)) {
+          if (rain[i] > 5) wet <- wet + 1
+        }
+        cat("Days recorded:", recorded, "\n")
+        cat("Total:", total, "mm\n")
+        cat("Wet days:", wet, "\n")
+        cat("Wettest: day", which.max(rain), "\n")
+      checks:
+        - { type: output, name: Correct report, expect: "Days recorded: 6 \nTotal: 31.5 mm\nWet days: 3 \nWettest: day 4 " }
+      hints:
+        - "Count recorded days with `sum(!is.na(rain))` and total with `sum(rain, na.rm = TRUE)`."
+        - "`0:length(rain)` starts at 0, and `rain[i] > 5` is NA for the missing day, which makes `if` fail. Replace the whole loop with `sum(rain > 5, na.rm = TRUE)`."
+      solution: |
+        rain <- c(0, 2.5, NA, 14, 0, 6, 9)
+        recorded <- sum(!is.na(rain))
+        total <- sum(rain, na.rm = TRUE)
+        wet <- sum(rain > 5, na.rm = TRUE)
+        cat("Days recorded:", recorded, "\n")
+        cat("Total:", total, "mm\n")
+        cat("Wet days:", wet, "\n")
+        cat("Wettest: day", which.max(rain), "\n")
+
+  - id: r-quiz-control
+    kind: quiz
+    title: "Quiz: control flow and functions"
+    objective: Check your understanding of control flow and functions.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Which works element by element on a whole vector?"
+        choices: ["if", "ifelse", "switch", "while"]
+        answer: 1
+        explain: "if needs a single TRUE/FALSE."
+      - q: "Why use seq_along(x) instead of 1:length(x)?"
+        choices: ["It's faster", "When x is empty, 1:length(x) gives 1 0 and the loop runs wrongly", "It sorts x", "No reason"]
+        answer: 1
+        explain: "seq_along gives an empty sequence for an empty vector."
+      - q: "How does an R function usually return its result?"
+        choices: ["It must call return()", "The value of its last expression", "Through a global variable", "print()"]
+        answer: 1
+        explain: "return() is for exiting early."
+      - q: "How do you return several values from a function?"
+        choices: ["return(a, b)", "Return a list", "Use two functions", "You can't"]
+        answer: 1
+        explain: "Access them with $."
+      - q: "What's the difference between && and &?"
+        choices: ["None", "&& compares single values and short-circuits; & works element-wise on vectors", "& is faster", "&& is for strings"]
+        answer: 1
+        explain: "Use && and || inside if()."

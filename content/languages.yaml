@@ -219,8 +219,6 @@
 - id: r
   name: R
   status: development
-  runtime: null
-  editor: text
   color: "#198CE7"
   abbr: R
   tagline: Statistics and data analysis
@@ -233,6 +231,9 @@
     - { level: intermediate, title: Functions and apply, topics: [writing functions, sapply/lapply, factors] }
     - { level: intermediate, title: Statistics, topics: [mean/median/sd, tables, correlation, simple regression with lm] }
     - { level: advanced, title: "Project: survey analysis", topics: [reading CSV, aggregate, reporting results] }
+  runtime: r
+  editor: r
+  courseId: r
 
 - id: powershell
   name: PowerShell

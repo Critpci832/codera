@@ -1,0 +1,16 @@
+id: r
+language: r
+title: R Programming for Data
+description: Learn R, the language of statistics and data analysis — vectors and vectorised thinking, functions, lists and the apply family, data frames, factors and aggregation, descriptive statistics and simple models, text and dates, S3 classes and error handling, and reading and writing data files — ending with complete analysis projects.
+outcomes:
+  - Think in vectors and write clean, vectorised R
+  - Write functions and use lists and the apply family instead of loops
+  - Load, filter, sort, transform and summarise data frames
+  - Compute descriptive statistics, group summaries, correlations and simple linear models
+  - Clean text with regular expressions and work with dates
+  - Build complete data analyses that read CSV files and produce reports
+modules:
+  - 01-basics.yaml
+  - 02-control-functions.yaml
+  - 03-vectors-lists.yaml
+  - 04-data-frames.yaml
