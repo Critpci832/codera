@@ -1,8 +1,4 @@
-## CODERA 1.2.0
+## CODERA 1.3.0
 
-- **13 new complete courses:** Java, C, C++, C#, Go, Rust, Kotlin, Dart, Ruby, PHP, Lua, R and PowerShell are out of development — about 490 new lessons, each course with two projects and a final assessment.
-- **Real compilers and interpreters:** each language's toolchain downloads once on first use, is checksum-verified and then runs your code locally.
-- **Pick several goals** during onboarding, and choose your language from a full grid of every course.
-- **macOS-style title bar** with traffic-light window controls.
-- **Language menus never run off the screen** and show every language.
-- Fixed: "Couldn't check for updates" no longer appears when a release has no installer yet.
+- **Customer verification:** CODERA now asks for your Stripe order ID (from your receipt email) or the email you paid with the first time it opens on a computer. After that it opens straight away, even offline.
+- **One purchase, one computer.** To switch computers, use Settings → Licence → Move to another computer.
