@@ -14,3 +14,7 @@ modules:
   - 02-control.yaml
   - 03-functions.yaml
   - 04-arrays.yaml
+  - 05-oop.yaml
+  - 06-errors-text.yaml
+  - 07-files.yaml
+  - 08-projects.yaml

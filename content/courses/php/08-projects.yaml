@@ -1,0 +1,717 @@
+id: php-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete programs — a mini web framework with a router and template engine, and a CSV sales report generator — and a final assessment.
+lessons:
+  - id: php-project-router
+    kind: project
+    title: "Project: router and template engine"
+    objective: Build the core of a web framework — routing requests to handlers and rendering templates safely.
+    minutes: 80
+    project:
+      entry: main.php
+      brief: |
+        Every PHP framework has two key pieces: a **router**, which decides which code handles a URL, and a **template engine**, which turns data into HTML safely. You'll build small versions of both and drive them with simulated requests.
+
+        - `Router.php` and `Template.php` — the framework (no printing)
+        - `main.php` — loads them with `require __DIR__ . "/Router.php";` and handles requests
+      files:
+        Router.php: |
+          <?php
+          // Milestone 1
+        Template.php: |
+          <?php
+          // Milestone 2
+        main.php: |
+          <?php
+          require __DIR__ . "/Router.php";
+          require __DIR__ . "/Template.php";
+
+          echo "TODO\n";
+      steps:
+        - title: The router
+          instructions: |
+            In `Router.php`, write `class Router` with:
+
+            - `get(string $pattern, callable $handler): static` and `post(...)` — register routes. Patterns can contain parameters like `/users/{id}` or `/posts/{slug}/comments/{n}`; a parameter matches one path segment (no `/`).
+            - `dispatch(string $method, string $path): array` — returns `[status, body]`:
+              - the first matching route's handler is called with the parameters as an associative array, and its return value is the body (status 200)
+              - a path that matches a route for **another** method gives `[405, "Method Not Allowed"]`
+              - otherwise `[404, "Not Found"]`
+              - a trailing `/` (except on `/` itself) is ignored
+          checks:
+            - type: test
+              name: Routing
+              code: |
+                $r = (new Router())
+                    ->get("/", fn() => "home")
+                    ->get("/users/{id}", fn($p) => "user " . $p["id"])
+                    ->post("/users", fn() => "created")
+                    ->get("/posts/{slug}/comments/{n}", fn($p) => "{$p['slug']}#{$p['n']}");
+                verify($r->dispatch("GET", "/") === [200, "home"], "the home page");
+                verify($r->dispatch("GET", "/users/42") === [200, "user 42"] && $r->dispatch("GET", "/users/42/") === [200, "user 42"], "parameters and trailing slashes");
+                verify($r->dispatch("GET", "/posts/hello-world/comments/3") === [200, "hello-world#3"], "two parameters");
+                verify($r->dispatch("POST", "/users") === [200, "created"] && $r->dispatch("DELETE", "/users") === [405, "Method Not Allowed"], "methods");
+                verify($r->dispatch("GET", "/users/1/2") === [404, "Not Found"] && $r->dispatch("GET", "/nope") === [404, "Not Found"], "not found");
+          hints:
+            - "Turn a pattern into a regex: `'#^' . preg_replace('#\\{(\\w+)\\}#', '(?<$1>[^/]+)', $pattern) . '$#'`."
+            - "After `preg_match`, keep only the string keys of `$m` (the named groups): `array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY)`."
+          solution:
+            Router.php: |
+              <?php
+              class Router
+              {
+                  private array $routes = [];
+
+                  public function get(string $pattern, callable $handler): static
+                  {
+                      return $this->add("GET", $pattern, $handler);
+                  }
+
+                  public function post(string $pattern, callable $handler): static
+                  {
+                      return $this->add("POST", $pattern, $handler);
+                  }
+
+                  private function add(string $method, string $pattern, callable $handler): static
+                  {
+                      $regex = '#^' . preg_replace('#\{(\w+)\}#', '(?<$1>[^/]+)', $pattern) . '$#';
+                      $this->routes[] = [$method, $regex, $handler];
+                      return $this;
+                  }
+
+                  public function dispatch(string $method, string $path): array
+                  {
+                      if ($path !== "/") {
+                          $path = rtrim($path, "/");
+                      }
+                      $otherMethod = false;
+                      foreach ($this->routes as [$routeMethod, $regex, $handler]) {
+                          if (preg_match($regex, $path, $m) !== 1) {
+                              continue;
+                          }
+                          if ($routeMethod !== $method) {
+                              $otherMethod = true;
+                              continue;
+                          }
+                          $params = array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY);
+                          return [200, (string) $handler($params)];
+                      }
+                      return $otherMethod ? [405, "Method Not Allowed"] : [404, "Not Found"];
+                  }
+              }
+        - title: The template engine
+          instructions: |
+            In `Template.php`, write `class Template` with a static method `render(string $template, array $data): string` supporting:
+
+            - `{{ name }}` — the value, **HTML-escaped** with `htmlspecialchars($v, ENT_QUOTES)`; dotted paths like `{{ user.name }}` read nested arrays; missing values render as an empty string
+            - `{{{ html }}}` — the raw, unescaped value
+            - `{% for item in items %} ... {% endfor %}` — repeats the inner part for each element, with `item` available inside (one level of loops is enough; process loops first)
+          checks:
+            - type: test
+              name: Rendering
+              code: |
+                $t = "<h1>{{ title }}</h1>{% for p in people %}<li>{{ p.name }} ({{ p.age }})</li>{% endfor %}<p>{{ missing }}</p>{{{ footer }}}";
+                $html = Template::render($t, ["title" => "Team & Co", "people" => [["name" => "Ada", "age" => 36], ["name" => "<Bo>", "age" => 25]], "footer" => "<hr>"]);
+                verify($html === "<h1>Team &amp; Co</h1><li>Ada (36)</li><li>&lt;Bo&gt; (25)</li><p></p><hr>", "got: $html");
+                verify(Template::render("{{ a.b.c }}", ["a" => ["b" => ["c" => "deep"]]]) === "deep", "nested paths");
+                verify(Template::render("{% for x in xs %}[{{ x }}]{% endfor %}", ["xs" => []]) === "", "empty loops");
+          hints:
+            - "Loops: `preg_replace_callback('/\\{%\\s*for (\\w+) in ([\\w.]+)\\s*%\\}(.*?)\\{%\\s*endfor\\s*%\\}/s', ...)` and render the body once per item with `[$var => $item] + $data`."
+            - "Replace `{{{ }}}` before `{{ }}`, otherwise the double-brace pattern eats the triple braces."
+          solution:
+            Template.php: |
+              <?php
+              class Template
+              {
+                  public static function render(string $template, array $data): string
+                  {
+                      $out = preg_replace_callback(
+                          '/\{%\s*for (\w+) in ([\w.]+)\s*%\}(.*?)\{%\s*endfor\s*%\}/s',
+                          function ($m) use ($data) {
+                              $html = "";
+                              foreach ((array) self::lookup($data, $m[2]) as $item) {
+                                  $html .= self::render($m[3], [$m[1] => $item] + $data);
+                              }
+                              return $html;
+                          },
+                          $template
+                      );
+                      $out = preg_replace_callback('/\{\{\{\s*([\w.]+)\s*\}\}\}/', fn($m) => (string) self::lookup($data, $m[1]), $out);
+                      return preg_replace_callback(
+                          '/\{\{\s*([\w.]+)\s*\}\}/',
+                          fn($m) => htmlspecialchars((string) self::lookup($data, $m[1]), ENT_QUOTES),
+                          $out
+                      );
+                  }
+
+                  private static function lookup(array $data, string $path): mixed
+                  {
+                      $value = $data;
+                      foreach (explode(".", $path) as $key) {
+                          if (!is_array($value) || !array_key_exists($key, $value)) {
+                              return null;
+                          }
+                          $value = $value[$key];
+                      }
+                      return $value;
+                  }
+              }
+        - title: Handling requests
+          instructions: |
+            In `main.php`, build a tiny site with these routes, reading requests (`METHOD PATH`, one per line) from standard input and printing `STATUS BODY` for each:
+
+            ```php
+            $products = [
+                "1" => ["name" => "Desk lamp", "price" => 24.5, "tags" => ["light", "desk"]],
+                "2" => ["name" => "Mug <XL>", "price" => 8, "tags" => []],
+            ];
+            ```
+
+            - `GET /` → `Template::render("<h1>{{ shop }}</h1>", ["shop" => "Tiny & Shop"])`
+            - `GET /products/{id}` → `<h2>{{ p.name }}</h2><p>{{ price }}</p>{% for t in p.tags %}<i>{{ t }}</i>{% endfor %}` with `price` formatted as `24.50 EUR`; an unknown id returns the body `No such product` (still status 200)
+            - `POST /cart` → `added`
+          checks:
+            - type: output
+              name: Requests
+              stdin: "GET /\nGET /products/1\nGET /products/2/\nGET /products/9\nPOST /cart\nGET /cart\nGET /about\n"
+              expect: "200 <h1>Tiny &amp; Shop</h1>\n200 <h2>Desk lamp</h2><p>24.50 EUR</p><i>light</i><i>desk</i>\n200 <h2>Mug &lt;XL&gt;</h2><p>8.00 EUR</p>\n200 No such product\n200 added\n405 Method Not Allowed\n404 Not Found"
+          hints:
+            - "Read requests with `while (($line = fgets(STDIN)) !== false) { [$method, $path] = explode(\" \", trim($line), 2); ... }`."
+            - "`[$status, $body] = $router->dispatch($method, $path); echo \"$status $body\\n\";`"
+          solution:
+            main.php: |
+              <?php
+              require __DIR__ . "/Router.php";
+              require __DIR__ . "/Template.php";
+
+              $products = [
+                  "1" => ["name" => "Desk lamp", "price" => 24.5, "tags" => ["light", "desk"]],
+                  "2" => ["name" => "Mug <XL>", "price" => 8, "tags" => []],
+              ];
+
+              $router = (new Router())
+                  ->get("/", fn() => Template::render("<h1>{{ shop }}</h1>", ["shop" => "Tiny & Shop"]))
+                  ->get("/products/{id}", function (array $params) use ($products) {
+                      $product = $products[$params["id"]] ?? null;
+                      if ($product === null) {
+                          return "No such product";
+                      }
+                      return Template::render(
+                          "<h2>{{ p.name }}</h2><p>{{ price }}</p>{% for t in p.tags %}<i>{{ t }}</i>{% endfor %}",
+                          ["p" => $product, "price" => sprintf("%.2f EUR", $product["price"])]
+                      );
+                  })
+                  ->post("/cart", fn() => "added");
+
+              while (($line = fgets(STDIN)) !== false) {
+                  $line = trim($line);
+                  if ($line === "") {
+                      continue;
+                  }
+                  [$method, $path] = array_pad(explode(" ", $line, 2), 2, "/");
+                  [$status, $body] = $router->dispatch($method, $path);
+                  echo "$status $body\n";
+              }
+
+  - id: php-project-report
+    kind: project
+    title: "Project: sales report generator"
+    objective: Load and validate CSV data, aggregate it and produce text and JSON reports.
+    minutes: 70
+    project:
+      entry: main.php
+      brief: |
+        A shop exports its sales as CSV:
+
+        ```
+        date,product,qty,unit_price
+        2024-05-01,Lamp,2,24.50
+        ```
+
+        You'll load and validate the data, compute statistics, and produce a formatted text report plus a JSON summary file.
+
+        - `Sales.php` — loading and statistics (no printing)
+        - `main.php` — writes the sample CSV, runs the report and prints it
+      files:
+        Sales.php: |
+          <?php
+          // Milestones 1 and 2
+        main.php: |
+          <?php
+          require __DIR__ . "/Sales.php";
+
+          echo "TODO\n";
+      steps:
+        - title: Loading and validating
+          instructions: |
+            In `Sales.php`:
+
+            - `final readonly class Sale` with `string $date`, `string $product`, `int $qty`, `float $unitPrice`, and a method `total(): float`
+            - `function loadSales(string $path): array` — returns `["sales" => [...Sale], "errors" => [...string]]`. Skip the header. Each bad row adds `line N: REASON`, where N counts the header as line 1 and REASON is the first problem found: `expected 4 fields`, `bad date` (must be a real `Y-m-d` date), `bad quantity` (a positive whole number) or `bad price` (a non-negative number).
+          checks:
+            - type: test
+              name: Loading
+              code: |
+                file_put_contents("s.csv", "date,product,qty,unit_price\n2024-05-01,Lamp,2,24.50\n2024-05-02,Mug\n2024-02-30,Mug,1,8\n2024-05-03,Mug,-1,8\n2024-05-03,Mug,1,free\n2024-05-04,\"Desk, oak\",1,120\n");
+                $r = loadSales("s.csv");
+                verify(count($r["sales"]) === 2 && $r["sales"][1]->product === "Desk, oak" && $r["sales"][0]->total() === 49.0, "two good sales");
+                verify($r["errors"] === ["line 3: expected 4 fields", "line 4: bad date", "line 5: bad quantity", "line 6: bad price"], "errors: " . json_encode($r["errors"]));
+          hints:
+            - "Real dates: `$d = DateTimeImmutable::createFromFormat('!Y-m-d', $text); $ok = $d !== false && $d->format('Y-m-d') === $text;` — 2024-02-30 would roll over to March, so the format check catches it."
+            - "Quantity: `filter_var($q, FILTER_VALIDATE_INT, [\"options\" => [\"min_range\" => 1]])`; price: `is_numeric($p) && $p >= 0`."
+          solution:
+            Sales.php: |
+              <?php
+              final readonly class Sale
+              {
+                  public function __construct(
+                      public string $date,
+                      public string $product,
+                      public int $qty,
+                      public float $unitPrice,
+                  ) {}
+
+                  public function total(): float
+                  {
+                      return $this->qty * $this->unitPrice;
+                  }
+              }
+
+              function isRealDate(string $text): bool
+              {
+                  $d = DateTimeImmutable::createFromFormat('!Y-m-d', $text);
+                  return $d !== false && $d->format('Y-m-d') === $text;
+              }
+
+              function loadSales(string $path): array
+              {
+                  $sales = [];
+                  $errors = [];
+                  $in = fopen($path, "r");
+                  fgetcsv($in, escape: "");
+                  $line = 1;
+                  while (($row = fgetcsv($in, escape: "")) !== false) {
+                      $line++;
+                      if ($row === [null]) {
+                          continue;
+                      }
+                      if (count($row) !== 4) {
+                          $errors[] = "line $line: expected 4 fields";
+                          continue;
+                      }
+                      [$date, $product, $qty, $price] = array_map('trim', $row);
+                      $qtyValue = filter_var($qty, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+                      $reason = match (true) {
+                          !isRealDate($date) => "bad date",
+                          $qtyValue === false => "bad quantity",
+                          !is_numeric($price) || (float) $price < 0 => "bad price",
+                          default => null,
+                      };
+                      if ($reason !== null) {
+                          $errors[] = "line $line: $reason";
+                          continue;
+                      }
+                      $sales[] = new Sale($date, $product, $qtyValue, (float) $price);
+                  }
+                  fclose($in);
+                  return ["sales" => $sales, "errors" => $errors];
+              }
+        - title: Statistics
+          instructions: |
+            Add to `Sales.php`:
+
+            - `revenueByProduct(array $sales): array` — product → revenue (rounded to 2 decimals), highest first, ties by name
+            - `revenueByWeekday(array $sales): array` — weekday name (`Mon`, `Tue`, …) → revenue, in Mon–Sun order, only days with sales
+            - `bestDay(array $sales): ?array` — `["date" => ..., "revenue" => ...]` for the date with the most revenue (ties: earliest), or null
+          checks:
+            - type: test
+              name: Statistics
+              code: |
+                $s = [new Sale("2024-05-06", "Lamp", 2, 24.5), new Sale("2024-05-06", "Mug", 3, 8), new Sale("2024-05-08", "Desk", 1, 73), new Sale("2024-05-11", "Mug", 1, 8)];
+                verify(revenueByProduct($s) === ["Desk" => 73.0, "Lamp" => 49.0, "Mug" => 32.0], "by product: " . json_encode(revenueByProduct($s)));
+                verify(revenueByWeekday($s) === ["Mon" => 73.0, "Wed" => 73.0, "Sat" => 8.0], "by weekday: " . json_encode(revenueByWeekday($s)));
+                verify(bestDay($s) === ["date" => "2024-05-06", "revenue" => 73.0] && bestDay([]) === null, "best day: " . json_encode(bestDay($s)));
+          hints:
+            - "revenueByProduct: accumulate, round, then `uksort($r, fn($a, $b) => [$r[$b], $a] <=> [$r[$a], $b])`."
+            - "Weekdays: `(new DateTimeImmutable($sale->date))->format('D')`; to order Mon–Sun, loop over `['Mon','Tue','Wed','Thu','Fri','Sat','Sun']`."
+          solution:
+            Sales.php: |
+              <?php
+              final readonly class Sale
+              {
+                  public function __construct(
+                      public string $date,
+                      public string $product,
+                      public int $qty,
+                      public float $unitPrice,
+                  ) {}
+
+                  public function total(): float
+                  {
+                      return $this->qty * $this->unitPrice;
+                  }
+              }
+
+              function isRealDate(string $text): bool
+              {
+                  $d = DateTimeImmutable::createFromFormat('!Y-m-d', $text);
+                  return $d !== false && $d->format('Y-m-d') === $text;
+              }
+
+              function loadSales(string $path): array
+              {
+                  $sales = [];
+                  $errors = [];
+                  $in = fopen($path, "r");
+                  fgetcsv($in, escape: "");
+                  $line = 1;
+                  while (($row = fgetcsv($in, escape: "")) !== false) {
+                      $line++;
+                      if ($row === [null]) {
+                          continue;
+                      }
+                      if (count($row) !== 4) {
+                          $errors[] = "line $line: expected 4 fields";
+                          continue;
+                      }
+                      [$date, $product, $qty, $price] = array_map('trim', $row);
+                      $qtyValue = filter_var($qty, FILTER_VALIDATE_INT, ["options" => ["min_range" => 1]]);
+                      $reason = match (true) {
+                          !isRealDate($date) => "bad date",
+                          $qtyValue === false => "bad quantity",
+                          !is_numeric($price) || (float) $price < 0 => "bad price",
+                          default => null,
+                      };
+                      if ($reason !== null) {
+                          $errors[] = "line $line: $reason";
+                          continue;
+                      }
+                      $sales[] = new Sale($date, $product, $qtyValue, (float) $price);
+                  }
+                  fclose($in);
+                  return ["sales" => $sales, "errors" => $errors];
+              }
+
+              function revenueByProduct(array $sales): array
+              {
+                  $r = [];
+                  foreach ($sales as $sale) {
+                      $r[$sale->product] = ($r[$sale->product] ?? 0) + $sale->total();
+                  }
+                  $r = array_map(fn($v) => round($v, 2), $r);
+                  uksort($r, fn($a, $b) => [$r[$b], $a] <=> [$r[$a], $b]);
+                  return $r;
+              }
+
+              function revenueByWeekday(array $sales): array
+              {
+                  $totals = [];
+                  foreach ($sales as $sale) {
+                      $day = (new DateTimeImmutable($sale->date))->format('D');
+                      $totals[$day] = ($totals[$day] ?? 0) + $sale->total();
+                  }
+                  $ordered = [];
+                  foreach (['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as $day) {
+                      if (isset($totals[$day])) {
+                          $ordered[$day] = round($totals[$day], 2);
+                      }
+                  }
+                  return $ordered;
+              }
+
+              function bestDay(array $sales): ?array
+              {
+                  $byDate = [];
+                  foreach ($sales as $sale) {
+                      $byDate[$sale->date] = ($byDate[$sale->date] ?? 0) + $sale->total();
+                  }
+                  if (count($byDate) === 0) {
+                      return null;
+                  }
+                  ksort($byDate);
+                  $best = null;
+                  foreach ($byDate as $date => $revenue) {
+                      if ($best === null || $revenue > $best["revenue"]) {
+                          $best = ["date" => $date, "revenue" => round($revenue, 2)];
+                      }
+                  }
+                  return $best;
+              }
+        - title: The report
+          instructions: |
+            In `main.php`, write this CSV to `sales.csv`, load it, print the report below, and save `summary.json` (pretty-printed) containing `{"revenue": TOTAL, "products": {...revenueByProduct...}, "errors": N}`. The last line of the output is the size check: `summary.json: N keys`.
+
+            ```
+            date,product,qty,unit_price
+            2024-05-06,Lamp,2,24.50
+            2024-05-06,Mug,3,8
+            2024-05-08,Desk,1,73
+            2024-05-09,Mug,x,8
+            2024-05-11,Mug,1,8
+            ```
+
+            Expected output (product names padded with `%-6s`, amounts with `%8.2f`):
+
+            ```
+            Revenue by product:
+            Desk     73.00
+            Lamp     49.00
+            Mug      32.00
+            By weekday: Mon 73.00, Wed 73.00, Sat 8.00
+            Best day: 2024-05-06 (73.00)
+            Total:  154.00
+            1 problem(s): line 5: bad quantity
+            summary.json: 3 keys
+            ```
+          checks:
+            - type: output
+              name: The report
+              expect: "Revenue by product:\nDesk     73.00\nLamp     49.00\nMug      32.00\nBy weekday: Mon 73.00, Wed 73.00, Sat 8.00\nBest day: 2024-05-06 (73.00)\nTotal:  154.00\n1 problem(s): line 5: bad quantity\nsummary.json: 3 keys"
+          hints:
+            - "`printf(\"%-6s%8.2f\\n\", $product, $revenue);` and `printf(\"Total: %7.2f\\n\", $total);`"
+            - "Weekdays: `implode(\", \", array_map(fn($d, $v) => sprintf(\"%s %.2f\", $d, $v), array_keys($w), $w))`."
+          solution:
+            main.php: |
+              <?php
+              require __DIR__ . "/Sales.php";
+
+              file_put_contents("sales.csv", implode("\n", [
+                  "date,product,qty,unit_price",
+                  "2024-05-06,Lamp,2,24.50",
+                  "2024-05-06,Mug,3,8",
+                  "2024-05-08,Desk,1,73",
+                  "2024-05-09,Mug,x,8",
+                  "2024-05-11,Mug,1,8",
+              ]) . "\n");
+
+              ["sales" => $sales, "errors" => $errors] = loadSales("sales.csv");
+              $byProduct = revenueByProduct($sales);
+              $byDay = revenueByWeekday($sales);
+              $best = bestDay($sales);
+              $total = array_sum($byProduct);
+
+              echo "Revenue by product:\n";
+              foreach ($byProduct as $product => $revenue) {
+                  printf("%-6s%8.2f\n", $product, $revenue);
+              }
+              echo "By weekday: " . implode(", ", array_map(fn($d, $v) => sprintf("%s %.2f", $d, $v), array_keys($byDay), $byDay)) . "\n";
+              printf("Best day: %s (%.2f)\n", $best["date"], $best["revenue"]);
+              printf("Total: %7.2f\n", $total);
+              echo count($errors) . " problem(s): " . implode("; ", $errors) . "\n";
+
+              file_put_contents("summary.json", json_encode(["revenue" => $total, "products" => $byProduct, "errors" => count($errors)], JSON_PRETTY_PRINT));
+              echo "summary.json: " . count(json_decode(file_get_contents("summary.json"), true)) . " keys\n";
+
+  - id: php-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 35
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "Which comparison should you use by default?"
+        choices: ["==", "===", "=", "<=>"]
+        answer: 1
+        explain: "Strict comparison avoids type juggling surprises."
+      - q: "What does `$x ?? 'none'` return when $x is undefined?"
+        choices: ["A warning", "'none'", "null", "false"]
+        answer: 1
+        explain: "?? never warns about missing variables or keys."
+      - q: "Which function joins array elements into a string?"
+        choices: ["explode", "implode", "join_array", "concat"]
+        answer: 1
+        explain: "explode does the opposite."
+      - q: "How do arrow functions (fn) differ from function() closures?"
+        choices: ["They can't take arguments", "They capture outside variables automatically and hold one expression", "They're slower", "They can't return values"]
+        answer: 1
+        explain: "Regular closures need use (...)."
+      - q: "What does a readonly property allow?"
+        choices: ["Changing it anywhere", "Setting it once, from inside the class", "Only reading from outside but writing from anywhere", "Nothing"]
+        answer: 1
+        explain: "Usually in the constructor."
+      - q: "What does `match` do when nothing matches and there's no default?"
+        choices: ["Returns null", "Throws UnhandledMatchError", "Returns false", "Falls through"]
+        answer: 1
+        explain: "That makes missing cases visible."
+      - q: "What does `json_decode($s, true)` give for a JSON object?"
+        choices: ["stdClass", "An associative array", "A string", "An ArrayObject"]
+        answer: 1
+        explain: "Add JSON_THROW_ON_ERROR to catch bad input."
+      - q: "Which sort keeps keys and sorts by your own comparison?"
+        choices: ["usort", "uasort", "sort", "ksort"]
+        answer: 1
+        explain: "usort discards keys."
+    tasks:
+      - title: Anagram groups
+        prompt: |
+          Write `anagramGroups(array $words): array` — group words that are anagrams of each other (ignoring case). Each group keeps the input order; groups are ordered by their first word's position; words without a partner are left out. Return a list (keys 0, 1, …) of lists.
+        starter: |
+          <?php
+          // Your function here
+        checks:
+          - type: test
+            name: anagramGroups
+            code: |
+              $g = anagramGroups(["listen", "google", "Silent", "enlist", "cat", "act", "dog"]);
+              verify($g === [["listen", "Silent", "enlist"], ["cat", "act"]], "got " . json_encode($g));
+              verify(anagramGroups(["a", "b"]) === [], "no partners");
+        hints:
+          - "Key: `$chars = str_split(strtolower($w)); sort($chars); $key = implode($chars);`"
+          - "Group with `$groups[$key][] = $w;`, then `array_values(array_filter($groups, fn($g) => count($g) > 1))`."
+        solution: |
+          <?php
+          function anagramGroups(array $words): array
+          {
+              $groups = [];
+              foreach ($words as $word) {
+                  $chars = str_split(strtolower($word));
+                  sort($chars);
+                  $groups[implode("", $chars)][] = $word;
+              }
+              return array_values(array_filter($groups, fn($g) => count($g) > 1));
+          }
+
+          echo json_encode(anagramGroups(["ab", "ba"])), "\n";
+      - title: Shapes with an interface
+        prompt: |
+          Write an interface `Shape` with `area(): float` and `name(): string`, and classes `Circle(float $r)`, `Rect(float $w, float $h)` and `Triangle(float $a, float $b, float $c)` (side lengths, Heron's formula). Each constructor throws `InvalidArgumentException` for non-positive sizes; `Triangle` also for sides that break the triangle inequality. Then `largest(array $shapes): ?Shape` and `describe(Shape $s): string` → `circle: 3.14` (two decimals).
+        starter: |
+          <?php
+          // Your code here
+        checks:
+          - type: test
+            name: Shapes
+            code: |
+              verify(describe(new Circle(1)) === "circle: 3.14" && describe(new Rect(2, 3)) === "rect: 6.00" && describe(new Triangle(3, 4, 5)) === "triangle: 6.00", "descriptions");
+              verify(largest([new Rect(1, 1), new Circle(2), new Triangle(3, 4, 5)]) instanceof Circle && largest([]) === null, "largest");
+              $rejected = 0;
+              foreach ([fn() => new Circle(0), fn() => new Rect(-1, 2), fn() => new Triangle(1, 2, 10)] as $make) {
+                  try { $make(); } catch (InvalidArgumentException $e) { $rejected++; }
+              }
+              verify($rejected === 3, "all three invalid shapes are rejected ($rejected)");
+        hints:
+          - "Heron: `$s = ($a + $b + $c) / 2; return sqrt($s * ($s - $a) * ($s - $b) * ($s - $c));`"
+          - "largest: loop and keep the shape with the biggest area, starting from null."
+        solution: |
+          <?php
+          interface Shape
+          {
+              public function area(): float;
+              public function name(): string;
+          }
+
+          final class Circle implements Shape
+          {
+              public function __construct(private float $r)
+              {
+                  if ($r <= 0) throw new InvalidArgumentException("radius must be positive");
+              }
+              public function area(): float { return M_PI * $this->r ** 2; }
+              public function name(): string { return "circle"; }
+          }
+
+          final class Rect implements Shape
+          {
+              public function __construct(private float $w, private float $h)
+              {
+                  if ($w <= 0 || $h <= 0) throw new InvalidArgumentException("sides must be positive");
+              }
+              public function area(): float { return $this->w * $this->h; }
+              public function name(): string { return "rect"; }
+          }
+
+          final class Triangle implements Shape
+          {
+              public function __construct(private float $a, private float $b, private float $c)
+              {
+                  if ($a <= 0 || $b <= 0 || $c <= 0) throw new InvalidArgumentException("sides must be positive");
+                  if ($a + $b <= $c || $a + $c <= $b || $b + $c <= $a) throw new InvalidArgumentException("not a triangle");
+              }
+              public function area(): float
+              {
+                  $s = ($this->a + $this->b + $this->c) / 2;
+                  return sqrt($s * ($s - $this->a) * ($s - $this->b) * ($s - $this->c));
+              }
+              public function name(): string { return "triangle"; }
+          }
+
+          function largest(array $shapes): ?Shape
+          {
+              $best = null;
+              foreach ($shapes as $shape) {
+                  if ($best === null || $shape->area() > $best->area()) {
+                      $best = $shape;
+                  }
+              }
+              return $best;
+          }
+
+          function describe(Shape $s): string
+          {
+              return sprintf("%s: %.2f", $s->name(), $s->area());
+          }
+
+          echo describe(new Rect(2, 2)), "\n";
+      - title: Log summary
+        prompt: |
+          Write `summarize(array $lines): array`. Each line looks like `2024-05-01 10:15:02 ERROR message`. Return:
+
+          - `"counts"` — level → count, sorted by level
+          - `"firstError"` — the message of the first ERROR line, or null
+          - `"busiestHour"` — the `"HH"` with the most lines (ties: earliest hour), or null
+          - `"invalid"` — the number of lines that don't match the format
+        starter: |
+          <?php
+          // Your function here
+        checks:
+          - type: test
+            name: summarize
+            code: |
+              $lines = ["2024-05-01 10:15:02 INFO started", "2024-05-01 10:20:00 ERROR db timeout", "garbage",
+                        "2024-05-01 11:01:00 WARN slow", "2024-05-01 11:02:00 ERROR disk full", "2024-05-01 10:59:59 INFO ok"];
+              $s = summarize($lines);
+              verify($s["counts"] === ["ERROR" => 2, "INFO" => 2, "WARN" => 1], "counts: " . json_encode($s["counts"]));
+              verify($s["firstError"] === "db timeout" && $s["busiestHour"] === "10" && $s["invalid"] === 1, "summary: " . json_encode($s));
+              verify(summarize([])["firstError"] === null && summarize([])["busiestHour"] === null, "no lines");
+        hints:
+          - "`preg_match('/^\\d{4}-\\d{2}-\\d{2} (\\d{2}):\\d{2}:\\d{2} (\\w+) (.*)$/D', $line, $m)`"
+          - "busiestHour: count hours, `ksort` them, then pick the first with the maximum count."
+        solution: |
+          <?php
+          function summarize(array $lines): array
+          {
+              $counts = [];
+              $hours = [];
+              $firstError = null;
+              $invalid = 0;
+              foreach ($lines as $line) {
+                  if (preg_match('/^\d{4}-\d{2}-\d{2} (\d{2}):\d{2}:\d{2} (\w+) (.*)$/D', $line, $m) !== 1) {
+                      $invalid++;
+                      continue;
+                  }
+                  [, $hour, $level, $message] = $m;
+                  $counts[$level] = ($counts[$level] ?? 0) + 1;
+                  $hours[$hour] = ($hours[$hour] ?? 0) + 1;
+                  if ($level === "ERROR" && $firstError === null) {
+                      $firstError = $message;
+                  }
+              }
+              ksort($counts);
+              ksort($hours);
+              $busiest = null;
+              foreach ($hours as $hour => $n) {
+                  if ($busiest === null || $n > $hours[$busiest]) {
+                      $busiest = $hour;
+                  }
+              }
+              return [
+                  "counts" => $counts,
+                  "firstError" => $firstError,
+                  "busiestHour" => $busiest === null ? null : sprintf("%02d", $busiest),
+                  "invalid" => $invalid,
+              ];
+          }
+
+          echo json_encode(summarize(["2024-01-01 09:00:00 INFO hi"])), "\n";

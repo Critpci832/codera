@@ -1,0 +1,309 @@
+id: php-files
+title: Files, CSV, JSON and dates
+level: advanced
+summary: Reading and writing files, CSV with fgetcsv and fputcsv, JSON encoding and decoding, and working with dates.
+lessons:
+  - id: php-file-io
+    kind: lesson
+    title: Files and CSV
+    objective: Read and write text files and CSV data.
+    minutes: 15
+    body: |
+      ```php
+      file_put_contents("notes.txt", "first line\n");                 // create or replace
+      file_put_contents("notes.txt", "more\n", FILE_APPEND);          // append
+      $text = file_get_contents("notes.txt");                         // false on failure
+      $lines = file("notes.txt", FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+      file_exists("notes.txt"); filesize("notes.txt"); unlink("notes.txt");
+      ```
+
+      For line-by-line work, open a **handle**:
+
+      ```php
+      $f = fopen("big.log", "r");                 // modes: r, w, a, r+ ...
+      while (($line = fgets($f)) !== false) { ... }
+      fclose($f);
+      ```
+
+      **CSV** has dedicated functions that handle quoting and commas inside fields:
+
+      ```php
+      $out = fopen("people.csv", "w");
+      fputcsv($out, ["name", "city"], escape: "");
+      fputcsv($out, ["Ada", "London, UK"], escape: "");   // quoted automatically
+      fclose($out);
+
+      $in = fopen("people.csv", "r");
+      $header = fgetcsv($in, escape: "");
+      while (($row = fgetcsv($in, escape: "")) !== false) { ... }
+      ```
+
+      (Passing `escape: ""` gives standard CSV behaviour and avoids a deprecation warning in newer PHP.)
+
+      A missing file makes `file_get_contents` and `fopen` emit a warning and return `false` — check with `file_exists` first. In CODERA your program runs in its own temporary folder.
+    example:
+      code: |
+        <?php
+        $out = fopen("scores.csv", "w");
+        fputcsv($out, ["name", "score", "note"], escape: "");
+        fputcsv($out, ["Ada", 91, "top, again"], escape: "");
+        fputcsv($out, ["Bo", 45, ""], escape: "");
+        fclose($out);
+        echo file_get_contents("scores.csv");
+
+        $in = fopen("scores.csv", "r");
+        $header = fgetcsv($in, escape: "");
+        $rows = [];
+        while (($row = fgetcsv($in, escape: "")) !== false) {
+            $rows[] = array_combine($header, $row);
+        }
+        fclose($in);
+        echo $rows[0]["note"], " | average ", array_sum(array_column($rows, "score")) / count($rows), "\n";
+
+        file_put_contents("log.txt", "started\n");
+        file_put_contents("log.txt", "stopped\n", FILE_APPEND);
+        print_r(file("log.txt", FILE_IGNORE_NEW_LINES));
+        var_dump(file_exists("missing.txt"));
+    exercise:
+      prompt: |
+        Write:
+
+        - `appendLog(string $path, string $message): void` — appends one line
+        - `readCsv(string $path): array` — reads a CSV with a header row into an array of associative arrays (`array_combine`); a missing file returns `[]`; rows with the wrong number of fields are skipped
+        - `writeCsv(string $path, array $rows): void` — writes associative arrays as CSV, with a header row taken from the first row's keys (writes nothing for an empty array... but still creates the file)
+      starter: |
+        <?php
+        // Your functions here
+      checks:
+        - type: test
+          name: CSV round trip
+          code: |
+            $rows = [["name" => "Ada", "city" => "London, UK"], ["name" => "Bo", "city" => "Paris"]];
+            writeCsv("people.csv", $rows);
+            verify(file_get_contents("people.csv") === "name,city\nAda,\"London, UK\"\nBo,Paris\n", "CSV content: " . file_get_contents("people.csv"));
+            file_put_contents("people.csv", "broken\n", FILE_APPEND);
+            verify(readCsv("people.csv") === $rows, "readCsv skips the broken row");
+            verify(readCsv("missing.csv") === [], "a missing file gives []");
+        - type: test
+          name: appendLog
+          code: |
+            @unlink("app.log");
+            appendLog("app.log", "one");
+            appendLog("app.log", "two");
+            verify(file_get_contents("app.log") === "one\ntwo\n", "log lines");
+      hints:
+        - "writeCsv: `$f = fopen($path, \"w\"); if ($rows) { fputcsv($f, array_keys($rows[0]), escape: \"\"); foreach ($rows as $r) { fputcsv($f, $r, escape: \"\"); } } fclose($f);`"
+        - "readCsv: skip rows where `count($row) !== count($header)`."
+      solution: |
+        <?php
+        function appendLog(string $path, string $message): void
+        {
+            file_put_contents($path, $message . "\n", FILE_APPEND);
+        }
+
+        function readCsv(string $path): array
+        {
+            if (!file_exists($path)) {
+                return [];
+            }
+            $in = fopen($path, "r");
+            $header = fgetcsv($in, escape: "");
+            $rows = [];
+            while (($row = fgetcsv($in, escape: "")) !== false) {
+                if ($header !== false && count($row) === count($header)) {
+                    $rows[] = array_combine($header, $row);
+                }
+            }
+            fclose($in);
+            return $rows;
+        }
+
+        function writeCsv(string $path, array $rows): void
+        {
+            $out = fopen($path, "w");
+            if (count($rows) > 0) {
+                fputcsv($out, array_keys($rows[0]), escape: "");
+                foreach ($rows as $row) {
+                    fputcsv($out, $row, escape: "");
+                }
+            }
+            fclose($out);
+        }
+
+        writeCsv("demo.csv", [["a" => 1]]);
+        print_r(readCsv("demo.csv"));
+      wrong:
+        - |
+          <?php
+          function appendLog(string $path, string $message): void { file_put_contents($path, $message); }
+          function readCsv(string $path): array
+          {
+              $lines = file($path, FILE_IGNORE_NEW_LINES);
+              $header = explode(",", array_shift($lines));
+              return array_map(fn($l) => array_combine($header, explode(",", $l)), $lines);
+          }
+          function writeCsv(string $path, array $rows): void
+          {
+              $text = "";
+              foreach ($rows as $r) { $text .= implode(",", $r) . "\n"; }
+              file_put_contents($path, $text);
+          }
+
+  - id: php-json-dates
+    kind: lesson
+    title: JSON and dates
+    objective: Encode and decode JSON safely and work with dates using DateTimeImmutable.
+    minutes: 15
+    body: |
+      **JSON**:
+
+      ```php
+      $json = json_encode(["name" => "Ada", "langs" => ["php", "c"]]);
+      $pretty = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+      $data = json_decode($json, true);                       // true → associative arrays
+      $data = json_decode($json, true, flags: JSON_THROW_ON_ERROR);   // throw JsonException on bad input
+      ```
+
+      Without `true`, `json_decode` returns objects (`stdClass`). Without `JSON_THROW_ON_ERROR`, invalid JSON just returns `null` — easy to miss.
+
+      **Dates** — prefer the immutable class, whose methods return new objects:
+
+      ```php
+      $d = new DateTimeImmutable("2024-05-01");
+      $d->format("Y-m-d");            // 2024-05-01
+      $d->format("l j F Y");          // Wednesday 1 May 2024
+      $next = $d->modify("+30 days");
+      $diff = $d->diff(new DateTimeImmutable("2024-12-25"));
+      $diff->days;                    // whole days between them
+      DateTimeImmutable::createFromFormat("d/m/Y", "25/12/2024");   // false if invalid
+      ```
+
+      Format letters: `Y` year, `m` month, `d` day, `D`/`l` weekday name, `H:i:s` time, `N` weekday number (1 = Monday).
+    example:
+      code: |
+        <?php
+        $players = [["name" => "Ada", "score" => 12, "tags" => ["captain"]], ["name" => "Bo", "score" => 7, "tags" => []]];
+        $json = json_encode($players, JSON_PRETTY_PRINT);
+        file_put_contents("team.json", $json);
+        $back = json_decode(file_get_contents("team.json"), true, flags: JSON_THROW_ON_ERROR);
+        echo implode(", ", array_map(fn($p) => "{$p['name']}={$p['score']}", $back)), "\n";
+
+        try {
+            json_decode("{oops", true, flags: JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            echo "invalid JSON: ", $e->getMessage(), "\n";
+        }
+
+        $start = new DateTimeImmutable("2024-05-01");
+        echo $start->format("l j F Y"), "\n";
+        $due = $start->modify("+45 days");
+        echo "due ", $due->format("Y-m-d (D)"), ", ", $start->diff($due)->days, " days later\n";
+        var_dump(DateTimeImmutable::createFromFormat("!d/m/Y", "31/02/2024") !== false);
+    exercise:
+      prompt: |
+        Write:
+
+        - `saveJson(string $path, array $data): void` — pretty-printed JSON with unescaped slashes
+        - `loadJson(string $path): array` — a missing file returns `[]`; invalid JSON throws `JsonException`
+        - `daysUntil(string $from, string $to): int` — whole days between two `Y-m-d` dates (negative if `$to` is earlier)
+        - `isWeekend(string $date): bool`
+        - `addWorkingDays(string $date, int $n): string` — the date `$n` working days (Mon–Fri) after `$date`, as `Y-m-d`
+      starter: |
+        <?php
+        // Your functions here
+      checks:
+        - type: test
+          name: JSON
+          code: |
+            saveJson("cfg.json", ["url" => "https://x.org/a", "n" => 2]);
+            $text = file_get_contents("cfg.json");
+            verify(str_contains($text, "\"url\": \"https://x.org/a\"") && str_contains($text, "\n    "), "pretty JSON with unescaped slashes: $text");
+            verify(loadJson("cfg.json") === ["url" => "https://x.org/a", "n" => 2] && loadJson("none.json") === [], "loading");
+            file_put_contents("bad.json", "{nope");
+            $threw = false;
+            try { loadJson("bad.json"); } catch (JsonException $e) { $threw = true; }
+            verify($threw, "invalid JSON throws JsonException");
+        - type: test
+          name: Dates
+          code: |
+            verify(daysUntil("2024-05-01", "2024-12-25") === 238 && daysUntil("2024-03-10", "2024-03-01") === -9, "daysUntil");
+            verify(isWeekend("2024-05-04") && !isWeekend("2024-05-06"), "isWeekend");
+            verify(addWorkingDays("2024-05-03", 1) === "2024-05-06" && addWorkingDays("2024-05-01", 5) === "2024-05-08", "addWorkingDays");
+      hints:
+        - "daysUntil: `$diff = $a->diff($b); return $diff->invert ? -$diff->days : $diff->days;`"
+        - "addWorkingDays: loop `$d = $d->modify(\"+1 day\")` and count only days where `$d->format(\"N\") < 6`."
+      solution: |
+        <?php
+        function saveJson(string $path, array $data): void
+        {
+            file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        }
+
+        function loadJson(string $path): array
+        {
+            if (!file_exists($path)) {
+                return [];
+            }
+            return json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+        }
+
+        function daysUntil(string $from, string $to): int
+        {
+            $diff = (new DateTimeImmutable($from))->diff(new DateTimeImmutable($to));
+            return $diff->invert ? -$diff->days : $diff->days;
+        }
+
+        function isWeekend(string $date): bool
+        {
+            return (int) (new DateTimeImmutable($date))->format("N") >= 6;
+        }
+
+        function addWorkingDays(string $date, int $n): string
+        {
+            $d = new DateTimeImmutable($date);
+            while ($n > 0) {
+                $d = $d->modify("+1 day");
+                if ((int) $d->format("N") < 6) {
+                    $n--;
+                }
+            }
+            return $d->format("Y-m-d");
+        }
+
+        echo addWorkingDays("2024-05-03", 1), "\n";
+      wrong:
+        - |
+          <?php
+          function saveJson(string $path, array $data): void { file_put_contents($path, json_encode($data)); }
+          function loadJson(string $path): array { return json_decode(file_get_contents($path), true) ?? []; }
+          function daysUntil(string $from, string $to): int { return (new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days; }
+          function isWeekend(string $date): bool { return (new DateTimeImmutable($date))->format("N") == 7; }
+          function addWorkingDays(string $date, int $n): string { return (new DateTimeImmutable($date))->modify("+$n days")->format("Y-m-d"); }
+
+  - id: php-quiz-files
+    kind: quiz
+    title: "Quiz: files, JSON and dates"
+    objective: Check your understanding of files, JSON and dates.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `file_put_contents($p, $s, FILE_APPEND)` do?"
+        choices: ["Replaces the file", "Adds to the end of the file", "Reads the file", "Deletes it"]
+        answer: 1
+        explain: "Without FILE_APPEND it replaces the contents."
+      - q: "Why use fputcsv instead of implode(\",\", ...)?"
+        choices: ["It's shorter", "It quotes fields containing commas, quotes or newlines", "It's required", "It sorts"]
+        answer: 1
+        explain: "fgetcsv parses them back correctly."
+      - q: "What does `json_decode($json, true)` return for an object?"
+        choices: ["stdClass", "An associative array", "A string", "null"]
+        answer: 1
+        explain: "Without true you get stdClass objects."
+      - q: "What does json_decode return for invalid JSON without JSON_THROW_ON_ERROR?"
+        choices: ["An exception", "null", "false", "An empty array"]
+        answer: 1
+        explain: "Use JSON_THROW_ON_ERROR so errors aren't silent."
+      - q: "Why prefer DateTimeImmutable?"
+        choices: ["It's faster", "Methods return new objects instead of changing the original", "It supports more formats", "It's required"]
+        answer: 1
+        explain: "No accidental changes to shared dates."

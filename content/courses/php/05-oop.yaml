@@ -1,0 +1,561 @@
+id: php-oop
+title: Object-oriented PHP
+level: intermediate
+summary: Classes with constructor promotion and readonly properties, visibility, static members, inheritance, abstract classes, interfaces, traits and enums.
+lessons:
+  - id: php-classes
+    kind: lesson
+    title: Classes and objects
+    objective: Define classes with typed properties, constructor promotion, methods and static members.
+    minutes: 15
+    body: |
+      ```php
+      class BankAccount
+      {
+          private float $balance = 0;              // typed property
+
+          public function __construct(
+              public readonly string $owner,       // constructor promotion: declares AND assigns
+              float $initial = 0,
+          ) {
+              if (trim($owner) === "") {
+                  throw new InvalidArgumentException("owner is required");
+              }
+              $this->balance = $initial;
+          }
+
+          public function deposit(float $amount): static
+          {
+              if ($amount <= 0) {
+                  throw new InvalidArgumentException("amount must be positive");
+              }
+              $this->balance += $amount;
+              return $this;                        // allows chaining
+          }
+
+          public function getBalance(): float { return $this->balance; }
+      }
+
+      $acct = new BankAccount("Ada", 50);
+      $acct->deposit(25)->deposit(5);
+      ```
+
+      - `$this->` accesses the current object; `->` calls methods and reads properties.
+      - Visibility: `public`, `protected` (this class and subclasses), `private`.
+      - `readonly` properties can be set once, in the constructor.
+      - `static` members belong to the class: `self::$count`, `static::create()`, `ClassName::CONSTANT`.
+      - `__toString()` controls how an object converts to a string.
+      - Objects are passed **by handle**: `$b = $a` refers to the same object; `clone $a` makes a copy.
+    example:
+      code: |
+        <?php
+        class Thermostat
+        {
+            public const MIN = 5;
+            public const MAX = 30;
+            private static int $created = 0;
+            private float $target;
+
+            public function __construct(float $target = 20)
+            {
+                $this->setTarget($target);
+                self::$created++;
+            }
+
+            public function setTarget(float $value): void
+            {
+                $this->target = max(self::MIN, min(self::MAX, $value));
+            }
+
+            public function nudge(float $delta): static
+            {
+                $this->setTarget($this->target + $delta);
+                return $this;
+            }
+
+            public static function created(): int { return self::$created; }
+
+            public function __toString(): string { return "Thermostat at {$this->target}"; }
+        }
+
+        $t = new Thermostat();
+        $t->setTarget(50);
+        echo $t, "\n";
+        echo $t->nudge(-14)->nudge(-20), "\n";
+        $copy = clone $t;
+        $copy->setTarget(22);
+        echo $t, " / ", $copy, "\n";
+        echo Thermostat::created(), " created\n";
+    exercise:
+      prompt: |
+        Write a class `ShoppingCart`:
+
+        - a private array of item → quantity
+        - `add(string $item, int $qty = 1): static` — throws `InvalidArgumentException` unless qty > 0; returns `$this`
+        - `remove(string $item, int $qty = 1): bool` — false (no change) if there aren't enough; removes the item at 0
+        - `totalItems(): int` and `items(): array` (sorted by item name)
+        - `static fromList(array $names): static` — counts duplicates
+      starter: |
+        <?php
+        // Your class here
+      checks:
+        - type: test
+          name: Cart behaviour
+          code: |
+            $cart = new ShoppingCart();
+            $cart->add("apple", 3)->add("pear")->add("apple");
+            verify($cart->totalItems() === 5 && $cart->items() === ["apple" => 4, "pear" => 1], "items: " . json_encode($cart->items()));
+            verify($cart->remove("apple", 2) && $cart->items()["apple"] === 2, "removing 2 apples");
+            verify(!$cart->remove("pear", 5) && $cart->items()["pear"] === 1, "removing too many fails");
+            verify($cart->remove("pear") && !array_key_exists("pear", $cart->items()), "an item at 0 disappears");
+            $threw = false;
+            try { $cart->add("x", 0); } catch (InvalidArgumentException $e) { $threw = true; }
+            verify($threw, "adding 0 throws InvalidArgumentException");
+        - type: test
+          name: fromList and privacy
+          code: |
+            $c = ShoppingCart::fromList(["tea", "jam", "tea"]);
+            verify($c->items() === ["jam" => 1, "tea" => 2], "fromList");
+            $r = new ReflectionClass("ShoppingCart");
+            $props = $r->getProperties();
+            verify(count($props) > 0 && array_reduce($props, fn($ok, $p) => $ok && $p->isPrivate(), true), "all properties are private");
+      hints:
+        - "`private array $contents = [];` and in add: `$this->contents[$item] = ($this->contents[$item] ?? 0) + $qty;`"
+        - "fromList: `$cart = new static(); foreach ($names as $n) { $cart->add($n); } return $cart;`"
+      solution: |
+        <?php
+        class ShoppingCart
+        {
+            private array $contents = [];
+
+            public function add(string $item, int $qty = 1): static
+            {
+                if ($qty <= 0) {
+                    throw new InvalidArgumentException("quantity must be positive");
+                }
+                $this->contents[$item] = ($this->contents[$item] ?? 0) + $qty;
+                return $this;
+            }
+
+            public function remove(string $item, int $qty = 1): bool
+            {
+                $have = $this->contents[$item] ?? 0;
+                if ($qty <= 0 || $qty > $have) {
+                    return false;
+                }
+                if ($have === $qty) {
+                    unset($this->contents[$item]);
+                } else {
+                    $this->contents[$item] = $have - $qty;
+                }
+                return true;
+            }
+
+            public function totalItems(): int
+            {
+                return array_sum($this->contents);
+            }
+
+            public function items(): array
+            {
+                $copy = $this->contents;
+                ksort($copy);
+                return $copy;
+            }
+
+            public static function fromList(array $names): static
+            {
+                $cart = new static();
+                foreach ($names as $name) {
+                    $cart->add($name);
+                }
+                return $cart;
+            }
+        }
+
+        echo ShoppingCart::fromList(["a", "b", "a"])->totalItems(), "\n";
+      wrong:
+        - |
+          <?php
+          class ShoppingCart
+          {
+              public array $contents = [];
+              public function add(string $item, int $qty = 1): static { $this->contents[$item] = $qty; return $this; }
+              public function remove(string $item, int $qty = 1): bool { $this->contents[$item] -= $qty; return true; }
+              public function totalItems(): int { return count($this->contents); }
+              public function items(): array { return $this->contents; }
+              public static function fromList(array $names): static { return new static(); }
+          }
+
+  - id: php-inheritance
+    kind: lesson
+    title: Inheritance, abstract classes and interfaces
+    objective: Build class hierarchies with extends, abstract classes and interfaces.
+    minutes: 15
+    body: |
+      ```php
+      interface Payable
+      {
+          public function monthlyPay(): float;
+      }
+
+      abstract class Employee implements Payable     // abstract: can't be instantiated
+      {
+          public function __construct(public readonly string $name) {}
+
+          abstract public function monthlyPay(): float;
+
+          public function __toString(): string
+          {
+              return sprintf("%s: %.2f", $this->name, $this->monthlyPay());
+          }
+      }
+
+      class Salaried extends Employee
+      {
+          public function __construct(string $name, private float $annual)
+          {
+              parent::__construct($name);             // call the parent constructor
+          }
+
+          public function monthlyPay(): float { return $this->annual / 12; }
+      }
+
+      class Manager extends Salaried
+      {
+          public function monthlyPay(): float { return parent::monthlyPay() + 500; }
+      }
+      ```
+
+      - A class `extends` one parent and can `implements` many interfaces.
+      - `final` stops a class from being extended or a method from being overridden.
+      - `$x instanceof Payable` checks the type.
+      - **Traits** share method code between unrelated classes: `trait Timestamps { ... }` then `use Timestamps;` inside a class.
+    example:
+      code: |
+        <?php
+        interface Shape
+        {
+            public function area(): float;
+        }
+
+        trait Describes
+        {
+            public function describe(): string
+            {
+                return sprintf("%s with area %.2f", static::class, $this->area());
+            }
+        }
+
+        class Circle implements Shape
+        {
+            use Describes;
+            public function __construct(private float $r) {}
+            public function area(): float { return M_PI * $this->r ** 2; }
+        }
+
+        class Square implements Shape
+        {
+            use Describes;
+            public function __construct(protected float $side) {}
+            public function area(): float { return $this->side ** 2; }
+        }
+
+        class Cube extends Square
+        {
+            public function area(): float { return parent::area() * 6; }
+        }
+
+        foreach ([new Circle(1), new Square(2), new Cube(2)] as $s) {
+            echo $s->describe(), "\n";
+        }
+        var_dump(new Cube(1) instanceof Square, new Cube(1) instanceof Shape);
+    exercise:
+      prompt: |
+        Model rental vehicles:
+
+        - `abstract class Vehicle` with a promoted `public readonly string $plate`, `abstract public function dailyRate(): float;` and `cost(int $days): float` — rate × days, with 10% off for 7 days or more
+        - `class Car extends Vehicle` — rate 40
+        - `class Van extends Vehicle` — rate 65
+        - `class ElectricCar extends Car` — the Car rate minus 5, using `parent::dailyRate()`
+        - an interface `HasDeposit` with `deposit(): float`, implemented by `Van` (deposit 200)
+        - a function `totalCost(array $vehicles, int $days): float`
+      starter: |
+        <?php
+        // Your classes here
+      checks:
+        - type: test
+          name: Rates and discounts
+          code: |
+            $c = new Car("AB12"); $v = new Van("VN01"); $e = new ElectricCar("EV99");
+            verify($c->cost(2) === 80.0 && $v->cost(1) === 65.0 && $e->dailyRate() === 35.0 && $e->plate === "EV99", "rates");
+            verify(abs($c->cost(7) - 252) < 1e-9, "7 days gets 10% off");
+            verify(abs(totalCost([$c, $v, $e], 2) - 280) < 1e-9, "total 280");
+            verify($e instanceof Car && $v instanceof HasDeposit && !($c instanceof HasDeposit) && $v->deposit() === 200.0, "types and the interface");
+            $r = new ReflectionClass("Vehicle");
+            verify($r->isAbstract(), "Vehicle is abstract");
+        - { type: source, name: Uses parent::dailyRate(), pattern: "parent::dailyRate\\(\\)", message: "Use parent::dailyRate() in ElectricCar." }
+      hints:
+        - "`abstract class Vehicle { public function __construct(public readonly string $plate) {} ... }`"
+        - "`class Van extends Vehicle implements HasDeposit { public function dailyRate(): float { return 65; } public function deposit(): float { return 200; } }`"
+      solution: |
+        <?php
+        interface HasDeposit
+        {
+            public function deposit(): float;
+        }
+
+        abstract class Vehicle
+        {
+            public function __construct(public readonly string $plate) {}
+
+            abstract public function dailyRate(): float;
+
+            public function cost(int $days): float
+            {
+                $base = $this->dailyRate() * $days;
+                return $days >= 7 ? $base * 0.9 : $base;
+            }
+        }
+
+        class Car extends Vehicle
+        {
+            public function dailyRate(): float { return 40; }
+        }
+
+        class Van extends Vehicle implements HasDeposit
+        {
+            public function dailyRate(): float { return 65; }
+            public function deposit(): float { return 200; }
+        }
+
+        class ElectricCar extends Car
+        {
+            public function dailyRate(): float { return parent::dailyRate() - 5; }
+        }
+
+        function totalCost(array $vehicles, int $days): float
+        {
+            return array_sum(array_map(fn(Vehicle $v) => $v->cost($days), $vehicles));
+        }
+
+        echo totalCost([new Car("A")], 3), "\n";
+      wrong:
+        - |
+          <?php
+          interface HasDeposit { public function deposit(): float; }
+          class Vehicle
+          {
+              public function __construct(public string $plate) {}
+              public function dailyRate(): float { return 0; }
+              public function cost(int $days): float { return $this->dailyRate() * $days; }
+          }
+          class Car extends Vehicle { public function dailyRate(): float { return 40; } }
+          class Van extends Vehicle implements HasDeposit { public function dailyRate(): float { return 65; } public function deposit(): float { return 200; } }
+          class ElectricCar extends Car { public function dailyRate(): float { return 35; } }
+          function totalCost(array $vehicles, int $days): float { return 0; }
+
+  - id: php-enums
+    kind: lesson
+    title: Enums and value objects
+    objective: Model fixed choices with enums and immutable values with readonly classes.
+    minutes: 14
+    body: |
+      PHP 8.1 **enums** list a fixed set of cases:
+
+      ```php
+      enum Status
+      {
+          case Draft;
+          case Published;
+          case Archived;
+      }
+
+      enum Priority: int            // a "backed" enum: each case has a value
+      {
+          case Low = 1;
+          case Medium = 2;
+          case High = 3;
+
+          public function label(): string
+          {
+              return ucfirst(strtolower($this->name));
+          }
+      }
+
+      Priority::High->value;            // 3
+      Priority::from(2);                // Priority::Medium
+      Priority::tryFrom(9);             // null
+      Priority::cases();                // all cases
+      ```
+
+      Enums can have methods and constants and implement interfaces; `match` on an enum is a natural fit.
+
+      A **readonly class** (PHP 8.2) makes every property readonly — perfect for value objects. "Changing" one means creating a modified copy:
+
+      ```php
+      final readonly class Money
+      {
+          public function __construct(public int $cents, public string $currency) {}
+          public function plus(Money $o): static { return new static($this->cents + $o->cents, $this->currency); }
+      }
+      ```
+    example:
+      code: |
+        <?php
+        enum Suit: string
+        {
+            case Hearts = "H";
+            case Spades = "S";
+
+            public function color(): string
+            {
+                return match ($this) {
+                    Suit::Hearts => "red",
+                    Suit::Spades => "black",
+                };
+            }
+        }
+
+        final readonly class Card
+        {
+            public function __construct(public string $rank, public Suit $suit) {}
+            public function __toString(): string { return $this->rank . $this->suit->value; }
+        }
+
+        $c = new Card("Q", Suit::Hearts);
+        echo $c, " is ", $c->suit->color(), "\n";
+        echo Suit::from("S")->name, "\n";
+        var_dump(Suit::tryFrom("X"));
+        echo implode(", ", array_map(fn($s) => $s->name, Suit::cases())), "\n";
+        try {
+            $c->rank = "K";
+        } catch (Error $e) {
+            echo "readonly: can't change rank\n";
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - a backed enum `Light: string` with cases `Red = "red"`, `Green = "green"`, `Amber = "amber"`; methods `next(): Light` (Red → Green → Amber → Red) and `seconds(): int` (30, 25, 5)
+        - `cycleTime(): int` — sum of `seconds()` over `Light::cases()`
+        - `final readonly class Money` with `int $cents` and `string $currency`; `plus(Money $other): Money` throws `InvalidArgumentException` for different currencies; `__toString` → `12.50 EUR` (negative: `-3.05 EUR`)
+      starter: |
+        <?php
+        // Your code here
+      checks:
+        - type: test
+          name: Light
+          code: |
+            verify(Light::Red->next() === Light::Green && Light::Green->next() === Light::Amber && Light::Amber->next() === Light::Red, "the cycle");
+            verify(Light::from("amber")->seconds() === 5 && cycleTime() === 60 && Light::tryFrom("blue") === null, "seconds and from/tryFrom");
+        - type: test
+          name: Money
+          code: |
+            $a = new Money(1025, "EUR"); $b = new Money(225, "EUR");
+            verify((string) $a->plus($b) === "12.50 EUR" && (string) new Money(-305, "EUR") === "-3.05 EUR", "plus and printing");
+            $threw = false;
+            try { $a->plus(new Money(1, "USD")); } catch (InvalidArgumentException $e) { $threw = true; }
+            verify($threw, "currency mismatch throws");
+            $immutable = false;
+            try { $a->cents = 5; } catch (Error $e) { $immutable = true; }
+            verify($immutable && $a->cents === 1025, "Money is readonly");
+      hints:
+        - "`public function next(): Light { return match ($this) { Light::Red => Light::Green, Light::Green => Light::Amber, Light::Amber => Light::Red }; }`"
+        - "`sprintf(\"%s%d.%02d %s\", $this->cents < 0 ? \"-\" : \"\", intdiv(abs($this->cents), 100), abs($this->cents) % 100, $this->currency)`"
+      solution: |
+        <?php
+        enum Light: string
+        {
+            case Red = "red";
+            case Green = "green";
+            case Amber = "amber";
+
+            public function next(): Light
+            {
+                return match ($this) {
+                    Light::Red => Light::Green,
+                    Light::Green => Light::Amber,
+                    Light::Amber => Light::Red,
+                };
+            }
+
+            public function seconds(): int
+            {
+                return match ($this) {
+                    Light::Red => 30,
+                    Light::Green => 25,
+                    Light::Amber => 5,
+                };
+            }
+        }
+
+        function cycleTime(): int
+        {
+            return array_sum(array_map(fn(Light $l) => $l->seconds(), Light::cases()));
+        }
+
+        final readonly class Money
+        {
+            public function __construct(public int $cents, public string $currency) {}
+
+            public function plus(Money $other): Money
+            {
+                if ($other->currency !== $this->currency) {
+                    throw new InvalidArgumentException("currency mismatch");
+                }
+                return new Money($this->cents + $other->cents, $this->currency);
+            }
+
+            public function __toString(): string
+            {
+                $abs = abs($this->cents);
+                return sprintf("%s%d.%02d %s", $this->cents < 0 ? "-" : "", intdiv($abs, 100), $abs % 100, $this->currency);
+            }
+        }
+
+        echo (new Money(150, "GBP"))->plus(new Money(5, "GBP")), "\n";
+      wrong:
+        - |
+          <?php
+          enum Light: string
+          {
+              case Red = "red"; case Green = "green"; case Amber = "amber";
+              public function next(): Light { return Light::Green; }
+              public function seconds(): int { return 30; }
+          }
+          function cycleTime(): int { return 55; }
+          class Money
+          {
+              public function __construct(public int $cents, public string $currency) {}
+              public function plus(Money $o): Money { return new Money($this->cents + $o->cents, $this->currency); }
+              public function __toString(): string { return ($this->cents / 100) . " " . $this->currency; }
+          }
+
+  - id: php-quiz-oop
+    kind: quiz
+    title: "Quiz: object-oriented PHP"
+    objective: Check your understanding of classes, interfaces and enums.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does constructor promotion (`public function __construct(private int $x)`) do?"
+        choices: ["Nothing special", "Declares the property and assigns it in one step", "Makes the class abstract", "Creates a static property"]
+        answer: 1
+        explain: "It removes boilerplate."
+      - q: "How do you call the parent class's version of a method?"
+        choices: ["super->m()", "parent::m()", "$this->parent->m()", "base.m()"]
+        answer: 1
+        explain: "parent::__construct() for constructors."
+      - q: "What does `Priority::tryFrom(9)` return if no case has value 9?"
+        choices: ["An exception", "null", "Priority::Low", "false"]
+        answer: 1
+        explain: "from() throws instead."
+      - q: "After `$b = $a;` where $a is an object, what happens when you change $b?"
+        choices: ["$a is unchanged", "$a changes too — both refer to the same object", "Error", "$b becomes an array"]
+        answer: 1
+        explain: "Use clone to copy an object."
+      - q: "What are traits for?"
+        choices: ["Multiple inheritance of state", "Sharing method code between unrelated classes", "Enums", "Interfaces with constants"]
+        answer: 1
+        explain: "A class uses a trait with `use TraitName;`."

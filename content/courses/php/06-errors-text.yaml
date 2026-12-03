@@ -1,0 +1,296 @@
+id: php-errors
+title: Exceptions and text processing
+level: advanced
+summary: Exceptions with try/catch/finally, custom exception classes, regular expressions with preg functions, and sprintf formatting.
+lessons:
+  - id: php-exceptions
+    kind: lesson
+    title: Exceptions
+    objective: Throw, catch and define exceptions.
+    minutes: 15
+    body: |
+      ```php
+      try {
+          $n = intdiv(100, $divisor);
+      } catch (DivisionByZeroError $e) {
+          echo "can't divide by zero\n";
+      } catch (InvalidArgumentException | TypeError $e) {   // several types at once
+          echo "bad input: " . $e->getMessage() . "\n";
+      } finally {
+          echo "always runs\n";
+      }
+      ```
+
+      Throw with `throw new InvalidArgumentException("message");` — `throw` is even an expression in PHP 8: `$user = find($id) ?? throw new RuntimeException("no user");`.
+
+      The hierarchy: everything throwable implements `Throwable`. `Exception` (for your app's problems — `InvalidArgumentException`, `RuntimeException`, `JsonException`…) and `Error` (engine problems — `TypeError`, `DivisionByZeroError`…).
+
+      Custom exceptions extend `Exception` (or a more specific class) and can carry extra data:
+
+      ```php
+      class InsufficientFundsException extends RuntimeException
+      {
+          public function __construct(public readonly float $shortBy)
+          {
+              parent::__construct(sprintf("short by %.2f", $shortBy));
+          }
+      }
+      ```
+
+      Catch exceptions where you can actually handle them; let others bubble up.
+    example:
+      code: |
+        <?php
+        class ValidationException extends InvalidArgumentException {}
+
+        function parseAge(string $text): int
+        {
+            $age = filter_var(trim($text), FILTER_VALIDATE_INT);
+            if ($age === false) {
+                throw new ValidationException("not a number: '$text'");
+            }
+            if ($age < 0 || $age > 150) {
+                throw new ValidationException("out of range: $age");
+            }
+            return $age;
+        }
+
+        foreach (["42", "abc", "-5"] as $input) {
+            try {
+                echo "ok: " . parseAge($input) . "\n";
+            } catch (ValidationException $e) {
+                echo "rejected: " . $e->getMessage() . "\n";
+            }
+        }
+
+        try {
+            echo intdiv(1, 0);
+        } catch (DivisionByZeroError $e) {
+            echo get_class($e), ": ", $e->getMessage(), "\n";
+        } finally {
+            echo "cleanup done\n";
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `class InsufficientFundsException extends RuntimeException` with a promoted `public readonly float $shortBy` and the message `short by X` (two decimals)
+        - `class Wallet` with a private balance, `deposit(float $amount): void` (throws `InvalidArgumentException` for amounts ≤ 0), `balance(): float`, and `pay(float $amount): void` that throws `InsufficientFundsException` when there isn't enough
+        - `tryPay(Wallet $w, float $amount): string` — returns `paid, balance X` or `declined: MESSAGE` (two decimals)
+      starter: |
+        <?php
+        // Your code here
+      checks:
+        - type: test
+          name: Wallet
+          code: |
+            $w = new Wallet();
+            $w->deposit(20);
+            $w->pay(5);
+            verify($w->balance() === 15.0, "balance 15");
+            try {
+                $w->pay(20);
+                verify(false, "paying too much should throw");
+            } catch (InsufficientFundsException $e) {
+                verify($e->shortBy === 5.0 && $e->getMessage() === "short by 5.00" && $w->balance() === 15.0, "short by 5.00, balance unchanged");
+            }
+            $threw = false;
+            try { $w->deposit(-1); } catch (InvalidArgumentException $e) { $threw = true; }
+            verify($threw, "a negative deposit throws");
+        - type: test
+          name: tryPay
+          code: |
+            $w = new Wallet();
+            $w->deposit(10);
+            verify(tryPay($w, 4) === "paid, balance 6.00", "success");
+            verify(tryPay($w, 7.5) === "declined: short by 1.50", "declined: " . tryPay($w, 7.5));
+      hints:
+        - "`public function __construct(public readonly float $shortBy) { parent::__construct(sprintf(\"short by %.2f\", $shortBy)); }`"
+        - "tryPay: `try { $w->pay($amount); return sprintf(\"paid, balance %.2f\", $w->balance()); } catch (InsufficientFundsException $e) { return \"declined: \" . $e->getMessage(); }`"
+      solution: |
+        <?php
+        class InsufficientFundsException extends RuntimeException
+        {
+            public function __construct(public readonly float $shortBy)
+            {
+                parent::__construct(sprintf("short by %.2f", $shortBy));
+            }
+        }
+
+        class Wallet
+        {
+            private float $balance = 0;
+
+            public function deposit(float $amount): void
+            {
+                if ($amount <= 0) {
+                    throw new InvalidArgumentException("amount must be positive");
+                }
+                $this->balance += $amount;
+            }
+
+            public function balance(): float
+            {
+                return $this->balance;
+            }
+
+            public function pay(float $amount): void
+            {
+                if ($amount > $this->balance) {
+                    throw new InsufficientFundsException($amount - $this->balance);
+                }
+                $this->balance -= $amount;
+            }
+        }
+
+        function tryPay(Wallet $w, float $amount): string
+        {
+            try {
+                $w->pay($amount);
+                return sprintf("paid, balance %.2f", $w->balance());
+            } catch (InsufficientFundsException $e) {
+                return "declined: " . $e->getMessage();
+            }
+        }
+
+        $w = new Wallet();
+        $w->deposit(5);
+        echo tryPay($w, 9), "\n";
+      wrong:
+        - |
+          <?php
+          class InsufficientFundsException extends RuntimeException
+          {
+              public function __construct(public readonly float $shortBy) { parent::__construct("insufficient funds"); }
+          }
+          class Wallet
+          {
+              private float $balance = 0;
+              public function deposit(float $amount): void { $this->balance += $amount; }
+              public function balance(): float { return $this->balance; }
+              public function pay(float $amount): void { $this->balance -= $amount; if ($this->balance < 0) throw new InsufficientFundsException(-$this->balance); }
+          }
+          function tryPay(Wallet $w, float $amount): string { $w->pay($amount); return "paid"; }
+
+  - id: php-regex
+    kind: lesson
+    title: Regular expressions
+    objective: Validate, extract and replace text with the preg functions.
+    minutes: 15
+    body: |
+      PHP uses Perl-compatible regular expressions, written as strings with delimiters — usually `/.../` plus flags:
+
+      ```php
+      preg_match('/(\d{4})-(\d{2})-(\d{2})/', "due 2024-05-01", $m);   // 1 if found, 0 if not
+      $m[0]; $m[1];                                   // "2024-05-01", "2024"
+      preg_match('/(?<year>\d{4})/', $s, $m); $m["year"];               // named groups
+      preg_match_all('/\d+/', "a1b22c333", $m);       // $m[0] = ["1", "22", "333"]
+      preg_replace('/\s+/', " ", "too   many  spaces");
+      preg_replace_callback('/\d+/', fn($m) => $m[0] * 2, "a1 b2");      // "a2 b4"
+      preg_split('/[,;]\s*/', "a, b;c");               // ["a", "b", "c"]
+      ```
+
+      Flags after the closing delimiter: `i` ignore case, `m` multi-line `^`/`$`, `u` UTF-8, `x` extended (spaces and comments allowed).
+
+      Use **single quotes** for patterns so backslashes aren't treated as escapes by PHP first. Anchor validation patterns with `^...$` — and add `D` so `$` doesn't also match before a trailing newline: `'/^\d{5}$/D'`.
+    example:
+      code: |
+        <?php
+        $log = <<<LOG
+        2024-05-01 10:15:02 ERROR db timeout after 30s
+        2024-05-01 10:15:09 INFO request ok
+        2024-05-02 08:01:44 ERROR disk full
+        LOG;
+
+        preg_match_all('/^(\S+) (\d+:\d+):\d+ ERROR (.+)$/m', $log, $matches, PREG_SET_ORDER);
+        foreach ($matches as [, $date, $time, $msg]) {
+            echo "$date $time -> $msg\n";
+        }
+
+        preg_match_all('/[\w.]+@[\w.]+\.\w+/', "mail ada@math.org or bo@x.co.uk", $m);
+        echo implode(", ", $m[0]), "\n";
+        echo preg_replace('/\s+/', " ", "too    many   spaces"), "\n";
+        echo preg_replace_callback('/\b\w/', fn($m) => strtoupper($m[0]), "the quick brown fox"), "\n";
+        var_dump((bool) preg_match('/^[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}$/iD', "SW1A 1AA"));
+    exercise:
+      prompt: |
+        Write:
+
+        - `isValidPostcode(string $s): bool` — simplified UK style: 1–2 letters, 1–2 digits, an optional letter, a space, a digit and two letters, case-insensitive, whole string
+        - `hashtags(string $text): array` — words starting with `#` (letters, digits, underscores), lower-cased, unique, in order of first appearance (re-indexed from 0)
+        - `parseDuration(string $s): ?int` — `"1h 30m"`, `"45m"`, `"2h"`, `"1h 5m 10s"` → total seconds; `null` if the text isn't made only of these parts
+      starter: |
+        <?php
+        // Your functions here
+      checks:
+        - type: test
+          name: Postcodes and hashtags
+          code: |
+            verify(isValidPostcode("SW1A 1AA") && isValidPostcode("m1 1ae") && isValidPostcode("B33 8TH"), "valid postcodes");
+            verify(!isValidPostcode("12345") && !isValidPostcode("SW1A1AA") && !isValidPostcode("ABC 1AA") && !isValidPostcode("M1 1AE\n"), "invalid postcodes");
+            verify(hashtags("Loving #PHP and #regex! #php #code_2024") === ["#php", "#regex", "#code_2024"], "hashtags: " . json_encode(hashtags("Loving #PHP and #regex! #php #code_2024")));
+        - type: test
+          name: parseDuration
+          code: |
+            verify(parseDuration("1h 30m") === 5400 && parseDuration("45m") === 2700 && parseDuration("1h 5m 10s") === 3910, "durations");
+            verify(parseDuration("") === null && parseDuration("ten minutes") === null && parseDuration("5x") === null, "invalid durations give null");
+      hints:
+        - "`return preg_match('/^[A-Z]{1,2}\\d{1,2}[A-Z]? \\d[A-Z]{2}$/iD', $s) === 1;`"
+        - "parseDuration: `preg_match('/^(?:(\\d+)h)?\\s*(?:(\\d+)m)?\\s*(?:(\\d+)s)?$/D', trim($s), $m)`; unmatched groups are missing or \"\", so use `(int) ($m[1] ?? 0)`."
+      solution: |
+        <?php
+        function isValidPostcode(string $s): bool
+        {
+            return preg_match('/^[A-Z]{1,2}\d{1,2}[A-Z]? \d[A-Z]{2}$/iD', $s) === 1;
+        }
+
+        function hashtags(string $text): array
+        {
+            preg_match_all('/#\w+/', $text, $m);
+            return array_values(array_unique(array_map('strtolower', $m[0])));
+        }
+
+        function parseDuration(string $s): ?int
+        {
+            $text = trim($s);
+            if ($text === "" || preg_match('/^(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?$/D', $text, $m) !== 1) {
+                return null;
+            }
+            return (int) ($m[1] ?? 0) * 3600 + (int) ($m[2] ?? 0) * 60 + (int) ($m[3] ?? 0);
+        }
+
+        var_dump(parseDuration("2h 15m"));
+      wrong:
+        - |
+          <?php
+          function isValidPostcode(string $s): bool { return preg_match('/[A-Z]{1,2}\d{1,2}[A-Z]? \d[A-Z]{2}/i', $s) === 1; }
+          function hashtags(string $text): array { preg_match_all('/#\w+/', $text, $m); return $m[0]; }
+          function parseDuration(string $s): ?int { return preg_match('/(\d+)h/', $s, $m) ? (int) $m[1] * 3600 : null; }
+
+  - id: php-quiz-errors
+    kind: quiz
+    title: "Quiz: exceptions and regex"
+    objective: Check your understanding of exceptions and regular expressions.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "When does a finally block run?"
+        choices: ["Only on errors", "Always", "Only on success", "Never"]
+        answer: 1
+        explain: "Use it for cleanup."
+      - q: "Which is an Error rather than an Exception?"
+        choices: ["InvalidArgumentException", "TypeError", "RuntimeException", "JsonException"]
+        answer: 1
+        explain: "Both implement Throwable."
+      - q: "What does preg_match return when there's a match?"
+        choices: ["true", "1", "The match", "An array"]
+        answer: 1
+        explain: "0 for no match, false on error; matches go into the third argument."
+      - q: "Why write regex patterns in single quotes?"
+        choices: ["Required", "So PHP doesn't process backslash escapes first", "Faster", "For the i flag"]
+        answer: 1
+        explain: "'\\d' reaches the regex engine unchanged."
+      - q: "How do you catch two exception types in one block?"
+        choices: ["catch (A, B $e)", "catch (A | B $e)", "catch (A && B $e)", "Two try blocks"]
+        answer: 1
+        explain: "Union catch types arrived in PHP 7.1."

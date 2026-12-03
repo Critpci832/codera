@@ -166,22 +166,16 @@
 
 - id: php
   name: PHP
-  status: development
   color: "#4F5D95"
   abbr: PHP
   tagline: Server-side scripting that powers much of the web
-  description: Modern PHP 8 with strict types, from scripts to building small web back-ends.
   goodFor: [web]
-  plannedRuntime: Official PHP for Windows zip (windows.php.net), verified by SHA-256, with php -S for a built-in preview server.
-  plannedOutline:
-    - { level: beginner, title: PHP basics, topics: [echo, variables, strings, arrays, control flow] }
-    - { level: intermediate, title: Functions and types, topics: [declare(strict_types=1), type declarations, associative arrays, match] }
-    - { level: intermediate, title: Classes, topics: [constructor promotion, interfaces, enums, readonly properties] }
-    - { level: advanced, title: Web basics, topics: [forms, $_GET/$_POST, escaping output, PDO with SQLite] }
-    - { level: advanced, title: "Project: guestbook", topics: [validation, prepared statements, templates] }
   runtime: php
   editor: php
   courseId: php
+  status: full
+  runtimeNote: Real PHP 8 interpreter, downloaded once (~30 MB) the first time you run PHP code (Windows)
+  description: "Modern PHP 8: strict comparisons, match, typed functions and closures, arrays and their functions, classes with readonly properties, interfaces, traits and enums, exceptions, regex, files, CSV, JSON and dates — ending with a mini framework and a report generator."
 
 - id: kotlin
   name: Kotlin
