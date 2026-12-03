@@ -1,0 +1,373 @@
+id: rust-collections
+title: Collections and error handling
+level: intermediate
+summary: Vec, HashMap and HashSet, the entry API, Result and the ? operator, custom error enums with Display, and converting between errors.
+lessons:
+  - id: rs-vec-hashmap
+    kind: lesson
+    title: Vec, HashMap and HashSet
+    objective: Store sequences in Vec and look things up with HashMap and HashSet.
+    minutes: 16
+    body: |
+      ```rust
+      let mut v: Vec<i32> = Vec::new();
+      let mut w = vec![3, 1, 4];
+      w.push(1); w.pop(); w.insert(0, 9); w.remove(0);
+      w.len(); w.is_empty(); w.contains(&4);
+      w[0];                       // panics if out of range
+      w.get(10);                  // Option<&i32> — safe
+      w.sort(); w.dedup(); w.reverse();
+      w.iter().sum::<i32>(); w.iter().max();
+      for x in &w { }             // borrow each element
+      for x in w.iter_mut() { *x *= 2; }
+      ```
+
+      **HashMap** maps keys to values (`use std::collections::HashMap;`):
+
+      ```rust
+      let mut stock: HashMap<String, u32> = HashMap::new();
+      stock.insert("apple".to_string(), 12);
+      stock.get("apple");                          // Option<&u32>
+      *stock.entry("pear".to_string()).or_insert(0) += 5;   // insert-or-update
+      stock.remove("apple");
+      for (name, qty) in &stock { }                // iteration order is NOT defined
+      ```
+
+      For sorted output, collect into a `Vec` and sort, or use **`BTreeMap`**, which keeps keys in order. **`HashSet`** / **`BTreeSet`** hold unique values.
+    example:
+      code: |
+        use std::collections::{BTreeMap, HashMap, HashSet};
+
+        fn main() {
+            let text = "the cat and the hat and the bat";
+            let mut counts: HashMap<&str, u32> = HashMap::new();
+            for word in text.split_whitespace() {
+                *counts.entry(word).or_insert(0) += 1;
+            }
+            let mut pairs: Vec<(&str, u32)> = counts.into_iter().collect();
+            pairs.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+            println!("{:?}", pairs);
+
+            let mut by_len: BTreeMap<usize, Vec<&str>> = BTreeMap::new();
+            for w in text.split_whitespace() {
+                by_len.entry(w.len()).or_default().push(w);
+            }
+            println!("{:?}", by_len);
+
+            let unique: HashSet<char> = text.chars().filter(|c| c.is_alphabetic()).collect();
+            println!("{} distinct letters", unique.len());
+
+            let mut v = vec![5, 3, 5, 1, 3];
+            v.sort();
+            v.dedup();
+            println!("{:?} {:?} {:?}", v, v.get(1), v.get(10));
+        }
+    exercise:
+      prompt: |
+        Write (add `use std::collections::...` at the top as needed):
+
+        - `fn word_counts(text: &str) -> BTreeMap<String, usize>` — lower-cased words (split on anything that isn't a letter, skipping empty pieces)
+        - `fn top_words(text: &str, n: usize) -> Vec<(String, usize)>` — the `n` most frequent, highest first, ties alphabetical
+        - `fn group_by_initial(words: &[&str]) -> BTreeMap<char, Vec<String>>` — upper-cased first letter → words in input order
+        - `fn common(a: &[i32], b: &[i32]) -> Vec<i32>` — values in both, sorted, without duplicates
+      starter: |
+        use std::collections::BTreeMap;
+
+        // Your functions here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Counting
+          code: |
+            let wc = word_counts("The cat. The DOG, the cat!");
+            verify(format!("{:?}", wc) == r#"{"cat": 2, "dog": 1, "the": 3}"#, &format!("word_counts: {:?}", wc));
+            verify(top_words("b a b c a b", 2) == vec![("b".to_string(), 3), ("a".to_string(), 2)], "top_words");
+        - type: test
+          name: Grouping and sets
+          code: |
+            let g = group_by_initial(&["banana", "apple", "Avocado", "blueberry"]);
+            verify(format!("{:?}", g) == r#"{'A': ["apple", "Avocado"], 'B': ["banana", "blueberry"]}"#, &format!("group_by_initial: {:?}", g));
+            verify(common(&[3, 1, 2, 2, 9], &[2, 3, 3, 7]) == vec![2, 3], "common");
+      hints:
+        - "word_counts: `for w in text.to_lowercase().split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) { *map.entry(w.to_string()).or_insert(0) += 1; }`"
+        - "common: collect `a` into a `BTreeSet`, keep the elements of `b` it contains in another `BTreeSet`, then `into_iter().collect()`."
+      solution: |
+        use std::collections::{BTreeMap, BTreeSet};
+
+        fn word_counts(text: &str) -> BTreeMap<String, usize> {
+            let mut counts = BTreeMap::new();
+            for word in text.to_lowercase().split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
+                *counts.entry(word.to_string()).or_insert(0) += 1;
+            }
+            counts
+        }
+
+        fn top_words(text: &str, n: usize) -> Vec<(String, usize)> {
+            let mut pairs: Vec<(String, usize)> = word_counts(text).into_iter().collect();
+            pairs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            pairs.truncate(n);
+            pairs
+        }
+
+        fn group_by_initial(words: &[&str]) -> BTreeMap<char, Vec<String>> {
+            let mut groups: BTreeMap<char, Vec<String>> = BTreeMap::new();
+            for w in words {
+                if let Some(first) = w.chars().next() {
+                    let key = first.to_ascii_uppercase();
+                    groups.entry(key).or_default().push(w.to_string());
+                }
+            }
+            groups
+        }
+
+        fn common(a: &[i32], b: &[i32]) -> Vec<i32> {
+            let left: BTreeSet<i32> = a.iter().copied().collect();
+            let both: BTreeSet<i32> = b.iter().copied().filter(|x| left.contains(x)).collect();
+            both.into_iter().collect()
+        }
+
+        fn main() {
+            println!("{:?}", top_words("a b a", 1));
+        }
+      wrong:
+        - |
+          use std::collections::BTreeMap;
+          fn word_counts(text: &str) -> BTreeMap<String, usize> {
+              let mut m = BTreeMap::new();
+              for w in text.split(' ') { *m.entry(w.to_string()).or_insert(0) += 1; }
+              m
+          }
+          fn top_words(text: &str, n: usize) -> Vec<(String, usize)> { word_counts(text).into_iter().take(n).collect() }
+          fn group_by_initial(words: &[&str]) -> BTreeMap<char, Vec<String>> { BTreeMap::new() }
+          fn common(a: &[i32], b: &[i32]) -> Vec<i32> { a.to_vec() }
+          fn main() {}
+
+  - id: rs-results
+    kind: lesson
+    title: Result and the ? operator
+    objective: Return and propagate errors with Result, ?, and your own error type.
+    minutes: 17
+    body: |
+      Functions that can fail return **`Result<T, E>`** — `Ok(value)` or `Err(error)`:
+
+      ```rust
+      fn parse_age(text: &str) -> Result<u32, String> {
+          let age: u32 = text.trim().parse().map_err(|_| format!("not a number: {text}"))?;
+          if age > 150 {
+              return Err(format!("out of range: {age}"));
+          }
+          Ok(age)
+      }
+      ```
+
+      The **`?` operator** is the key: on `Ok` it unwraps the value; on `Err` it **returns the error early** from the current function. It keeps error handling short without hiding it.
+
+      For real programs, define an **error enum** so callers can tell failures apart, and implement `Display` for readable messages:
+
+      ```rust
+      #[derive(Debug, PartialEq)]
+      enum BankError {
+          InvalidAmount,
+          InsufficientFunds { short_by: u64 },
+      }
+
+      impl std::fmt::Display for BankError {
+          fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+              match self {
+                  BankError::InvalidAmount => write!(f, "amount must be positive"),
+                  BankError::InsufficientFunds { short_by } => write!(f, "short by {short_by}"),
+              }
+          }
+      }
+      ```
+
+      Implement `From<OtherError> for MyError` and `?` will convert errors automatically. Handy `Result` methods: `unwrap_or`, `unwrap_or_else`, `map`, `map_err`, `ok()` (to an Option), `is_ok()`.
+    example:
+      code: |
+        use std::fmt;
+        use std::num::ParseIntError;
+
+        #[derive(Debug)]
+        enum ConfigError {
+            Missing(String),
+            BadNumber(ParseIntError),
+        }
+
+        impl fmt::Display for ConfigError {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                match self {
+                    ConfigError::Missing(key) => write!(f, "missing setting '{key}'"),
+                    ConfigError::BadNumber(e) => write!(f, "bad number: {e}"),
+                }
+            }
+        }
+
+        impl From<ParseIntError> for ConfigError {
+            fn from(e: ParseIntError) -> Self {
+                ConfigError::BadNumber(e)
+            }
+        }
+
+        fn get_port(config: &[(&str, &str)]) -> Result<u16, ConfigError> {
+            let (_, value) = config
+                .iter()
+                .find(|(k, _)| *k == "port")
+                .ok_or_else(|| ConfigError::Missing("port".to_string()))?;
+            let port: u16 = value.parse()?;
+            Ok(port)
+        }
+
+        fn main() {
+            for config in [vec![("port", "8080")], vec![("host", "x")], vec![("port", "eighty")]] {
+                match get_port(&config) {
+                    Ok(p) => println!("port {p}"),
+                    Err(e) => println!("error: {e}"),
+                }
+            }
+        }
+    exercise:
+      prompt: |
+        Write a small wallet with proper errors:
+
+        - `#[derive(Debug, PartialEq)] enum WalletError { InvalidAmount, InsufficientFunds { short_by: u64 } }` with a `Display` impl: `amount must be positive` / `short by X.YY` (amounts are in cents, so 150 → `1.50`)
+        - `struct Wallet { balance: u64 }` (cents) with `fn new() -> Self`, `fn deposit(&mut self, cents: u64) -> Result<(), WalletError>` and `fn pay(&mut self, cents: u64) -> Result<u64, WalletError>` returning the new balance
+        - `fn pay_all(w: &mut Wallet, amounts: &[u64]) -> Result<u64, WalletError>` — pays each amount in turn using `?`, stopping at the first error; returns the final balance
+      starter: |
+        use std::fmt;
+
+        // Your code here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Errors
+          code: |
+            let mut w = Wallet::new();
+            verify(w.deposit(0) == Err(WalletError::InvalidAmount), "deposit 0 is invalid");
+            w.deposit(2000).unwrap();
+            verify(w.pay(500) == Ok(1500), "pay returns the new balance");
+            let e = w.pay(1650).unwrap_err();
+            verify(e == WalletError::InsufficientFunds { short_by: 150 } && e.to_string() == "short by 1.50", &format!("error: {e}"));
+            verify(WalletError::InvalidAmount.to_string() == "amount must be positive", "Display for InvalidAmount");
+        - type: test
+          name: pay_all with ?
+          code: |
+            let mut w = Wallet::new();
+            w.deposit(1000).unwrap();
+            verify(pay_all(&mut w, &[100, 200]) == Ok(700), "both payments");
+            verify(pay_all(&mut w, &[300, 900, 100]) == Err(WalletError::InsufficientFunds { short_by: 500 }) && w.balance == 400, "stops at the first failure");
+        - { type: source, name: Uses ?, pattern: "\\?;", message: "Propagate errors in pay_all with the ? operator." }
+      hints:
+        - "Display: `WalletError::InsufficientFunds { short_by } => write!(f, \"short by {}.{:02}\", short_by / 100, short_by % 100)`"
+        - "pay_all: `for &a in amounts { w.pay(a)?; } Ok(w.balance)`"
+      solution: |
+        use std::fmt;
+
+        #[derive(Debug, PartialEq)]
+        enum WalletError {
+            InvalidAmount,
+            InsufficientFunds { short_by: u64 },
+        }
+
+        impl fmt::Display for WalletError {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                match self {
+                    WalletError::InvalidAmount => write!(f, "amount must be positive"),
+                    WalletError::InsufficientFunds { short_by } => {
+                        write!(f, "short by {}.{:02}", short_by / 100, short_by % 100)
+                    }
+                }
+            }
+        }
+
+        struct Wallet {
+            balance: u64,
+        }
+
+        impl Wallet {
+            fn new() -> Self {
+                Wallet { balance: 0 }
+            }
+
+            fn deposit(&mut self, cents: u64) -> Result<(), WalletError> {
+                if cents == 0 {
+                    return Err(WalletError::InvalidAmount);
+                }
+                self.balance += cents;
+                Ok(())
+            }
+
+            fn pay(&mut self, cents: u64) -> Result<u64, WalletError> {
+                if cents == 0 {
+                    return Err(WalletError::InvalidAmount);
+                }
+                if cents > self.balance {
+                    return Err(WalletError::InsufficientFunds { short_by: cents - self.balance });
+                }
+                self.balance -= cents;
+                Ok(self.balance)
+            }
+        }
+
+        fn pay_all(w: &mut Wallet, amounts: &[u64]) -> Result<u64, WalletError> {
+            for &amount in amounts {
+                w.pay(amount)?;
+            }
+            Ok(w.balance)
+        }
+
+        fn main() {
+            let mut w = Wallet::new();
+            w.deposit(500).unwrap();
+            match w.pay(900) {
+                Ok(b) => println!("balance {b}"),
+                Err(e) => println!("declined: {e}"),
+            }
+        }
+      wrong:
+        - |
+          use std::fmt;
+          #[derive(Debug, PartialEq)]
+          enum WalletError { InvalidAmount, InsufficientFunds { short_by: u64 } }
+          impl fmt::Display for WalletError {
+              fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, "error") }
+          }
+          struct Wallet { balance: u64 }
+          impl Wallet {
+              fn new() -> Self { Wallet { balance: 0 } }
+              fn deposit(&mut self, cents: u64) -> Result<(), WalletError> { self.balance += cents; Ok(()) }
+              fn pay(&mut self, cents: u64) -> Result<u64, WalletError> { self.balance = self.balance.saturating_sub(cents); Ok(self.balance) }
+          }
+          fn pay_all(w: &mut Wallet, amounts: &[u64]) -> Result<u64, WalletError> { for &a in amounts { let _ = w.pay(a)?; } Ok(w.balance) }
+          fn main() {}
+
+  - id: rs-quiz-collections
+    kind: quiz
+    title: "Quiz: collections and errors"
+    objective: Check your understanding of collections and Result.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `v.get(10)` return for a 3-element Vec?"
+        choices: ["A panic", "None", "0", "An error"]
+        answer: 1
+        explain: "v[10] would panic."
+      - q: "In what order does a HashMap iterate?"
+        choices: ["Insertion order", "Sorted order", "No defined order", "Reverse order"]
+        answer: 2
+        explain: "Use BTreeMap for sorted keys."
+      - q: "What does `?` do on an Err value?"
+        choices: ["Panics", "Returns the error early from the current function", "Ignores it", "Converts it to None"]
+        answer: 1
+        explain: "On Ok it unwraps the value."
+      - q: "What does `*map.entry(k).or_insert(0) += 1;` do?"
+        choices: ["Always sets 1", "Inserts 0 if k is missing, then adds 1", "Panics if k is missing", "Removes k"]
+        answer: 1
+        explain: "The classic counting idiom."
+      - q: "Why implement From<ParseIntError> for your error type?"
+        choices: ["It's required", "So ? converts that error into yours automatically", "For printing", "For speed"]
+        answer: 1
+        explain: "? calls From::from on the error."

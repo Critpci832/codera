@@ -1,0 +1,833 @@
+id: rust-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete programs — a multi-module inventory manager with a command parser, and a text analyser built on iterators — and a final assessment.
+lessons:
+  - id: rs-project-inventory
+    kind: project
+    title: "Project: inventory manager"
+    objective: Build a multi-module program with structs, enums, error types, collections and a command loop.
+    minutes: 80
+    project:
+      entry: main.rs
+      brief: |
+        You'll build a warehouse inventory manager split across modules:
+
+        - `inventory.rs` — the `Inventory` type and its error enum (no printing)
+        - `command.rs` — parsing text into a `Command` enum
+        - `main.rs` — declares the modules (`mod inventory; mod command;`) and runs the command loop
+
+        Everything that other modules use must be `pub`.
+      files:
+        inventory.rs: |
+          // Milestone 1
+        command.rs: |
+          // Milestone 2
+        main.rs: |
+          mod command;
+          mod inventory;
+
+          fn main() {
+              println!("TODO");
+          }
+      steps:
+        - title: The inventory
+          instructions: |
+            In `inventory.rs`:
+
+            - `#[derive(Debug, PartialEq)] pub enum InvError { UnknownItem(String), NotEnough { item: String, have: u32, wanted: u32 }, InvalidQuantity }` with a `Display` impl: `unknown item X`, `not enough X (have N, wanted M)`, `quantity must be positive`
+            - `pub struct Inventory` with a private `BTreeMap<String, u32>` and methods:
+              - `pub fn new() -> Self`
+              - `pub fn add(&mut self, item: &str, qty: u32) -> Result<u32, InvError>` — returns the new quantity
+              - `pub fn remove(&mut self, item: &str, qty: u32) -> Result<u32, InvError>` — removes the entry at 0; returns what's left
+              - `pub fn quantity(&self, item: &str) -> u32`
+              - `pub fn low_stock(&self, threshold: u32) -> Vec<(&str, u32)>` — items below the threshold, by name
+          checks:
+            - type: test
+              name: Inventory
+              code: |
+                use inventory::{InvError, Inventory};
+                let mut inv = Inventory::new();
+                verify(inv.add("bolt", 10) == Ok(10) && inv.add("bolt", 5) == Ok(15) && inv.add("nut", 2) == Ok(2), "adding");
+                verify(inv.add("x", 0) == Err(InvError::InvalidQuantity), "zero quantity");
+                verify(inv.remove("bolt", 14) == Ok(1) && inv.quantity("bolt") == 1, "removing");
+                let e = inv.remove("nut", 3).unwrap_err();
+                verify(e == InvError::NotEnough { item: "nut".into(), have: 2, wanted: 3 } && e.to_string() == "not enough nut (have 2, wanted 3)", &e.to_string());
+                verify(inv.remove("gear", 1).unwrap_err().to_string() == "unknown item gear", "unknown item");
+                verify(inv.low_stock(3) == vec![("bolt", 1), ("nut", 2)], "low_stock");
+                verify(inv.remove("nut", 2) == Ok(0) && inv.low_stock(3) == vec![("bolt", 1)], "an item at 0 disappears");
+          hints:
+            - "remove: `let have = *self.items.get(item).ok_or_else(|| InvError::UnknownItem(item.to_string()))?;` then check `have < qty`."
+            - "low_stock: `self.items.iter().filter(|(_, &q)| q < threshold).map(|(k, &q)| (k.as_str(), q)).collect()`"
+          solution:
+            inventory.rs: |
+              use std::collections::BTreeMap;
+              use std::fmt;
+
+              #[derive(Debug, PartialEq)]
+              pub enum InvError {
+                  UnknownItem(String),
+                  NotEnough { item: String, have: u32, wanted: u32 },
+                  InvalidQuantity,
+              }
+
+              impl fmt::Display for InvError {
+                  fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                      match self {
+                          InvError::UnknownItem(item) => write!(f, "unknown item {item}"),
+                          InvError::NotEnough { item, have, wanted } => write!(f, "not enough {item} (have {have}, wanted {wanted})"),
+                          InvError::InvalidQuantity => write!(f, "quantity must be positive"),
+                      }
+                  }
+              }
+
+              pub struct Inventory {
+                  items: BTreeMap<String, u32>,
+              }
+
+              impl Inventory {
+                  pub fn new() -> Self {
+                      Inventory { items: BTreeMap::new() }
+                  }
+
+                  pub fn add(&mut self, item: &str, qty: u32) -> Result<u32, InvError> {
+                      if qty == 0 {
+                          return Err(InvError::InvalidQuantity);
+                      }
+                      let entry = self.items.entry(item.to_string()).or_insert(0);
+                      *entry += qty;
+                      Ok(*entry)
+                  }
+
+                  pub fn remove(&mut self, item: &str, qty: u32) -> Result<u32, InvError> {
+                      if qty == 0 {
+                          return Err(InvError::InvalidQuantity);
+                      }
+                      let have = *self.items.get(item).ok_or_else(|| InvError::UnknownItem(item.to_string()))?;
+                      if have < qty {
+                          return Err(InvError::NotEnough { item: item.to_string(), have, wanted: qty });
+                      }
+                      let left = have - qty;
+                      if left == 0 {
+                          self.items.remove(item);
+                      } else {
+                          self.items.insert(item.to_string(), left);
+                      }
+                      Ok(left)
+                  }
+
+                  pub fn quantity(&self, item: &str) -> u32 {
+                      self.items.get(item).copied().unwrap_or(0)
+                  }
+
+                  pub fn low_stock(&self, threshold: u32) -> Vec<(&str, u32)> {
+                      self.items
+                          .iter()
+                          .filter(|(_, &q)| q < threshold)
+                          .map(|(k, &q)| (k.as_str(), q))
+                          .collect()
+                  }
+              }
+        - title: Parsing commands
+          instructions: |
+            In `command.rs`:
+
+            ```rust
+            #[derive(Debug, PartialEq)]
+            pub enum Command {
+                Add { item: String, qty: u32 },
+                Remove { item: String, qty: u32 },
+                Show { item: String },
+                Low { threshold: u32 },
+                Help,
+            }
+            ```
+
+            and `pub fn parse(line: &str) -> Result<Command, String>`:
+
+            - `add ITEM QTY`, `remove ITEM QTY`, `show ITEM`, `low N`, `help` (command words are case-insensitive; item names are kept as typed)
+            - errors: `empty command`, `unknown command X`, `usage: add ITEM QTY` (wrong number of words — similarly for the others), `bad number X`
+          checks:
+            - type: test
+              name: Parsing
+              code: |
+                use command::{parse, Command};
+                verify(parse("add bolt 10") == Ok(Command::Add { item: "bolt".into(), qty: 10 }) && parse("REMOVE Nut 2") == Ok(Command::Remove { item: "Nut".into(), qty: 2 }), "add and remove");
+                verify(parse("show bolt") == Ok(Command::Show { item: "bolt".into() }) && parse(" low 5 ") == Ok(Command::Low { threshold: 5 }) && parse("help") == Ok(Command::Help), "show, low, help");
+                verify(parse("") == Err("empty command".into()) && parse("fly") == Err("unknown command fly".into()), "empty and unknown");
+                verify(parse("add bolt") == Err("usage: add ITEM QTY".into()) && parse("low") == Err("usage: low N".into()) && parse("add bolt ten") == Err("bad number ten".into()), "usage and bad numbers");
+          hints:
+            - "`let words: Vec<&str> = line.split_whitespace().collect();` then `match (words[0].to_lowercase().as_str(), words.len()) { (\"add\", 3) => ..., (\"add\", _) => Err(\"usage: add ITEM QTY\".into()), ... }`"
+            - "A helper `fn number(s: &str) -> Result<u32, String> { s.parse().map_err(|_| format!(\"bad number {s}\")) }` keeps it tidy with `?`."
+          solution:
+            command.rs: |
+              #[derive(Debug, PartialEq)]
+              pub enum Command {
+                  Add { item: String, qty: u32 },
+                  Remove { item: String, qty: u32 },
+                  Show { item: String },
+                  Low { threshold: u32 },
+                  Help,
+              }
+
+              fn number(s: &str) -> Result<u32, String> {
+                  s.parse().map_err(|_| format!("bad number {s}"))
+              }
+
+              pub fn parse(line: &str) -> Result<Command, String> {
+                  let words: Vec<&str> = line.split_whitespace().collect();
+                  let Some(first) = words.first() else {
+                      return Err("empty command".to_string());
+                  };
+                  match (first.to_lowercase().as_str(), words.len()) {
+                      ("add", 3) => Ok(Command::Add { item: words[1].to_string(), qty: number(words[2])? }),
+                      ("add", _) => Err("usage: add ITEM QTY".to_string()),
+                      ("remove", 3) => Ok(Command::Remove { item: words[1].to_string(), qty: number(words[2])? }),
+                      ("remove", _) => Err("usage: remove ITEM QTY".to_string()),
+                      ("show", 2) => Ok(Command::Show { item: words[1].to_string() }),
+                      ("show", _) => Err("usage: show ITEM".to_string()),
+                      ("low", 2) => Ok(Command::Low { threshold: number(words[1])? }),
+                      ("low", _) => Err("usage: low N".to_string()),
+                      ("help", 1) => Ok(Command::Help),
+                      ("help", _) => Err("usage: help".to_string()),
+                      (other, _) => Err(format!("unknown command {other}")),
+                  }
+              }
+        - title: The command loop
+          instructions: |
+            Write `main.rs`: read lines from standard input until it ends, skipping blank lines, and for each one print the result:
+
+            | Command | Output |
+            |---|---|
+            | `add ITEM QTY` | `ITEM: N` (the new quantity) |
+            | `remove ITEM QTY` | `ITEM: N left` |
+            | `show ITEM` | `ITEM: N` |
+            | `low N` | `low: a (1), b (2)` or `low: none` |
+            | `help` | `commands: add, remove, show, low, help` |
+
+            Any parsing or inventory error prints `error: MESSAGE`. At the end print `done (N commands)` — counting the non-blank lines.
+          checks:
+            - type: output
+              name: A session
+              stdin: "add bolt 10\nadd nut 2\n\nremove bolt 9\nremove nut 5\nshow gear\nlow 3\nfly away\nadd bolt zero\nhelp\nremove gear 1\n"
+              expect: "bolt: 10\nnut: 2\nbolt: 1 left\nerror: not enough nut (have 2, wanted 5)\ngear: 0\nlow: bolt (1), nut (2)\nerror: unknown command fly\nerror: bad number zero\ncommands: add, remove, show, low, help\nerror: unknown item gear\ndone (10 commands)"
+          hints:
+            - "`use command::{parse, Command}; use inventory::Inventory;` at the top of main.rs (after the `mod` lines)."
+            - "Write a `fn run(inv: &mut Inventory, line: &str) -> Result<String, String>` that uses `parse(line)?` and `.map_err(|e| e.to_string())?`, then print `Ok` and `Err` results differently."
+          solution:
+            main.rs: |
+              mod command;
+              mod inventory;
+
+              use command::{parse, Command};
+              use inventory::Inventory;
+              use std::io::{self, BufRead};
+
+              fn run(inv: &mut Inventory, line: &str) -> Result<String, String> {
+                  Ok(match parse(line)? {
+                      Command::Add { item, qty } => {
+                          let n = inv.add(&item, qty).map_err(|e| e.to_string())?;
+                          format!("{item}: {n}")
+                      }
+                      Command::Remove { item, qty } => {
+                          let n = inv.remove(&item, qty).map_err(|e| e.to_string())?;
+                          format!("{item}: {n} left")
+                      }
+                      Command::Show { item } => format!("{item}: {}", inv.quantity(&item)),
+                      Command::Low { threshold } => {
+                          let low = inv.low_stock(threshold);
+                          if low.is_empty() {
+                              "low: none".to_string()
+                          } else {
+                              let parts: Vec<String> = low.iter().map(|(name, q)| format!("{name} ({q})")).collect();
+                              format!("low: {}", parts.join(", "))
+                          }
+                      }
+                      Command::Help => "commands: add, remove, show, low, help".to_string(),
+                  })
+              }
+
+              fn main() {
+                  let mut inv = Inventory::new();
+                  let mut count = 0;
+                  for line in io::stdin().lock().lines() {
+                      let line = line.unwrap();
+                      if line.trim().is_empty() {
+                          continue;
+                      }
+                      count += 1;
+                      match run(&mut inv, &line) {
+                          Ok(out) => println!("{out}"),
+                          Err(e) => println!("error: {e}"),
+                      }
+                  }
+                  println!("done ({count} commands)");
+              }
+
+  - id: rs-project-text
+    kind: project
+    title: "Project: text analyser"
+    objective: Analyse text with iterators, lifetimes, traits and generic helpers, and produce a formatted report.
+    minutes: 65
+    project:
+      entry: main.rs
+      brief: |
+        You'll write a text analyser: word statistics, the most common words (ignoring "stop words" like *the* and *and*), sentence lengths and a readability score — the kind of thing editors and search engines compute.
+
+        Everything is in `main.rs`, built up in stages. Read the text from standard input.
+      files:
+        main.rs: |
+          fn main() {
+              println!("TODO");
+          }
+      steps:
+        - title: Words and sentences
+          instructions: |
+            Write:
+
+            - `fn words(text: &str) -> Vec<String>` — lower-cased words: runs of letters and apostrophes (`'`), with leading/trailing apostrophes trimmed; empty pieces skipped
+            - `fn sentences(text: &str) -> Vec<&str>` — split on `.`, `!` and `?`, trimmed, skipping empty pieces (note: returns slices **borrowed** from `text`)
+            - `fn syllables(word: &str) -> usize` — a rough count: the number of groups of consecutive vowels (`aeiouy`), minus one if the word ends in `e` and has more than one group; at least 1
+          checks:
+            - type: test
+              name: Tokenising
+              code: |
+                verify(words("Don't panic! It's 42 o'clock, 'quoted'.") == vec!["don't", "panic", "it's", "o'clock", "quoted"], &format!("{:?}", words("Don't panic! It's 42 o'clock, 'quoted'.")));
+                verify(sentences("Hi there. How are you?  Fine!  ") == vec!["Hi there", "How are you", "Fine"], "sentences");
+                verify(syllables("cat") == 1 && syllables("happy") == 2 && syllables("make") == 1 && syllables("beautiful") == 3 && syllables("rhythm") == 1, "syllables");
+          hints:
+            - "words: `text.to_lowercase().split(|c: char| !(c.is_alphabetic() || c == '\\'')).map(|w| w.trim_matches('\\'')).filter(|w| !w.is_empty()).map(String::from).collect()`"
+            - "syllables: walk the chars keeping `prev_vowel: bool`; count when a vowel follows a non-vowel."
+          solution:
+            main.rs: |
+              fn words(text: &str) -> Vec<String> {
+                  text.to_lowercase()
+                      .split(|c: char| !(c.is_alphabetic() || c == '\''))
+                      .map(|w| w.trim_matches('\''))
+                      .filter(|w| !w.is_empty())
+                      .map(String::from)
+                      .collect()
+              }
+
+              fn sentences(text: &str) -> Vec<&str> {
+                  text.split(|c| c == '.' || c == '!' || c == '?')
+                      .map(|s| s.trim())
+                      .filter(|s| !s.is_empty())
+                      .collect()
+              }
+
+              fn syllables(word: &str) -> usize {
+                  let mut groups = 0;
+                  let mut prev_vowel = false;
+                  for c in word.chars() {
+                      let vowel = "aeiouy".contains(c);
+                      if vowel && !prev_vowel {
+                          groups += 1;
+                      }
+                      prev_vowel = vowel;
+                  }
+                  if word.ends_with('e') && groups > 1 {
+                      groups -= 1;
+                  }
+                  groups.max(1)
+              }
+
+              fn main() {
+                  println!("{:?}", words("Hello, world!"));
+              }
+        - title: Statistics
+          instructions: |
+            Add:
+
+            - `struct Stats { words: usize, sentences: usize, unique: usize, avg_word_len: f64, avg_sentence_len: f64, top: Vec<(String, usize)>, reading_ease: f64 }`
+            - `fn analyse(text: &str, top_n: usize) -> Stats` where:
+              - `avg_word_len` is the mean number of characters per word
+              - `avg_sentence_len` is words ÷ sentences
+              - `top` holds the `top_n` most frequent words that **aren't stop words** (`the, a, an, and, or, of, to, in, is, it, that`), highest first, ties alphabetical
+              - `reading_ease` is the Flesch score: `206.835 - 1.015 × (words / sentences) - 84.6 × (syllables / words)`
+              - with no words, all numbers are 0 and `top` is empty
+          checks:
+            - type: test
+              name: analyse
+              code: |
+                let s = analyse("The cat sat. The cat ran away! A dog barked at the cat.", 2);
+                verify(s.words == 13 && s.sentences == 3 && s.unique == 9, &format!("counts: {} {} {}", s.words, s.sentences, s.unique));
+                verify((s.avg_sentence_len - 13.0 / 3.0).abs() < 1e-9 && (s.avg_word_len - 40.0 / 13.0).abs() < 1e-9, "averages");
+                verify(s.top == vec![("cat".to_string(), 3), ("at".to_string(), 1)], &format!("top: {:?}", s.top));
+                verify(s.reading_ease > 90.0 && s.reading_ease < 120.0, &format!("reading ease {}", s.reading_ease));
+                let e = analyse("   ", 3);
+                verify(e.words == 0 && e.top.is_empty() && e.reading_ease == 0.0, "empty text");
+          hints:
+            - "Count with a `BTreeMap<&str, usize>` over `words`, skipping stop words for the `top` list (but `unique` counts every distinct word)."
+            - "Sort the counted pairs with `sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)))` and `truncate(top_n)`."
+          solution:
+            main.rs: |
+              use std::collections::BTreeMap;
+
+              const STOP_WORDS: [&str; 11] = ["the", "a", "an", "and", "or", "of", "to", "in", "is", "it", "that"];
+
+              fn words(text: &str) -> Vec<String> {
+                  text.to_lowercase()
+                      .split(|c: char| !(c.is_alphabetic() || c == '\''))
+                      .map(|w| w.trim_matches('\''))
+                      .filter(|w| !w.is_empty())
+                      .map(String::from)
+                      .collect()
+              }
+
+              fn sentences(text: &str) -> Vec<&str> {
+                  text.split(|c| c == '.' || c == '!' || c == '?')
+                      .map(|s| s.trim())
+                      .filter(|s| !s.is_empty())
+                      .collect()
+              }
+
+              fn syllables(word: &str) -> usize {
+                  let mut groups = 0;
+                  let mut prev_vowel = false;
+                  for c in word.chars() {
+                      let vowel = "aeiouy".contains(c);
+                      if vowel && !prev_vowel {
+                          groups += 1;
+                      }
+                      prev_vowel = vowel;
+                  }
+                  if word.ends_with('e') && groups > 1 {
+                      groups -= 1;
+                  }
+                  groups.max(1)
+              }
+
+              struct Stats {
+                  words: usize,
+                  sentences: usize,
+                  unique: usize,
+                  avg_word_len: f64,
+                  avg_sentence_len: f64,
+                  top: Vec<(String, usize)>,
+                  reading_ease: f64,
+              }
+
+              fn analyse(text: &str, top_n: usize) -> Stats {
+                  let ws = words(text);
+                  let sentence_count = sentences(text).len().max(1);
+                  if ws.is_empty() {
+                      return Stats { words: 0, sentences: 0, unique: 0, avg_word_len: 0.0, avg_sentence_len: 0.0, top: Vec::new(), reading_ease: 0.0 };
+                  }
+                  let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+                  for w in &ws {
+                      *counts.entry(w.as_str()).or_insert(0) += 1;
+                  }
+                  let mut top: Vec<(String, usize)> = counts
+                      .iter()
+                      .filter(|(w, _)| !STOP_WORDS.contains(w))
+                      .map(|(w, &n)| (w.to_string(), n))
+                      .collect();
+                  top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                  top.truncate(top_n);
+
+                  let n = ws.len() as f64;
+                  let chars: usize = ws.iter().map(|w| w.chars().count()).sum();
+                  let syl: usize = ws.iter().map(|w| syllables(w)).sum();
+                  let per_sentence = n / sentence_count as f64;
+                  Stats {
+                      words: ws.len(),
+                      sentences: sentence_count,
+                      unique: counts.len(),
+                      avg_word_len: chars as f64 / n,
+                      avg_sentence_len: per_sentence,
+                      top,
+                      reading_ease: 206.835 - 1.015 * per_sentence - 84.6 * (syl as f64 / n),
+                  }
+              }
+
+              fn main() {
+                  let s = analyse("Hello there. General Kenobi!", 2);
+                  println!("{} words", s.words);
+              }
+        - title: The report
+          instructions: |
+            Write `main` to read **all** of standard input (`io::read_to_string(io::stdin())`), analyse it with `top_n = 3`, and print:
+
+            ```
+            Words: 13 (9 unique)
+            Sentences: 3, 4.3 words each
+            Average word length: 3.1
+            Reading ease: 104.8 (very easy)
+            Top words: cat (3), at (1), away (1)
+            ```
+
+            Numbers have one decimal. The label is `very easy` (90+), `easy` (70+), `standard` (50+) or `difficult`. If there are no words, print only `No words found.`
+          checks:
+            - type: output
+              name: A short text
+              stdin: "The cat sat. The cat ran away! A dog barked at the cat.\n"
+              expect: "Words: 13 (9 unique)\nSentences: 3, 4.3 words each\nAverage word length: 3.1\nReading ease: 104.8 (very easy)\nTop words: cat (3), at (1), away (1)"
+            - type: output
+              name: Empty input
+              stdin: "  \n"
+              expect: "No words found."
+          hints:
+            - "`let text = io::read_to_string(io::stdin()).unwrap();` (with `use std::io;`)."
+            - "`let label = match s.reading_ease { x if x >= 90.0 => \"very easy\", x if x >= 70.0 => \"easy\", x if x >= 50.0 => \"standard\", _ => \"difficult\" };`"
+          solution:
+            main.rs: |
+              use std::collections::BTreeMap;
+              use std::io;
+
+              const STOP_WORDS: [&str; 11] = ["the", "a", "an", "and", "or", "of", "to", "in", "is", "it", "that"];
+
+              fn words(text: &str) -> Vec<String> {
+                  text.to_lowercase()
+                      .split(|c: char| !(c.is_alphabetic() || c == '\''))
+                      .map(|w| w.trim_matches('\''))
+                      .filter(|w| !w.is_empty())
+                      .map(String::from)
+                      .collect()
+              }
+
+              fn sentences(text: &str) -> Vec<&str> {
+                  text.split(|c| c == '.' || c == '!' || c == '?')
+                      .map(|s| s.trim())
+                      .filter(|s| !s.is_empty())
+                      .collect()
+              }
+
+              fn syllables(word: &str) -> usize {
+                  let mut groups = 0;
+                  let mut prev_vowel = false;
+                  for c in word.chars() {
+                      let vowel = "aeiouy".contains(c);
+                      if vowel && !prev_vowel {
+                          groups += 1;
+                      }
+                      prev_vowel = vowel;
+                  }
+                  if word.ends_with('e') && groups > 1 {
+                      groups -= 1;
+                  }
+                  groups.max(1)
+              }
+
+              struct Stats {
+                  words: usize,
+                  sentences: usize,
+                  unique: usize,
+                  avg_word_len: f64,
+                  avg_sentence_len: f64,
+                  top: Vec<(String, usize)>,
+                  reading_ease: f64,
+              }
+
+              fn analyse(text: &str, top_n: usize) -> Stats {
+                  let ws = words(text);
+                  let sentence_count = sentences(text).len().max(1);
+                  if ws.is_empty() {
+                      return Stats { words: 0, sentences: 0, unique: 0, avg_word_len: 0.0, avg_sentence_len: 0.0, top: Vec::new(), reading_ease: 0.0 };
+                  }
+                  let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+                  for w in &ws {
+                      *counts.entry(w.as_str()).or_insert(0) += 1;
+                  }
+                  let mut top: Vec<(String, usize)> = counts
+                      .iter()
+                      .filter(|(w, _)| !STOP_WORDS.contains(w))
+                      .map(|(w, &n)| (w.to_string(), n))
+                      .collect();
+                  top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+                  top.truncate(top_n);
+
+                  let n = ws.len() as f64;
+                  let chars: usize = ws.iter().map(|w| w.chars().count()).sum();
+                  let syl: usize = ws.iter().map(|w| syllables(w)).sum();
+                  let per_sentence = n / sentence_count as f64;
+                  Stats {
+                      words: ws.len(),
+                      sentences: sentence_count,
+                      unique: counts.len(),
+                      avg_word_len: chars as f64 / n,
+                      avg_sentence_len: per_sentence,
+                      top,
+                      reading_ease: 206.835 - 1.015 * per_sentence - 84.6 * (syl as f64 / n),
+                  }
+              }
+
+              fn main() {
+                  let text = io::read_to_string(io::stdin()).unwrap();
+                  let s = analyse(&text, 3);
+                  if s.words == 0 {
+                      println!("No words found.");
+                      return;
+                  }
+                  let label = match s.reading_ease {
+                      x if x >= 90.0 => "very easy",
+                      x if x >= 70.0 => "easy",
+                      x if x >= 50.0 => "standard",
+                      _ => "difficult",
+                  };
+                  let top: Vec<String> = s.top.iter().map(|(w, n)| format!("{w} ({n})")).collect();
+                  println!("Words: {} ({} unique)", s.words, s.unique);
+                  println!("Sentences: {}, {:.1} words each", s.sentences, s.avg_sentence_len);
+                  println!("Average word length: {:.1}", s.avg_word_len);
+                  println!("Reading ease: {:.1} ({label})", s.reading_ease);
+                  println!("Top words: {}", top.join(", "));
+              }
+
+  - id: rs-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 40
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "What happens to a String after `let b = a;`?"
+        choices: ["Both a and b are usable", "a is moved; only b is usable", "It's copied", "Compile error always"]
+        answer: 1
+        explain: "Use clone() to keep both."
+      - q: "How many mutable references to a value can exist at once?"
+        choices: ["Any number", "One (and no immutable ones at the same time)", "Two", "None"]
+        answer: 1
+        explain: "That's the core borrowing rule."
+      - q: "What does `?` do?"
+        choices: ["Makes a value optional", "Returns early with the error (or None) instead of crashing", "Unwraps and panics on error", "Prints debug output"]
+        answer: 1
+        explain: "It works on Result and Option."
+      - q: "What replaces null in Rust?"
+        choices: ["nil", "Option<T>", "0", "()"]
+        answer: 1
+        explain: "Some(value) or None."
+      - q: "What is a trait?"
+        choices: ["A field", "Shared behaviour types can implement", "A macro", "A lifetime"]
+        answer: 1
+        explain: "Like interfaces, with optional default methods."
+      - q: "When do iterator adapters run?"
+        choices: ["Immediately", "When a consumer pulls values", "At compile time", "In another thread"]
+        answer: 1
+        explain: "Iterators are lazy."
+      - q: "Which smart pointer allows several owners in single-threaded code?"
+        choices: ["Box", "Rc", "RefCell", "&mut"]
+        answer: 1
+        explain: "Arc for threads."
+      - q: "What does `pub` do?"
+        choices: ["Makes a value public on the internet", "Makes an item visible outside its module", "Makes it mutable", "Exports to C"]
+        answer: 1
+        explain: "Everything is private by default."
+    tasks:
+      - title: Anagram groups
+        prompt: |
+          Write `fn anagram_groups(words: &[&str]) -> Vec<Vec<String>>` — group words that are anagrams of each other (ignoring case), keeping input order inside each group; groups ordered by their first word's position; words with no partner are left out.
+        starter: |
+          // Your function here
+
+          fn main() {
+          }
+        checks:
+          - type: test
+            name: anagram_groups
+            code: |
+              let g = anagram_groups(&["listen", "google", "Silent", "enlist", "cat", "act", "dog"]);
+              verify(g == vec![vec!["listen", "Silent", "enlist"], vec!["cat", "act"]], &format!("{:?}", g));
+              verify(anagram_groups(&["a", "b"]).is_empty(), "no partners");
+        hints:
+          - "Key: `let mut chars: Vec<char> = w.to_lowercase().chars().collect(); chars.sort();`"
+          - "Keep `Vec<(Vec<char>, Vec<String>)>` in first-appearance order (or a HashMap from key to group index plus a Vec of groups)."
+        solution: |
+          use std::collections::HashMap;
+
+          fn anagram_groups(words: &[&str]) -> Vec<Vec<String>> {
+              let mut index: HashMap<Vec<char>, usize> = HashMap::new();
+              let mut groups: Vec<Vec<String>> = Vec::new();
+              for w in words {
+                  let mut key: Vec<char> = w.to_lowercase().chars().collect();
+                  key.sort();
+                  match index.get(&key) {
+                      Some(&i) => groups[i].push(w.to_string()),
+                      None => {
+                          index.insert(key, groups.len());
+                          groups.push(vec![w.to_string()]);
+                      }
+                  }
+              }
+              groups.into_iter().filter(|g| g.len() > 1).collect()
+          }
+
+          fn main() {
+              println!("{:?}", anagram_groups(&["ab", "ba"]));
+          }
+      - title: Bank accounts with traits
+        prompt: |
+          Write:
+
+          - `trait Account { fn balance(&self) -> i64; fn withdraw(&mut self, cents: i64) -> Result<(), String>; }`
+          - `struct Checking { balance: i64, overdraft: i64 }` — can go negative down to `-overdraft`; otherwise error `"overdraft limit reached"`
+          - `struct Savings { balance: i64, withdrawals: u32 }` — never negative (error `"insufficient funds"`), and at most 3 withdrawals (error `"withdrawal limit reached"`, checked first)
+          - `fn total(accounts: &[Box<dyn Account>]) -> i64`
+        starter: |
+          // Your code here
+
+          fn main() {
+          }
+        checks:
+          - type: test
+            name: Accounts
+            code: |
+              let mut c = Checking { balance: 50, overdraft: 100 };
+              verify(c.withdraw(120).is_ok() && c.balance() == -70, "checking can use the overdraft");
+              verify(c.withdraw(40) == Err("overdraft limit reached".to_string()) && c.balance() == -70, "but not past it");
+              let mut s = Savings { balance: 100, withdrawals: 0 };
+              verify(s.withdraw(150) == Err("insufficient funds".to_string()), "savings can't go negative");
+              for _ in 0..3 { verify(s.withdraw(10).is_ok(), "three withdrawals work"); }
+              verify(s.withdraw(10) == Err("withdrawal limit reached".to_string()) && s.balance() == 70, "the fourth is refused");
+              let all: Vec<Box<dyn Account>> = vec![Box::new(c), Box::new(s)];
+              verify(total(&all) == 0, "total");
+        hints:
+          - "Checking::withdraw: `if self.balance - cents < -self.overdraft { return Err(\"overdraft limit reached\".into()); }`"
+          - "total: `accounts.iter().map(|a| a.balance()).sum()`"
+        solution: |
+          trait Account {
+              fn balance(&self) -> i64;
+              fn withdraw(&mut self, cents: i64) -> Result<(), String>;
+          }
+
+          struct Checking {
+              balance: i64,
+              overdraft: i64,
+          }
+
+          struct Savings {
+              balance: i64,
+              withdrawals: u32,
+          }
+
+          impl Account for Checking {
+              fn balance(&self) -> i64 {
+                  self.balance
+              }
+
+              fn withdraw(&mut self, cents: i64) -> Result<(), String> {
+                  if self.balance - cents < -self.overdraft {
+                      return Err("overdraft limit reached".to_string());
+                  }
+                  self.balance -= cents;
+                  Ok(())
+              }
+          }
+
+          impl Account for Savings {
+              fn balance(&self) -> i64 {
+                  self.balance
+              }
+
+              fn withdraw(&mut self, cents: i64) -> Result<(), String> {
+                  if self.withdrawals >= 3 {
+                      return Err("withdrawal limit reached".to_string());
+                  }
+                  if cents > self.balance {
+                      return Err("insufficient funds".to_string());
+                  }
+                  self.balance -= cents;
+                  self.withdrawals += 1;
+                  Ok(())
+              }
+          }
+
+          fn total(accounts: &[Box<dyn Account>]) -> i64 {
+              accounts.iter().map(|a| a.balance()).sum()
+          }
+
+          fn main() {
+              let accounts: Vec<Box<dyn Account>> = vec![Box::new(Checking { balance: 5, overdraft: 0 })];
+              println!("{}", total(&accounts));
+          }
+      - title: Log summary
+        prompt: |
+          Write `fn summarize(lines: &[&str]) -> Summary` where:
+
+          ```rust
+          #[derive(Debug, PartialEq)]
+          struct Summary {
+              counts: BTreeMap<String, usize>,   // level -> count
+              first_error: Option<String>,       // message of the first ERROR line
+              busiest_hour: Option<String>,      // "HH" with the most lines (ties: earliest)
+              invalid: usize,                    // lines that don't match
+          }
+          ```
+
+          Valid lines look like `2024-05-01 10:15:02 ERROR message` — a date, a time `HH:MM:SS`, a level of capital letters, and a message.
+        starter: |
+          use std::collections::BTreeMap;
+
+          // Your code here
+
+          fn main() {
+          }
+        checks:
+          - type: test
+            name: summarize
+            code: |
+              let lines = ["2024-05-01 10:15:02 INFO started", "2024-05-01 10:20:00 ERROR db timeout", "garbage",
+                           "2024-05-01 11:01:00 WARN slow", "2024-05-01 11:02:00 ERROR disk full", "2024-05-01 10:59:59 INFO ok"];
+              let s = summarize(&lines);
+              verify(format!("{:?}", s.counts) == r#"{"ERROR": 2, "INFO": 2, "WARN": 1}"#, &format!("{:?}", s.counts));
+              verify(s.first_error == Some("db timeout".to_string()) && s.busiest_hour == Some("10".to_string()) && s.invalid == 1, &format!("{:?}", s));
+              verify(summarize(&[]) == Summary { counts: BTreeMap::new(), first_error: None, busiest_hour: None, invalid: 0 }, "no lines");
+        hints:
+          - "Split with `line.splitn(4, ' ')` into date, time, level and message; validate that the time has 8 characters with ':' at positions 2 and 5, and the level is all uppercase letters."
+          - "busiest_hour: count hours in a `BTreeMap<String, usize>`, then pick the first entry with the maximum count."
+        solution: |
+          use std::collections::BTreeMap;
+
+          #[derive(Debug, PartialEq)]
+          struct Summary {
+              counts: BTreeMap<String, usize>,
+              first_error: Option<String>,
+              busiest_hour: Option<String>,
+              invalid: usize,
+          }
+
+          fn parse(line: &str) -> Option<(&str, &str, &str)> {
+              let mut parts = line.splitn(4, ' ');
+              let date = parts.next()?;
+              let time = parts.next()?;
+              let level = parts.next()?;
+              let message = parts.next()?;
+              let date_ok = date.len() == 10 && date.chars().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == '-' } else { c.is_ascii_digit() });
+              let time_ok = time.len() == 8 && time.chars().enumerate().all(|(i, c)| if i == 2 || i == 5 { c == ':' } else { c.is_ascii_digit() });
+              let level_ok = !level.is_empty() && level.chars().all(|c| c.is_ascii_uppercase());
+              if date_ok && time_ok && level_ok {
+                  Some((&time[0..2], level, message))
+              } else {
+                  None
+              }
+          }
+
+          fn summarize(lines: &[&str]) -> Summary {
+              let mut counts = BTreeMap::new();
+              let mut hours: BTreeMap<String, usize> = BTreeMap::new();
+              let mut first_error = None;
+              let mut invalid = 0;
+              for line in lines {
+                  match parse(line) {
+                      Some((hour, level, message)) => {
+                          *counts.entry(level.to_string()).or_insert(0) += 1;
+                          *hours.entry(hour.to_string()).or_insert(0) += 1;
+                          if level == "ERROR" && first_error.is_none() {
+                              first_error = Some(message.to_string());
+                          }
+                      }
+                      None => invalid += 1,
+                  }
+              }
+              let mut busiest: Option<(&String, usize)> = None;
+              for (h, &n) in &hours {
+                  if busiest.map_or(true, |(_, b)| n > b) {
+                      busiest = Some((h, n));
+                  }
+              }
+              Summary { counts, first_error, busiest_hour: busiest.map(|(h, _)| h.clone()), invalid }
+          }
+
+          fn main() {
+              println!("{:?}", summarize(&["2024-01-01 09:00:00 INFO hi"]));
+          }

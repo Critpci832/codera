@@ -1,0 +1,540 @@
+id: rust-modules
+title: Modules, smart pointers and files
+level: advanced
+summary: Organising code with modules and visibility, Box, Rc and RefCell, and reading and writing files with std::fs and std::io.
+lessons:
+  - id: rs-modules
+    kind: lesson
+    title: Modules and visibility
+    objective: Organise code into modules, control visibility with pub, and split code across files.
+    minutes: 14
+    body: |
+      **Modules** group related code and control what's visible:
+
+      ```rust
+      mod bank {
+          pub struct Account {
+              pub owner: String,
+              balance: i64,            // private: only code inside `bank` can touch it
+          }
+
+          impl Account {
+              pub fn new(owner: &str) -> Self { Account { owner: owner.into(), balance: 0 } }
+              pub fn balance(&self) -> i64 { self.balance }
+              pub fn deposit(&mut self, cents: i64) { self.balance += cents; }
+          }
+
+          pub mod fees {
+              pub fn monthly() -> i64 { 250 }
+          }
+      }
+
+      use bank::Account;                    // bring a name into scope
+      let mut a = Account::new("Ada");
+      bank::fees::monthly();
+      ```
+
+      - Everything is **private by default**; `pub` makes it visible to the parent module. Private fields are how Rust enforces invariants.
+      - `use` shortens paths; `self::`, `super::` and `crate::` are relative and absolute paths.
+
+      **Splitting into files**: `mod inventory;` in `main.rs` tells the compiler to load `inventory.rs` from the same folder. (Bigger projects use Cargo, Rust's build tool, with `Cargo.toml` and crates from crates.io; here CODERA compiles your files with `rustc` directly.)
+    example:
+      code: |
+        mod geometry {
+            pub mod shapes {
+                #[derive(Debug)]
+                pub struct Rect {
+                    pub w: f64,
+                    pub h: f64,
+                }
+
+                impl Rect {
+                    pub fn area(&self) -> f64 {
+                        self.w * self.h
+                    }
+                }
+            }
+
+            pub fn total_area(rects: &[shapes::Rect]) -> f64 {
+                rects.iter().map(|r| r.area()).sum()
+            }
+        }
+
+        mod counter {
+            pub struct Counter {
+                count: u32,
+            }
+
+            impl Counter {
+                pub fn new() -> Self { Counter { count: 0 } }
+                pub fn tick(&mut self) -> u32 {
+                    self.count += 1;
+                    self.count
+                }
+            }
+        }
+
+        use geometry::shapes::Rect;
+
+        fn main() {
+            let rects = [Rect { w: 2.0, h: 3.0 }, Rect { w: 1.5, h: 4.0 }];
+            println!("total {}", geometry::total_area(&rects));
+            let mut c = counter::Counter::new();
+            c.tick();
+            println!("ticks {}", c.tick());
+        }
+    exercise:
+      prompt: |
+        Create a module `library` containing:
+
+        - `pub struct Book` with **public** `title` and `author` (`String`) and a **private** `available: bool`
+        - `impl Book`: `pub fn new(title: &str, author: &str) -> Self` (available), `pub fn is_available(&self) -> bool`, `pub fn lend(&mut self) -> Result<(), String>` (error `"already on loan"`) and `pub fn give_back(&mut self)`
+        - a nested `pub mod search` with `pub fn by_author<'a>(books: &'a [super::Book], author: &str) -> Vec<&'a str>` — titles by that author (case-insensitive), sorted
+      starter: |
+        // Your module here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: The library module
+          code: |
+            let mut books = vec![library::Book::new("Persuasion", "Jane Austen"), library::Book::new("Dune", "Frank Herbert"), library::Book::new("Emma", "Jane Austen")];
+            verify(books[0].is_available() && books[0].lend().is_ok() && !books[0].is_available(), "lending");
+            verify(books[0].lend() == Err("already on loan".to_string()), "lending twice fails");
+            books[0].give_back();
+            verify(books[0].is_available(), "give_back");
+            verify(library::search::by_author(&books, "jane austen") == vec!["Emma", "Persuasion"], "search by author");
+            verify(books[1].title == "Dune" && books[1].author == "Frank Herbert", "public fields");
+      hints:
+        - "Inside `mod library { ... }`, mark the struct, its public fields and each method with `pub`."
+        - "In the nested module, refer to the parent's type as `super::Book`; compare authors with `to_lowercase()`."
+      solution: |
+        mod library {
+            pub struct Book {
+                pub title: String,
+                pub author: String,
+                available: bool,
+            }
+
+            impl Book {
+                pub fn new(title: &str, author: &str) -> Self {
+                    Book { title: title.to_string(), author: author.to_string(), available: true }
+                }
+
+                pub fn is_available(&self) -> bool {
+                    self.available
+                }
+
+                pub fn lend(&mut self) -> Result<(), String> {
+                    if !self.available {
+                        return Err("already on loan".to_string());
+                    }
+                    self.available = false;
+                    Ok(())
+                }
+
+                pub fn give_back(&mut self) {
+                    self.available = true;
+                }
+            }
+
+            pub mod search {
+                pub fn by_author<'a>(books: &'a [super::Book], author: &str) -> Vec<&'a str> {
+                    let wanted = author.to_lowercase();
+                    let mut titles: Vec<&str> = books
+                        .iter()
+                        .filter(|b| b.author.to_lowercase() == wanted)
+                        .map(|b| b.title.as_str())
+                        .collect();
+                    titles.sort();
+                    titles
+                }
+            }
+        }
+
+        fn main() {
+            let b = library::Book::new("Ubik", "Philip K. Dick");
+            println!("{} by {} available: {}", b.title, b.author, b.is_available());
+        }
+      wrong:
+        - |
+          mod library {
+              pub struct Book { pub title: String, pub author: String, pub available: bool }
+              impl Book {
+                  pub fn new(title: &str, author: &str) -> Self { Book { title: title.into(), author: author.into(), available: true } }
+                  pub fn is_available(&self) -> bool { self.available }
+                  pub fn lend(&mut self) -> Result<(), String> { self.available = false; Ok(()) }
+                  pub fn give_back(&mut self) {}
+              }
+              pub mod search {
+                  pub fn by_author<'a>(books: &'a [super::Book], author: &str) -> Vec<&'a str> { books.iter().filter(|b| b.author == author).map(|b| b.title.as_str()).collect() }
+              }
+          }
+          fn main() {}
+
+  - id: rs-smart-pointers
+    kind: lesson
+    title: Box, Rc and RefCell
+    objective: Use Box for recursive types, Rc for shared ownership and RefCell for interior mutability.
+    minutes: 15
+    body: |
+      **Smart pointers** own data on the heap and add abilities:
+
+      - **`Box<T>`** — a single owner of heap data. Needed for **recursive types**, whose size would otherwise be infinite:
+
+        ```rust
+        enum Expr {
+            Num(f64),
+            Add(Box<Expr>, Box<Expr>),
+            Mul(Box<Expr>, Box<Expr>),
+        }
+        ```
+
+      - **`Rc<T>`** (reference counted) — **shared** ownership: several owners, and the value is dropped when the last one goes. `Rc::clone(&x)` just increments a counter. `Rc::strong_count(&x)` shows how many owners there are.
+
+      - **`RefCell<T>`** — **interior mutability**: lets you mutate data through a shared reference, with the borrowing rules checked at **runtime** (`.borrow()` / `.borrow_mut()`; breaking the rules panics).
+
+      `Rc<RefCell<T>>` is the common combination for shared, mutable data in single-threaded code (graphs, shared state, caches). For threads, the equivalents are `Arc` and `Mutex`.
+    example:
+      code: |
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        enum Expr {
+            Num(f64),
+            Add(Box<Expr>, Box<Expr>),
+            Mul(Box<Expr>, Box<Expr>),
+        }
+
+        fn eval(e: &Expr) -> f64 {
+            match e {
+                Expr::Num(n) => *n,
+                Expr::Add(a, b) => eval(a) + eval(b),
+                Expr::Mul(a, b) => eval(a) * eval(b),
+            }
+        }
+
+        #[derive(Debug)]
+        struct Account {
+            balance: i64,
+        }
+
+        fn main() {
+            let e = Expr::Add(Box::new(Expr::Num(2.0)), Box::new(Expr::Mul(Box::new(Expr::Num(3.0)), Box::new(Expr::Num(4.0)))));
+            println!("2 + 3 * 4 = {}", eval(&e));
+
+            let shared = Rc::new(RefCell::new(Account { balance: 100 }));
+            let alice = Rc::clone(&shared);
+            let bob = Rc::clone(&shared);
+            alice.borrow_mut().balance -= 30;
+            bob.borrow_mut().balance += 5;
+            println!("{:?} owners: {}", shared.borrow(), Rc::strong_count(&shared));
+            drop(bob);
+            println!("owners now: {}", Rc::strong_count(&shared));
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `enum Expr { Num(f64), Add(Box<Expr>, Box<Expr>), Sub(Box<Expr>, Box<Expr>), Mul(Box<Expr>, Box<Expr>), Div(Box<Expr>, Box<Expr>) }`
+        - `fn eval(e: &Expr) -> Result<f64, String>` — `"division by zero"` as an error
+        - `fn show(e: &Expr) -> String` — fully bracketed: `(2 + (3 * 4))`; numbers printed with `{}`
+        - `struct SharedCounter { count: Rc<RefCell<u32>> }` with `fn new() -> Self`, `fn handle(&self) -> SharedCounter` (another handle to the **same** count), `fn increment(&self)` (note: `&self`, not `&mut self`) and `fn get(&self) -> u32`
+      starter: |
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        // Your code here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Expressions
+          code: |
+            let n = |x: f64| Box::new(Expr::Num(x));
+            let e = Expr::Add(n(2.0), Box::new(Expr::Mul(n(3.0), n(4.0))));
+            verify(eval(&e) == Ok(14.0) && show(&e) == "(2 + (3 * 4))", &format!("{} = {:?}", show(&e), eval(&e)));
+            let d = Expr::Div(n(1.0), Box::new(Expr::Sub(n(2.0), n(2.0))));
+            verify(eval(&d) == Err("division by zero".to_string()) && show(&d) == "(1 / (2 - 2))", "division by zero");
+        - type: test
+          name: Shared counter
+          code: |
+            let a = SharedCounter::new();
+            let b = a.handle();
+            a.increment();
+            b.increment();
+            b.increment();
+            verify(a.get() == 3 && b.get() == 3, "both handles see the same count");
+            let c = SharedCounter::new();
+            verify(c.get() == 0, "a new counter is separate");
+      hints:
+        - "eval: `Expr::Div(a, b) => { let d = eval(b)?; if d == 0.0 { return Err(\"division by zero\".into()); } Ok(eval(a)? / d) }`"
+        - "SharedCounter: `fn handle(&self) -> SharedCounter { SharedCounter { count: Rc::clone(&self.count) } }` and `*self.count.borrow_mut() += 1;`"
+      solution: |
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        enum Expr {
+            Num(f64),
+            Add(Box<Expr>, Box<Expr>),
+            Sub(Box<Expr>, Box<Expr>),
+            Mul(Box<Expr>, Box<Expr>),
+            Div(Box<Expr>, Box<Expr>),
+        }
+
+        fn eval(e: &Expr) -> Result<f64, String> {
+            Ok(match e {
+                Expr::Num(n) => *n,
+                Expr::Add(a, b) => eval(a)? + eval(b)?,
+                Expr::Sub(a, b) => eval(a)? - eval(b)?,
+                Expr::Mul(a, b) => eval(a)? * eval(b)?,
+                Expr::Div(a, b) => {
+                    let divisor = eval(b)?;
+                    if divisor == 0.0 {
+                        return Err("division by zero".to_string());
+                    }
+                    eval(a)? / divisor
+                }
+            })
+        }
+
+        fn show(e: &Expr) -> String {
+            match e {
+                Expr::Num(n) => format!("{n}"),
+                Expr::Add(a, b) => format!("({} + {})", show(a), show(b)),
+                Expr::Sub(a, b) => format!("({} - {})", show(a), show(b)),
+                Expr::Mul(a, b) => format!("({} * {})", show(a), show(b)),
+                Expr::Div(a, b) => format!("({} / {})", show(a), show(b)),
+            }
+        }
+
+        struct SharedCounter {
+            count: Rc<RefCell<u32>>,
+        }
+
+        impl SharedCounter {
+            fn new() -> Self {
+                SharedCounter { count: Rc::new(RefCell::new(0)) }
+            }
+
+            fn handle(&self) -> SharedCounter {
+                SharedCounter { count: Rc::clone(&self.count) }
+            }
+
+            fn increment(&self) {
+                *self.count.borrow_mut() += 1;
+            }
+
+            fn get(&self) -> u32 {
+                *self.count.borrow()
+            }
+        }
+
+        fn main() {
+            let e = Expr::Mul(Box::new(Expr::Num(6.0)), Box::new(Expr::Num(7.0)));
+            println!("{} = {:?}", show(&e), eval(&e));
+        }
+      wrong:
+        - |
+          use std::cell::RefCell;
+          use std::rc::Rc;
+          enum Expr { Num(f64), Add(Box<Expr>, Box<Expr>), Sub(Box<Expr>, Box<Expr>), Mul(Box<Expr>, Box<Expr>), Div(Box<Expr>, Box<Expr>) }
+          fn eval(e: &Expr) -> Result<f64, String> {
+              Ok(match e { Expr::Num(n) => *n, Expr::Add(a, b) => eval(a)? + eval(b)?, Expr::Sub(a, b) => eval(a)? - eval(b)?, Expr::Mul(a, b) => eval(a)? * eval(b)?, Expr::Div(a, b) => eval(a)? / eval(b)? })
+          }
+          fn show(e: &Expr) -> String { String::new() }
+          struct SharedCounter { count: Rc<RefCell<u32>> }
+          impl SharedCounter {
+              fn new() -> Self { SharedCounter { count: Rc::new(RefCell::new(0)) } }
+              fn handle(&self) -> SharedCounter { SharedCounter::new() }
+              fn increment(&self) { *self.count.borrow_mut() += 1; }
+              fn get(&self) -> u32 { *self.count.borrow() }
+          }
+          fn main() {}
+
+  - id: rs-files
+    kind: lesson
+    title: Reading and writing files
+    objective: Read and write files with std::fs, handle io::Error, and process files line by line.
+    minutes: 14
+    body: |
+      ```rust
+      use std::fs;
+      use std::io::{self, BufRead, BufReader, Write};
+
+      fs::write("notes.txt", "first line\n")?;                  // create or replace
+      let text = fs::read_to_string("notes.txt")?;              // the whole file
+      let mut f = fs::OpenOptions::new().append(true).create(true).open("log.txt")?;
+      writeln!(f, "another line")?;                             // append
+      let reader = BufReader::new(fs::File::open("big.log")?);  // line by line
+      for line in reader.lines() { let line = line?; ... }
+      fs::create_dir_all("out/reports")?;
+      std::path::Path::new("notes.txt").exists();
+      ```
+
+      File operations return `io::Result<T>`. Use `?` inside functions that return a `Result`. `main` itself can return a Result: `fn main() -> Result<(), Box<dyn std::error::Error>>` — then `?` works in main too, and an error ends the program with a message.
+
+      To treat a missing file specially, check the error kind:
+
+      ```rust
+      match fs::read_to_string(path) {
+          Ok(text) => ...,
+          Err(e) if e.kind() == io::ErrorKind::NotFound => ...,
+          Err(e) => return Err(e),
+      }
+      ```
+
+      In CODERA your program runs in its own temporary folder.
+    example:
+      code: |
+        use std::fs;
+        use std::io::{self, BufRead, BufReader, Write};
+
+        fn count_errors(path: &str) -> io::Result<usize> {
+            let reader = BufReader::new(fs::File::open(path)?);
+            let mut n = 0;
+            for line in reader.lines() {
+                if line?.contains("ERROR") {
+                    n += 1;
+                }
+            }
+            Ok(n)
+        }
+
+        fn main() -> Result<(), Box<dyn std::error::Error>> {
+            fs::write("app.log", "INFO start\nERROR db down\n")?;
+            let mut f = fs::OpenOptions::new().append(true).open("app.log")?;
+            writeln!(f, "ERROR disk full")?;
+            println!("{} errors", count_errors("app.log")?);
+            println!("{} bytes", fs::read_to_string("app.log")?.len());
+            match fs::read_to_string("missing.txt") {
+                Ok(_) => println!("found"),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => println!("missing.txt not found"),
+                Err(e) => return Err(e.into()),
+            }
+            Ok(())
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `fn append_line(path: &str, line: &str) -> io::Result<()>` — creates the file if needed
+        - `fn read_lines(path: &str) -> io::Result<Vec<String>>` — the non-empty, trimmed lines; a **missing file gives an empty Vec** (not an error)
+        - `fn save_scores(path: &str, scores: &BTreeMap<String, u32>) -> io::Result<()>` — one `name,score` line per entry
+        - `fn load_scores(path: &str) -> io::Result<BTreeMap<String, u32>>` — the reverse, skipping lines that don't parse
+      starter: |
+        use std::collections::BTreeMap;
+        use std::fs;
+        use std::io;
+
+        // Your functions here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Files
+          code: |
+            let _ = std::fs::remove_file("todo.txt");
+            append_line("todo.txt", "Buy milk").unwrap();
+            append_line("todo.txt", "   ").unwrap();
+            append_line("todo.txt", "Call Sam ").unwrap();
+            verify(read_lines("todo.txt").unwrap() == vec!["Buy milk", "Call Sam"], "read_lines");
+            verify(read_lines("nope.txt").unwrap().is_empty(), "a missing file gives an empty Vec");
+            let mut scores = BTreeMap::new();
+            scores.insert("bo".to_string(), 45);
+            scores.insert("ada".to_string(), 91);
+            save_scores("scores.csv", &scores).unwrap();
+            verify(std::fs::read_to_string("scores.csv").unwrap() == "ada,91\nbo,45\n", "file content");
+            append_line("scores.csv", "garbage").unwrap();
+            append_line("scores.csv", "cy,x").unwrap();
+            verify(load_scores("scores.csv").unwrap() == scores, "load_scores skips bad lines");
+      hints:
+        - "append_line: `let mut f = fs::OpenOptions::new().append(true).create(true).open(path)?; writeln!(f, \"{line}\")` — you'll need `use std::io::Write;`."
+        - "read_lines: `match fs::read_to_string(path) { Ok(t) => ..., Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()), Err(e) => Err(e) }`"
+      solution: |
+        use std::collections::BTreeMap;
+        use std::fs;
+        use std::io::{self, Write};
+
+        fn append_line(path: &str, line: &str) -> io::Result<()> {
+            let mut f = fs::OpenOptions::new().append(true).create(true).open(path)?;
+            writeln!(f, "{line}")
+        }
+
+        fn read_lines(path: &str) -> io::Result<Vec<String>> {
+            match fs::read_to_string(path) {
+                Ok(text) => Ok(text
+                    .lines()
+                    .map(|l| l.trim().to_string())
+                    .filter(|l| !l.is_empty())
+                    .collect()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+                Err(e) => Err(e),
+            }
+        }
+
+        fn save_scores(path: &str, scores: &BTreeMap<String, u32>) -> io::Result<()> {
+            let mut text = String::new();
+            for (name, score) in scores {
+                text.push_str(&format!("{name},{score}\n"));
+            }
+            fs::write(path, text)
+        }
+
+        fn load_scores(path: &str) -> io::Result<BTreeMap<String, u32>> {
+            let mut scores = BTreeMap::new();
+            for line in read_lines(path)? {
+                if let Some((name, score)) = line.split_once(',') {
+                    if let Ok(n) = score.trim().parse() {
+                        scores.insert(name.trim().to_string(), n);
+                    }
+                }
+            }
+            Ok(scores)
+        }
+
+        fn main() {
+            append_line("demo.txt", "hello").unwrap();
+            println!("{:?}", read_lines("demo.txt"));
+        }
+      wrong:
+        - |
+          use std::collections::BTreeMap;
+          use std::fs;
+          use std::io;
+          fn append_line(path: &str, line: &str) -> io::Result<()> { fs::write(path, line) }
+          fn read_lines(path: &str) -> io::Result<Vec<String>> { Ok(fs::read_to_string(path)?.lines().map(String::from).collect()) }
+          fn save_scores(path: &str, scores: &BTreeMap<String, u32>) -> io::Result<()> { fs::write(path, "") }
+          fn load_scores(path: &str) -> io::Result<BTreeMap<String, u32>> { Ok(BTreeMap::new()) }
+          fn main() {}
+
+  - id: rs-quiz-modules
+    kind: quiz
+    title: "Quiz: modules, pointers and files"
+    objective: Check your understanding of modules, smart pointers and file I/O.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What is the default visibility of items in a module?"
+        choices: ["Public", "Private", "Crate-wide", "Public for structs only"]
+        answer: 1
+        explain: "Add pub to expose them."
+      - q: "Why does a recursive enum like Expr need Box?"
+        choices: ["For speed", "Without indirection its size would be infinite", "To make it public", "To share it"]
+        answer: 1
+        explain: "Box has a fixed size: a pointer."
+      - q: "What does Rc<T> provide?"
+        choices: ["Thread safety", "Shared ownership with reference counting", "Mutability", "Garbage collection of cycles"]
+        answer: 1
+        explain: "Use Arc across threads."
+      - q: "What does RefCell<T> allow?"
+        choices: ["Nothing new", "Mutating through a shared reference, with borrow rules checked at runtime", "Copying", "Async code"]
+        answer: 1
+        explain: "Breaking the rules panics instead of failing to compile."
+      - q: "What does `fs::read_to_string(path)?` do on a missing file?"
+        choices: ["Returns an empty string", "Returns the io::Error early from the current function", "Panics", "Creates the file"]
+        answer: 1
+        explain: "Check e.kind() == NotFound to treat it specially."

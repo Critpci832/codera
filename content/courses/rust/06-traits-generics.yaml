@@ -1,0 +1,458 @@
+id: rust-traits
+title: Traits and generics
+level: advanced
+summary: Defining and implementing traits, default methods, derive and standard traits like Display and Ord, generic functions and structs with trait bounds, trait objects, and operator overloading.
+lessons:
+  - id: rs-traits
+    kind: lesson
+    title: Traits
+    objective: Define shared behaviour with traits and implement standard traits like Display.
+    minutes: 16
+    body: |
+      A **trait** defines behaviour that types can implement — like an interface:
+
+      ```rust
+      trait Shape {
+          fn area(&self) -> f64;
+          fn name(&self) -> String;
+          fn describe(&self) -> String {                 // a default method
+              format!("{} with area {:.2}", self.name(), self.area())
+          }
+      }
+
+      struct Circle { r: f64 }
+      impl Shape for Circle {
+          fn area(&self) -> f64 { std::f64::consts::PI * self.r * self.r }
+          fn name(&self) -> String { "circle".to_string() }
+      }
+      ```
+
+      **Standard traits** you'll implement or derive all the time:
+
+      | Trait | Gives you |
+      |---|---|
+      | `Debug` | `{:?}` printing (usually derived) |
+      | `Display` | `{}` printing and `.to_string()` (written by hand) |
+      | `Clone`, `Copy` | `.clone()`; implicit copies for simple types |
+      | `PartialEq`, `Eq` | `==` |
+      | `PartialOrd`, `Ord` | `<`, sorting with `.sort()` |
+      | `Hash` | use as a `HashMap` key |
+      | `Default` | `Type::default()` |
+
+      ```rust
+      #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+      struct Version { major: u32, minor: u32, patch: u32 }   // derived Ord compares fields in order
+      ```
+
+      **Trait objects** let one collection hold different types that share a trait: `Vec<Box<dyn Shape>>`.
+    example:
+      code: |
+        use std::fmt;
+
+        trait Shape {
+            fn area(&self) -> f64;
+            fn name(&self) -> String;
+            fn describe(&self) -> String {
+                format!("{} with area {:.2}", self.name(), self.area())
+            }
+        }
+
+        struct Circle { r: f64 }
+        struct Square { side: f64 }
+
+        impl Shape for Circle {
+            fn area(&self) -> f64 { std::f64::consts::PI * self.r * self.r }
+            fn name(&self) -> String { "circle".into() }
+        }
+
+        impl Shape for Square {
+            fn area(&self) -> f64 { self.side * self.side }
+            fn name(&self) -> String { "square".into() }
+            fn describe(&self) -> String { format!("a {}x{} square", self.side, self.side) }
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+        struct Version { major: u32, minor: u32, patch: u32 }
+
+        impl fmt::Display for Version {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                write!(f, "v{}.{}.{}", self.major, self.minor, self.patch)
+            }
+        }
+
+        fn main() {
+            let shapes: Vec<Box<dyn Shape>> = vec![Box::new(Circle { r: 1.0 }), Box::new(Square { side: 2.0 })];
+            for s in &shapes {
+                println!("{}", s.describe());
+            }
+            let total: f64 = shapes.iter().map(|s| s.area()).sum();
+            println!("total {total:.2}");
+
+            let mut versions = vec![Version { major: 1, minor: 10, patch: 0 }, Version { major: 1, minor: 9, patch: 3 }];
+            versions.sort();
+            println!("{} < {}", versions[0], versions[1]);
+            println!("{:?}", versions.iter().max());
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `#[derive(Debug, Clone, Copy, PartialEq)] struct Money { cents: i64 }` with `impl fmt::Display` → `12.50` (negative: `-3.05`)
+        - a trait `Priced` with `fn price(&self) -> Money` and a default method `fn label(&self) -> String` returning `"<name> costs <price>"` — so also require `fn name(&self) -> String`
+        - two structs implementing `Priced`: `Book { title: String, cents: i64 }` (name is the title) and `Bundle { items: Vec<Book> }` (name is `"bundle of N"`, price is the sum minus 10%, rounded **down** to whole cents)
+        - `fn cheapest(items: &[Box<dyn Priced>]) -> Option<String>` — the label of the cheapest item
+      starter: |
+        use std::fmt;
+
+        // Your code here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Display and labels
+          code: |
+            verify(Money { cents: 1250 }.to_string() == "12.50" && Money { cents: -305 }.to_string() == "-3.05", "Money Display");
+            let b = Book { title: "Dune".to_string(), cents: 999 };
+            verify(b.label() == "Dune costs 9.99", &b.label());
+            let bundle = Bundle { items: vec![Book { title: "A".into(), cents: 1000 }, Book { title: "B".into(), cents: 555 }] };
+            verify(bundle.label() == "bundle of 2 costs 13.99", &bundle.label());
+        - type: test
+          name: Trait objects
+          code: |
+            let items: Vec<Box<dyn Priced>> = vec![
+                Box::new(Book { title: "Big".into(), cents: 3000 }),
+                Box::new(Bundle { items: vec![Book { title: "x".into(), cents: 500 }, Book { title: "y".into(), cents: 500 }] }),
+                Box::new(Book { title: "Small".into(), cents: 950 }),
+            ];
+            verify(cheapest(&items) == Some("bundle of 2 costs 9.00".to_string()), &format!("{:?}", cheapest(&items)));
+            verify(cheapest(&[]).is_none(), "no items");
+      hints:
+        - "Bundle price: `let sum: i64 = self.items.iter().map(|b| b.cents).sum(); Money { cents: sum * 9 / 10 }` — integer division rounds down for positive values."
+        - "cheapest: `items.iter().min_by_key(|i| i.price().cents).map(|i| i.label())`"
+      solution: |
+        use std::fmt;
+
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        struct Money {
+            cents: i64,
+        }
+
+        impl fmt::Display for Money {
+            fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                let sign = if self.cents < 0 { "-" } else { "" };
+                let abs = self.cents.abs();
+                write!(f, "{}{}.{:02}", sign, abs / 100, abs % 100)
+            }
+        }
+
+        trait Priced {
+            fn price(&self) -> Money;
+            fn name(&self) -> String;
+            fn label(&self) -> String {
+                format!("{} costs {}", self.name(), self.price())
+            }
+        }
+
+        struct Book {
+            title: String,
+            cents: i64,
+        }
+
+        struct Bundle {
+            items: Vec<Book>,
+        }
+
+        impl Priced for Book {
+            fn price(&self) -> Money {
+                Money { cents: self.cents }
+            }
+            fn name(&self) -> String {
+                self.title.clone()
+            }
+        }
+
+        impl Priced for Bundle {
+            fn price(&self) -> Money {
+                let sum: i64 = self.items.iter().map(|b| b.cents).sum();
+                Money { cents: sum * 9 / 10 }
+            }
+            fn name(&self) -> String {
+                format!("bundle of {}", self.items.len())
+            }
+        }
+
+        fn cheapest(items: &[Box<dyn Priced>]) -> Option<String> {
+            items.iter().min_by_key(|i| i.price().cents).map(|i| i.label())
+        }
+
+        fn main() {
+            println!("{}", Book { title: "Emma".into(), cents: 450 }.label());
+        }
+      wrong:
+        - |
+          use std::fmt;
+          #[derive(Debug, Clone, Copy, PartialEq)]
+          struct Money { cents: i64 }
+          impl fmt::Display for Money { fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, "{}", self.cents as f64 / 100.0) } }
+          trait Priced { fn price(&self) -> Money; fn name(&self) -> String; fn label(&self) -> String { self.name() } }
+          struct Book { title: String, cents: i64 }
+          struct Bundle { items: Vec<Book> }
+          impl Priced for Book { fn price(&self) -> Money { Money { cents: self.cents } } fn name(&self) -> String { self.title.clone() } }
+          impl Priced for Bundle { fn price(&self) -> Money { Money { cents: 0 } } fn name(&self) -> String { "bundle".into() } }
+          fn cheapest(items: &[Box<dyn Priced>]) -> Option<String> { items.first().map(|i| i.label()) }
+          fn main() {}
+
+  - id: rs-generics
+    kind: lesson
+    title: Generics and trait bounds
+    objective: Write generic functions and structs constrained by trait bounds, and overload operators.
+    minutes: 16
+    body: |
+      **Generics** let one function or type work with many types:
+
+      ```rust
+      fn largest<T: PartialOrd + Copy>(items: &[T]) -> T {   // T must be comparable and copyable
+          let mut best = items[0];
+          for &item in items {
+              if item > best { best = item; }
+          }
+          best
+      }
+      largest(&[3, 9, 4]);          // works for i32
+      largest(&[1.5, 0.2]);         // and f64
+      ```
+
+      Bounds can also go in a `where` clause, which reads better when there are several:
+
+      ```rust
+      fn summarise<T>(items: &[T]) -> String
+      where
+          T: std::fmt::Display,
+      { ... }
+      ```
+
+      `impl Trait` is shorthand in argument position: `fn print_all(items: &[impl Display])`.
+
+      Generic **structs**:
+
+      ```rust
+      struct Pair<T> { a: T, b: T }
+      impl<T: PartialOrd + Copy> Pair<T> {
+          fn max(&self) -> T { if self.a > self.b { self.a } else { self.b } }
+      }
+      ```
+
+      **Operator overloading** is implementing traits from `std::ops`: `Add` for `+`, `Sub`, `Mul`, `Neg`, `Index`…
+
+      ```rust
+      impl std::ops::Add for Point {
+          type Output = Point;
+          fn add(self, o: Point) -> Point { Point { x: self.x + o.x, y: self.y + o.y } }
+      }
+      ```
+
+      Rust compiles a separate copy of generic code for each type used (*monomorphisation*), so generics have no runtime cost.
+    example:
+      code: |
+        use std::fmt::Display;
+        use std::ops::{Add, Mul};
+
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        struct Vec2 {
+            x: f64,
+            y: f64,
+        }
+
+        impl Add for Vec2 {
+            type Output = Vec2;
+            fn add(self, o: Vec2) -> Vec2 { Vec2 { x: self.x + o.x, y: self.y + o.y } }
+        }
+
+        impl Mul<f64> for Vec2 {
+            type Output = Vec2;
+            fn mul(self, k: f64) -> Vec2 { Vec2 { x: self.x * k, y: self.y * k } }
+        }
+
+        fn largest<T: PartialOrd + Copy>(items: &[T]) -> Option<T> {
+            let mut iter = items.iter().copied();
+            let mut best = iter.next()?;
+            for item in iter {
+                if item > best { best = item; }
+            }
+            Some(best)
+        }
+
+        fn join_all<T>(items: &[T], sep: &str) -> String
+        where
+            T: Display,
+        {
+            items.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(sep)
+        }
+
+        struct Stack<T> { items: Vec<T> }
+
+        impl<T> Stack<T> {
+            fn new() -> Self { Stack { items: Vec::new() } }
+            fn push(&mut self, x: T) { self.items.push(x); }
+            fn pop(&mut self) -> Option<T> { self.items.pop() }
+        }
+
+        fn main() {
+            let p = Vec2 { x: 1.0, y: 2.0 } + Vec2 { x: 0.5, y: 0.5 } * 2.0;
+            println!("{:?}", p);
+            println!("{:?} {:?} {:?}", largest(&[3, 9, 4]), largest(&["pear", "apple"]), largest::<i32>(&[]));
+            println!("{}", join_all(&[1.5, 2.25], " | "));
+            let mut s = Stack::new();
+            s.push("a");
+            s.push("b");
+            println!("{:?} {:?} {:?}", s.pop(), s.pop(), s.pop());
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `fn min_max<T: PartialOrd + Copy>(items: &[T]) -> Option<(T, T)>`
+        - `fn count_matching<T, F: Fn(&T) -> bool>(items: &[T], test: F) -> usize`
+        - a generic `struct Counter<K> { counts: BTreeMap<K, usize> }` (with `K: Ord`) with `new()`, `add(&mut self, key: K)`, `get(&self, key: &K) -> usize` and `most_common(&self) -> Option<&K>` (ties: the smallest key)
+        - `#[derive(Debug, Clone, Copy, PartialEq)] struct Money(i64)` (cents) implementing `Add` and `Mul<i64>` so `Money(250) + Money(100) * 3 == Money(550)`
+      starter: |
+        use std::collections::BTreeMap;
+        use std::ops::{Add, Mul};
+
+        // Your code here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Generic functions
+          code: |
+            verify(min_max(&[3, 9, -2, 4]) == Some((-2, 9)) && min_max(&["kiwi", "apple", "fig"]) == Some(("apple", "kiwi")) && min_max::<f64>(&[]).is_none(), "min_max");
+            verify(count_matching(&[1, 2, 3, 4, 5, 6], |n| n % 2 == 0) == 3 && count_matching(&["a", "bb", "ccc"], |s| s.len() > 1) == 2, "count_matching");
+        - type: test
+          name: Counter and Money
+          code: |
+            let mut c = Counter::new();
+            for w in ["b", "a", "b", "c", "a"] { c.add(w); }
+            verify(c.get(&"b") == 2 && c.get(&"z") == 0 && c.most_common() == Some(&"a"), "Counter (ties go to the smallest key)");
+            let mut n: Counter<u32> = Counter::new();
+            verify(n.most_common().is_none(), "empty counter");
+            n.add(7);
+            verify(Money(250) + Money(100) * 3 == Money(550), "Money arithmetic");
+      hints:
+        - "most_common: iterate `self.counts.iter()` (already sorted by key) and keep the first entry with the highest count."
+        - "`impl Mul<i64> for Money { type Output = Money; fn mul(self, k: i64) -> Money { Money(self.0 * k) } }`"
+      solution: |
+        use std::collections::BTreeMap;
+        use std::ops::{Add, Mul};
+
+        fn min_max<T: PartialOrd + Copy>(items: &[T]) -> Option<(T, T)> {
+            let mut iter = items.iter().copied();
+            let first = iter.next()?;
+            let (mut lo, mut hi) = (first, first);
+            for x in iter {
+                if x < lo { lo = x; }
+                if x > hi { hi = x; }
+            }
+            Some((lo, hi))
+        }
+
+        fn count_matching<T, F: Fn(&T) -> bool>(items: &[T], test: F) -> usize {
+            items.iter().filter(|x| test(x)).count()
+        }
+
+        struct Counter<K> {
+            counts: BTreeMap<K, usize>,
+        }
+
+        impl<K: Ord> Counter<K> {
+            fn new() -> Self {
+                Counter { counts: BTreeMap::new() }
+            }
+
+            fn add(&mut self, key: K) {
+                *self.counts.entry(key).or_insert(0) += 1;
+            }
+
+            fn get(&self, key: &K) -> usize {
+                self.counts.get(key).copied().unwrap_or(0)
+            }
+
+            fn most_common(&self) -> Option<&K> {
+                let mut best: Option<(&K, usize)> = None;
+                for (k, &n) in &self.counts {
+                    if best.map_or(true, |(_, b)| n > b) {
+                        best = Some((k, n));
+                    }
+                }
+                best.map(|(k, _)| k)
+            }
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        struct Money(i64);
+
+        impl Add for Money {
+            type Output = Money;
+            fn add(self, other: Money) -> Money {
+                Money(self.0 + other.0)
+            }
+        }
+
+        impl Mul<i64> for Money {
+            type Output = Money;
+            fn mul(self, k: i64) -> Money {
+                Money(self.0 * k)
+            }
+        }
+
+        fn main() {
+            println!("{:?}", min_max(&[2.5, 1.0, 9.0]));
+        }
+      wrong:
+        - |
+          use std::collections::BTreeMap;
+          use std::ops::{Add, Mul};
+          fn min_max<T: PartialOrd + Copy>(items: &[T]) -> Option<(T, T)> { Some((items[0], items[items.len() - 1])) }
+          fn count_matching<T, F: Fn(&T) -> bool>(items: &[T], test: F) -> usize { items.len() }
+          struct Counter<K> { counts: BTreeMap<K, usize> }
+          impl<K: Ord> Counter<K> {
+              fn new() -> Self { Counter { counts: BTreeMap::new() } }
+              fn add(&mut self, key: K) { self.counts.insert(key, 1); }
+              fn get(&self, key: &K) -> usize { self.counts.get(key).copied().unwrap_or(0) }
+              fn most_common(&self) -> Option<&K> { self.counts.keys().last() }
+          }
+          #[derive(Debug, Clone, Copy, PartialEq)]
+          struct Money(i64);
+          impl Add for Money { type Output = Money; fn add(self, o: Money) -> Money { Money(self.0 + o.0) } }
+          impl Mul<i64> for Money { type Output = Money; fn mul(self, k: i64) -> Money { Money(self.0 + k) } }
+          fn main() {}
+
+  - id: rs-quiz-traits
+    kind: quiz
+    title: "Quiz: traits and generics"
+    objective: Check your understanding of traits and generics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What is a trait?"
+        choices: ["A struct field", "A set of methods types can implement — like an interface", "A macro", "A module"]
+        answer: 1
+        explain: "Traits can include default method bodies."
+      - q: "Which trait gives you {} printing and .to_string()?"
+        choices: ["Debug", "Display", "ToString only", "Format"]
+        answer: 1
+        explain: "Debug gives {:?} and is usually derived."
+      - q: "What does `fn f<T: PartialOrd>(x: T)` require?"
+        choices: ["T is a number", "T can be compared with < and >", "T is a reference", "Nothing"]
+        answer: 1
+        explain: "That's a trait bound."
+      - q: "What is `Vec<Box<dyn Shape>>` for?"
+        choices: ["Faster shapes", "A list holding different types that all implement Shape", "A generic struct", "A HashMap"]
+        answer: 1
+        explain: "dyn Shape is a trait object."
+      - q: "Do generics slow down Rust code at runtime?"
+        choices: ["Yes, always", "No — the compiler generates specialised code for each type", "Only for structs", "Only in debug builds"]
+        answer: 1
+        explain: "That's monomorphisation."

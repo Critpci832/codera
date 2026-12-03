@@ -14,3 +14,8 @@ modules:
   - 02-control.yaml
   - 03-ownership.yaml
   - 04-structs-enums.yaml
+  - 05-collections-errors.yaml
+  - 06-traits-generics.yaml
+  - 07-iterators.yaml
+  - 08-modules-files.yaml
+  - 09-projects.yaml

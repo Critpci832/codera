@@ -82,23 +82,16 @@
 
 - id: rust
   name: Rust
-  status: development
   color: "#DEA584"
   abbr: Rs
   tagline: Fast, memory-safe systems programming
-  description: Rust gives low-level control without memory bugs, enforced by its ownership system. The course will focus on building an intuition for ownership and borrowing.
   goodFor: [apps]
-  plannedRuntime: Rust toolchain (rustc + cargo) installed via the official rustup distribution on first use.
-  plannedOutline:
-    - { level: beginner, title: Rust basics, topics: [let and mut, scalar types, functions, expressions vs statements, if/loop/while/for] }
-    - { level: beginner, title: Ownership, topics: [moves, clones, borrowing, mutable references, slices, reading borrow-checker errors] }
-    - { level: intermediate, title: Data modelling, topics: [structs, enums, match, Option, Result, the ? operator] }
-    - { level: intermediate, title: Collections and traits, topics: [Vec, HashMap, String vs &str, traits, generics, iterators] }
-    - { level: advanced, title: Lifetimes and smart pointers, topics: [lifetime annotations, Box, Rc, RefCell, error types] }
-    - { level: advanced, title: "Project: command-line text tool", topics: [modules, cargo test, file I/O, argument parsing] }
   runtime: rust
   editor: rust
   courseId: rust
+  status: full
+  runtimeNote: Real Rust compiler (rustc 1.100), downloaded once (~250 MB) the first time you run Rust code
+  description: "Safe, fast Rust: ownership and borrowing, structs and enums with pattern matching, Vec and HashMap, Result and the ? operator, traits and generics, closures and iterators, lifetimes, modules, smart pointers and files — compiled by the real Rust compiler."
 
 - id: c
   name: C

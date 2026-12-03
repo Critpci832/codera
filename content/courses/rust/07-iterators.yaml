@@ -1,0 +1,422 @@
+id: rust-iterators
+title: Closures, iterators and lifetimes
+level: advanced
+summary: Closures and capturing, iterator adapters and consumers, implementing Iterator for your own types, and lifetime annotations.
+lessons:
+  - id: rs-closures-iterators
+    kind: lesson
+    title: Closures and iterator chains
+    objective: Use closures and iterator adapters to process data declaratively.
+    minutes: 17
+    body: |
+      A **closure** is an anonymous function that can capture variables from its surroundings:
+
+      ```rust
+      let tax = 0.2;
+      let with_tax = |price: f64| price * (1.0 + tax);   // captures tax by reference
+      with_tax(10.0);
+      let mut count = 0;
+      let mut inc = || count += 1;                      // captures count mutably
+      let owned = move || println!("{tax}");            // move: takes ownership of what it captures
+      ```
+
+      **Iterators** produce values one at a time and are **lazy**: nothing happens until a consumer pulls values.
+
+      Adapters (return a new iterator):
+
+      ```rust
+      .map(|x| x * 2)   .filter(|x| *x > 3)   .enumerate()   .zip(other)
+      .take(3)   .skip(2)   .rev()   .chain(other)   .flat_map(|x| ...)
+      .take_while(|x| ...)   .skip_while(...)   .peekable()   .step_by(2)
+      ```
+
+      Consumers (produce a result):
+
+      ```rust
+      .collect::<Vec<_>>()   .sum::<i32>()   .count()   .min()   .max()
+      .any(|x| ...)   .all(|x| ...)   .find(|x| ...)   .position(|x| ...)
+      .fold(0, |acc, x| acc + x)   .max_by_key(|x| ...)   .for_each(|x| ...)
+      ```
+
+      `iter()` borrows elements, `iter_mut()` borrows them mutably, `into_iter()` takes ownership. `collect` can build a `Vec`, `String`, `HashMap`, `BTreeMap` and more — and collecting into `Result<Vec<_>, _>` stops at the first error.
+    example:
+      code: |
+        use std::collections::BTreeMap;
+
+        #[derive(Debug)]
+        struct Sale {
+            region: &'static str,
+            product: &'static str,
+            amount: u32,
+        }
+
+        fn main() {
+            let sales = vec![
+                Sale { region: "north", product: "tea", amount: 120 },
+                Sale { region: "south", product: "coffee", amount: 340 },
+                Sale { region: "north", product: "coffee", amount: 210 },
+                Sale { region: "east", product: "tea", amount: 80 },
+            ];
+            let total: u32 = sales.iter().map(|s| s.amount).sum();
+            println!("total {total}");
+
+            let by_region = sales.iter().fold(BTreeMap::new(), |mut m, s| {
+                *m.entry(s.region).or_insert(0) += s.amount;
+                m
+            });
+            println!("{:?}", by_region);
+
+            let mut big: Vec<&Sale> = sales.iter().filter(|s| s.amount >= 100).collect();
+            big.sort_by_key(|s| std::cmp::Reverse(s.amount));
+            let names: Vec<String> = big.iter().map(|s| format!("{}@{}", s.product, s.region)).collect();
+            println!("{}", names.join(", "));
+
+            let parsed: Result<Vec<i32>, _> = "1 2 3".split(' ').map(|t| t.parse::<i32>()).collect();
+            let failed: Result<Vec<i32>, _> = "1 x 3".split(' ').map(|t| t.parse::<i32>()).collect();
+            println!("{:?} {}", parsed, failed.is_err());
+
+            let threshold = 100;
+            let above = |s: &&Sale| s.amount > threshold;
+            println!("{}", sales.iter().filter(above).count());
+            let squares: Vec<u64> = (1..=5u64).map(|n| n * n).rev().collect();
+            println!("{:?}", squares);
+        }
+    exercise:
+      prompt: |
+        Given `struct Employee { name: String, dept: String, salary: u32, years: u32 }`, write these **using iterator chains** (no `for`/`while`/`loop`):
+
+        - `fn payroll(staff: &[Employee]) -> u32`
+        - `fn top_earners(staff: &[Employee], n: usize) -> Vec<String>` — highest salary first, ties by name
+        - `fn headcount(staff: &[Employee]) -> BTreeMap<String, usize>`
+        - `fn veterans(staff: &[Employee], dept: &str) -> Vec<&str>` — names with 5+ years in that dept, sorted
+      starter: |
+        use std::collections::BTreeMap;
+
+        struct Employee {
+            name: String,
+            dept: String,
+            salary: u32,
+            years: u32,
+        }
+
+        // Your functions here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Iterator queries
+          code: |
+            let e = |n: &str, d: &str, s: u32, y: u32| Employee { name: n.into(), dept: d.into(), salary: s, years: y };
+            let staff = vec![e("Ada", "eng", 95, 6), e("Bo", "ops", 60, 2), e("Cy", "eng", 80, 7), e("Di", "eng", 95, 1), e("Ed", "ops", 70, 9)];
+            verify(payroll(&staff) == 400, "payroll");
+            verify(top_earners(&staff, 3) == vec!["Ada", "Di", "Cy"], &format!("top_earners: {:?}", top_earners(&staff, 3)));
+            verify(format!("{:?}", headcount(&staff)) == r#"{"eng": 3, "ops": 2}"#, "headcount");
+            verify(veterans(&staff, "eng") == vec!["Ada", "Cy"] && veterans(&staff, "hr").is_empty(), "veterans");
+        - { type: source, name: No loops, pattern: "\\b(for|while|loop)\\b", absent: true, message: "Use iterator chains instead of loops." }
+      hints:
+        - "top_earners: collect references into a Vec, `sort_by(|a, b| b.salary.cmp(&a.salary).then_with(|| a.name.cmp(&b.name)))`, then `iter().take(n).map(|e| e.name.clone()).collect()`."
+        - "headcount: `staff.iter().fold(BTreeMap::new(), |mut m, e| { *m.entry(e.dept.clone()).or_insert(0) += 1; m })`"
+      solution: |
+        use std::collections::BTreeMap;
+
+        struct Employee {
+            name: String,
+            dept: String,
+            salary: u32,
+            years: u32,
+        }
+
+        fn payroll(staff: &[Employee]) -> u32 {
+            staff.iter().map(|e| e.salary).sum()
+        }
+
+        fn top_earners(staff: &[Employee], n: usize) -> Vec<String> {
+            let mut sorted: Vec<&Employee> = staff.iter().collect();
+            sorted.sort_by(|a, b| b.salary.cmp(&a.salary).then_with(|| a.name.cmp(&b.name)));
+            sorted.iter().take(n).map(|e| e.name.clone()).collect()
+        }
+
+        fn headcount(staff: &[Employee]) -> BTreeMap<String, usize> {
+            staff.iter().fold(BTreeMap::new(), |mut m, e| {
+                *m.entry(e.dept.clone()).or_insert(0) += 1;
+                m
+            })
+        }
+
+        fn veterans<'a>(staff: &'a [Employee], dept: &str) -> Vec<&'a str> {
+            let mut names: Vec<&str> = staff
+                .iter()
+                .filter(|e| e.dept == dept && e.years >= 5)
+                .map(|e| e.name.as_str())
+                .collect();
+            names.sort();
+            names
+        }
+
+        fn main() {
+            let staff = vec![Employee { name: "A".into(), dept: "x".into(), salary: 10, years: 9 }];
+            println!("{} {:?}", payroll(&staff), veterans(&staff, "x"));
+        }
+      wrong:
+        - |
+          use std::collections::BTreeMap;
+          struct Employee { name: String, dept: String, salary: u32, years: u32 }
+          fn payroll(staff: &[Employee]) -> u32 { staff.iter().map(|e| e.salary).sum() }
+          fn top_earners(staff: &[Employee], n: usize) -> Vec<String> { staff.iter().take(n).map(|e| e.name.clone()).collect() }
+          fn headcount(staff: &[Employee]) -> BTreeMap<String, usize> { BTreeMap::new() }
+          fn veterans<'a>(staff: &'a [Employee], dept: &str) -> Vec<&'a str> { staff.iter().filter(|e| e.years >= 5).map(|e| e.name.as_str()).collect() }
+          fn main() {}
+
+  - id: rs-custom-iterators
+    kind: lesson
+    title: Implementing Iterator, and lifetimes
+    objective: Make your own types iterable, and annotate lifetimes when returning references.
+    minutes: 16
+    body: |
+      Implement the `Iterator` trait by defining `next`, and every adapter and consumer comes for free:
+
+      ```rust
+      struct Countdown { n: u32 }
+
+      impl Iterator for Countdown {
+          type Item = u32;
+          fn next(&mut self) -> Option<u32> {
+              if self.n == 0 { return None; }
+              self.n -= 1;
+              Some(self.n + 1)
+          }
+      }
+
+      let v: Vec<u32> = Countdown { n: 3 }.collect();      // [3, 2, 1]
+      Countdown { n: 10 }.filter(|x| x % 2 == 0).sum::<u32>();
+      ```
+
+      Iterators can be infinite — just stop with `take`, `take_while` or `find`. `std::iter::successors` and `std::iter::from_fn` build iterators from closures.
+
+      **Lifetimes**: when a function returns a reference, Rust must know which input it borrows from, so it can make sure the result doesn't outlive the data:
+
+      ```rust
+      fn longest<'a>(a: &'a str, b: &'a str) -> &'a str {
+          if a.len() >= b.len() { a } else { b }
+      }
+      ```
+
+      `'a` says "the returned reference lives as long as both inputs". With a single reference input, Rust works it out by itself (*lifetime elision*). Structs that hold references need annotations too: `struct Parser<'a> { input: &'a str }`.
+    example:
+      code: |
+        struct Fibonacci {
+            a: u64,
+            b: u64,
+        }
+
+        impl Iterator for Fibonacci {
+            type Item = u64;
+            fn next(&mut self) -> Option<u64> {
+                let value = self.a;
+                self.a = self.b;
+                self.b += value;
+                Some(value)
+            }
+        }
+
+        struct Words<'a> {
+            rest: &'a str,
+        }
+
+        impl<'a> Iterator for Words<'a> {
+            type Item = &'a str;
+            fn next(&mut self) -> Option<&'a str> {
+                let trimmed = self.rest.trim_start();
+                if trimmed.is_empty() {
+                    return None;
+                }
+                let end = trimmed.find(' ').unwrap_or(trimmed.len());
+                let (word, rest) = trimmed.split_at(end);
+                self.rest = rest;
+                Some(word)
+            }
+        }
+
+        fn main() {
+            let fib: Vec<u64> = Fibonacci { a: 0, b: 1 }.take(10).collect();
+            println!("{:?}", fib);
+            let first_big = Fibonacci { a: 0, b: 1 }.find(|&n| n > 1000);
+            println!("{:?}", first_big);
+            let even_sum: u64 = Fibonacci { a: 0, b: 1 }.take_while(|&n| n < 100).filter(|n| n % 2 == 0).sum();
+            println!("{even_sum}");
+            let text = String::from("  lifetimes keep   references valid ");
+            let words: Vec<&str> = Words { rest: &text }.collect();
+            println!("{:?}", words);
+            let powers: Vec<u32> = std::iter::successors(Some(1u32), |&x| x.checked_mul(10)).take(5).collect();
+            println!("{:?}", powers);
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `struct Collatz { n: u64, done: bool }` with `fn collatz(start: u64) -> Collatz` and an `Iterator` impl that yields `start`, then each next value, ending with 1 (so `collatz(6)` yields 6, 3, 10, 5, 16, 8, 4, 2, 1)
+        - `struct Primes { current: u64 }` — an infinite iterator of primes, with `fn primes() -> Primes`
+        - `fn first_word<'a>(text: &'a str) -> &'a str` and `fn longer_line<'a>(a: &'a str, b: &'a str) -> &'a str` (first one wins ties)
+      starter: |
+        // Your code here
+
+        fn main() {
+        }
+      checks:
+        - type: test
+          name: Custom iterators
+          code: |
+            verify(collatz(6).collect::<Vec<_>>() == vec![6, 3, 10, 5, 16, 8, 4, 2, 1], "collatz(6)");
+            verify(collatz(1).collect::<Vec<_>>() == vec![1] && collatz(27).count() == 112 && collatz(27).max() == Some(9232), "collatz(1) and collatz(27)");
+            verify(primes().take(8).collect::<Vec<_>>() == vec![2, 3, 5, 7, 11, 13, 17, 19], "first 8 primes");
+            verify(primes().skip_while(|&p| p < 100).next() == Some(101), "first prime above 100");
+        - type: test
+          name: Lifetimes
+          code: |
+            let s = String::from("  hello brave world");
+            verify(first_word(&s) == "hello" && first_word("") == "", "first_word");
+            verify(longer_line("abc", "de") == "abc" && longer_line("ab", "cd") == "ab" && longer_line("a", "xyz") == "xyz", "longer_line");
+      hints:
+        - "Collatz next: `if self.done { return None; } let v = self.n; if v == 1 { self.done = true; } else { self.n = if v % 2 == 0 { v / 2 } else { 3 * v + 1 }; } Some(v)`"
+        - "Primes next: loop from `self.current` upwards until you find a prime, store the following number in `self.current`, and return `Some(p)`."
+      solution: |
+        struct Collatz {
+            n: u64,
+            done: bool,
+        }
+
+        fn collatz(start: u64) -> Collatz {
+            Collatz { n: start, done: false }
+        }
+
+        impl Iterator for Collatz {
+            type Item = u64;
+            fn next(&mut self) -> Option<u64> {
+                if self.done {
+                    return None;
+                }
+                let value = self.n;
+                if value == 1 {
+                    self.done = true;
+                } else {
+                    self.n = if value % 2 == 0 { value / 2 } else { 3 * value + 1 };
+                }
+                Some(value)
+            }
+        }
+
+        struct Primes {
+            current: u64,
+        }
+
+        fn primes() -> Primes {
+            Primes { current: 2 }
+        }
+
+        fn is_prime(n: u64) -> bool {
+            n >= 2 && (2..).take_while(|d| d * d <= n).all(|d| n % d != 0)
+        }
+
+        impl Iterator for Primes {
+            type Item = u64;
+            fn next(&mut self) -> Option<u64> {
+                let mut candidate = self.current;
+                while !is_prime(candidate) {
+                    candidate += 1;
+                }
+                self.current = candidate + 1;
+                Some(candidate)
+            }
+        }
+
+        fn first_word<'a>(text: &'a str) -> &'a str {
+            text.split_whitespace().next().unwrap_or("")
+        }
+
+        fn longer_line<'a>(a: &'a str, b: &'a str) -> &'a str {
+            if b.len() > a.len() { b } else { a }
+        }
+
+        fn main() {
+            println!("{:?}", collatz(3).collect::<Vec<_>>());
+        }
+      wrong:
+        - |
+          struct Collatz { n: u64, done: bool }
+          fn collatz(start: u64) -> Collatz { Collatz { n: start, done: false } }
+          impl Iterator for Collatz {
+              type Item = u64;
+              fn next(&mut self) -> Option<u64> {
+                  if self.n == 1 { return None; }
+                  self.n = if self.n % 2 == 0 { self.n / 2 } else { 3 * self.n + 1 };
+                  Some(self.n)
+              }
+          }
+          struct Primes { current: u64 }
+          fn primes() -> Primes { Primes { current: 1 } }
+          impl Iterator for Primes { type Item = u64; fn next(&mut self) -> Option<u64> { self.current += 2; Some(self.current) } }
+          fn first_word<'a>(text: &'a str) -> &'a str { text }
+          fn longer_line<'a>(a: &'a str, b: &'a str) -> &'a str { if b.len() >= a.len() { b } else { a } }
+          fn main() {}
+
+  - id: rs-predict-iterators
+    kind: predict
+    title: "Predict: iterator chains"
+    objective: Trace laziness and iterator adapters.
+    minutes: 7
+    body: Predict each line of output.
+    predict:
+      code: |
+        fn main() {
+            let v = vec![3, 1, 4, 1, 5, 9, 2, 6];
+            let evens: Vec<i32> = v.iter().filter(|&&x| x % 2 == 0).cloned().collect();
+            println!("{:?}", evens);
+            println!("{}", v.iter().map(|x| x * 10).take(3).sum::<i32>());
+            println!("{:?}", v.iter().position(|&x| x == 5));
+            println!("{:?}", v.iter().skip(2).step_by(3).collect::<Vec<_>>());
+            println!("{}", v.iter().any(|&x| x > 8));
+            let pairs: Vec<(usize, char)> = "abc".chars().enumerate().collect();
+            println!("{:?}", pairs);
+            println!("{:?}", v.windows(2).filter(|w| w[1] > w[0]).count());
+            let mut calls = 0;
+            let first = v.iter().map(|x| { calls += 1; x * 2 }).find(|x| *x > 5);
+            println!("{:?} after {calls} calls", first);
+        }
+      explain: |
+        - **[4, 2, 6]**.
+        - 30 + 10 + 40 = **80**.
+        - 5 is at index **Some(4)**.
+        - Skip 3 and 1, then every third: 4, 9 → **[4, 9]**.
+        - 9 is greater than 8: **true**.
+        - **[(0, 'a'), (1, 'b'), (2, 'c')]**.
+        - Neighbouring pairs that increase: (1,4), (1,5), (5,9), (2,6) → **4**.
+        - Iterators are lazy: `map` runs only until `find` succeeds — 3→6 on the first call: **Some(6) after 1 calls**.
+
+  - id: rs-quiz-iterators
+    kind: quiz
+    title: "Quiz: closures, iterators and lifetimes"
+    objective: Check your understanding of iterators and lifetimes.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "When do iterator adapters like map and filter run?"
+        choices: ["Immediately", "Only when a consumer like collect or sum pulls values", "In parallel", "At compile time"]
+        answer: 1
+        explain: "Iterators are lazy."
+      - q: "What must you implement to make a type an Iterator?"
+        choices: ["iter()", "next()", "collect()", "into_iter()"]
+        answer: 1
+        explain: "Plus the associated type Item."
+      - q: "What does `move` before a closure do?"
+        choices: ["Makes it faster", "Makes the closure take ownership of the variables it captures", "Moves it to another thread", "Nothing"]
+        answer: 1
+        explain: "Needed when the closure outlives the current scope, e.g. in threads."
+      - q: "What does a lifetime annotation like 'a describe?"
+        choices: ["How long a function runs", "How long a reference stays valid relative to other references", "Memory size", "A thread"]
+        answer: 1
+        explain: "It doesn't change how long anything lives — it describes relationships."
+      - q: "What does collecting into Result<Vec<T>, E> do?"
+        choices: ["Ignores errors", "Returns Ok(vec) if all items are Ok, or the first Err", "Panics on errors", "Collects only errors"]
+        answer: 1
+        explain: "A neat way to validate a whole list."
