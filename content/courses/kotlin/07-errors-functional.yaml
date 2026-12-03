@@ -1,0 +1,406 @@
+id: kotlin-errors
+title: Errors, scope functions and sequences
+level: advanced
+summary: Exceptions and custom exception types, runCatching and Result, the scope functions let, apply, also, run and with, and lazy sequences.
+lessons:
+  - id: kt-exceptions
+    kind: lesson
+    title: Exceptions and Result
+    objective: Throw and catch exceptions, define your own, and use runCatching and Result.
+    minutes: 15
+    body: |
+      ```kotlin
+      try {
+          val n = text.toInt()
+          println(100 / n)
+      } catch (e: NumberFormatException) {
+          println("not a number")
+      } catch (e: ArithmeticException) {
+          println("can't divide by zero")
+      } finally {
+          println("done")
+      }
+      ```
+
+      In Kotlin `try` is an **expression**: `val n = try { text.toInt() } catch (e: NumberFormatException) { 0 }`.
+
+      Kotlin has **no checked exceptions** — the compiler never forces you to catch. Define your own by extending `Exception`:
+
+      ```kotlin
+      class InsufficientFunds(val shortBy: Double) : Exception("short by %.2f".format(shortBy))
+      ```
+
+      `throw` is an expression too: `val user = find(id) ?: throw NoSuchElementException("no user $id")`.
+
+      **`runCatching`** wraps a computation in a `Result`, which is either a success or a failure:
+
+      ```kotlin
+      val r: Result<Int> = runCatching { text.toInt() }
+      r.getOrNull(); r.getOrDefault(0); r.isSuccess
+      r.map { it * 2 }.getOrElse { -1 }
+      r.onFailure { println("failed: ${it.message}") }
+      ```
+
+      Use exceptions for unexpected problems and `Result`/nullable types for expected failures.
+    example:
+      code: |
+        class ValidationException(message: String) : Exception(message)
+
+        fun parseAge(text: String): Int {
+            val age = text.trim().toIntOrNull() ?: throw ValidationException("not a number: '$text'")
+            if (age !in 0..150) throw ValidationException("out of range: $age")
+            return age
+        }
+
+        fun main() {
+            for (input in listOf("42", "abc", "-5")) {
+                val message = try {
+                    "ok: ${parseAge(input)}"
+                } catch (e: ValidationException) {
+                    "rejected: ${e.message}"
+                }
+                println(message)
+            }
+            val results = listOf("1", "2", "x").map { runCatching { parseAge(it) } }
+            println(results.count { it.isSuccess })
+            println(results.mapNotNull { it.getOrNull() }.sum())
+            println(results.last().exceptionOrNull()?.message)
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `class InsufficientFundsException(val shortBy: Double) : Exception(...)` with the message `short by X` (two decimals)
+        - `class Wallet` with a private balance, `fun deposit(amount: Double)` (`require` > 0), `val balance`, and `fun pay(amount: Double)` that throws `InsufficientFundsException` when there isn't enough
+        - `fun tryPay(w: Wallet, amount: Double): Result<Double>` — wraps `pay` with `runCatching` and returns the new balance on success
+        - `fun summary(r: Result<Double>): String` — `paid, balance X` or `declined: MESSAGE` (amounts with two decimals)
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Wallet
+          code: |
+            val w = Wallet()
+            w.deposit(20.0)
+            w.pay(5.0)
+            verify(w.balance == 15.0, "balance 15")
+            try {
+                w.pay(20.0)
+                verify(false, "paying too much should throw")
+            } catch (e: InsufficientFundsException) {
+                verify(e.shortBy == 5.0 && e.message == "short by 5.00" && w.balance == 15.0, "short by 5.00, balance unchanged")
+            }
+        - type: test
+          name: Result handling
+          code: |
+            val w = Wallet()
+            w.deposit(10.0)
+            verify(summary(tryPay(w, 4.0)) == "paid, balance 6.00", "success summary")
+            verify(summary(tryPay(w, 7.5)) == "declined: short by 1.50", "failure summary: ${summary(tryPay(w, 7.5))}")
+            verify(tryPay(w, 100.0).isFailure, "a failure is a failed Result")
+      hints:
+        - "`class InsufficientFundsException(val shortBy: Double) : Exception(\"short by %.2f\".format(shortBy))`"
+        - "summary: `r.fold(onSuccess = { \"paid, balance %.2f\".format(it) }, onFailure = { \"declined: ${it.message}\" })`"
+      solution: |
+        class InsufficientFundsException(val shortBy: Double) : Exception("short by %.2f".format(shortBy))
+
+        class Wallet {
+            var balance = 0.0
+                private set
+
+            fun deposit(amount: Double) {
+                require(amount > 0) { "amount must be positive" }
+                balance += amount
+            }
+
+            fun pay(amount: Double) {
+                if (amount > balance) throw InsufficientFundsException(amount - balance)
+                balance -= amount
+            }
+        }
+
+        fun tryPay(w: Wallet, amount: Double): Result<Double> = runCatching {
+            w.pay(amount)
+            w.balance
+        }
+
+        fun summary(r: Result<Double>): String = r.fold(
+            onSuccess = { "paid, balance %.2f".format(it) },
+            onFailure = { "declined: ${it.message}" }
+        )
+
+        fun main() {
+            val w = Wallet()
+            w.deposit(5.0)
+            println(summary(tryPay(w, 9.0)))
+        }
+      wrong:
+        - |
+          class InsufficientFundsException(val shortBy: Double) : Exception("insufficient funds")
+          class Wallet {
+              var balance = 0.0
+              fun deposit(amount: Double) { balance += amount }
+              fun pay(amount: Double) { balance -= amount; if (balance < 0) throw InsufficientFundsException(-balance) }
+          }
+          fun tryPay(w: Wallet, amount: Double): Result<Double> = runCatching { w.pay(amount); w.balance }
+          fun summary(r: Result<Double>) = if (r.isSuccess) "paid" else "declined"
+          fun main() {}
+
+  - id: kt-scope-functions
+    kind: lesson
+    title: Scope functions
+    objective: Write concise code with let, apply, also, run and with.
+    minutes: 13
+    body: |
+      Scope functions run a block in the context of an object. They differ in **how you refer to the object** (`it` or `this`) and **what they return**:
+
+      | Function | Object is | Returns | Typical use |
+      |---|---|---|---|
+      | `let` | `it` | the block's result | work with a nullable value: `x?.let { ... }` |
+      | `apply` | `this` | the object | configure a new object |
+      | `also` | `it` | the object | side effects, like logging |
+      | `run` | `this` | the block's result | compute something from an object |
+      | `with(x)` | `this` | the block's result | several calls on one object |
+
+      ```kotlin
+      val user = User().apply {
+          name = "Ada"
+          email = "ada@math.org"
+      }
+
+      val length = text?.let { it.trim().length } ?: 0
+
+      val list = mutableListOf(1, 2).also { println("created $it") }
+
+      val report = with(stats) { "min $min, max $max, mean $mean" }
+      ```
+
+      Don't over-nest them — readable code beats clever code.
+    example:
+      code: |
+        class Request {
+            var url = ""
+            var method = "GET"
+            val headers = mutableMapOf<String, String>()
+        }
+
+        fun main() {
+            val req = Request().apply {
+                url = "https://example.com/api"
+                method = "POST"
+                headers["Accept"] = "application/json"
+            }
+            println("${req.method} ${req.url} ${req.headers}")
+
+            val input: String? = "  42  "
+            val doubled = input?.trim()?.toIntOrNull()?.let { it * 2 } ?: 0
+            println(doubled)
+
+            val numbers = mutableListOf(3, 1, 2).also { println("before: $it") }.apply { sort() }
+            println("after: $numbers")
+
+            val summary = with(numbers) { "size $size, first ${first()}, sum ${sum()}" }
+            println(summary)
+        }
+    exercise:
+      prompt: |
+        Given:
+
+        ```kotlin
+        class Report {
+            var title = ""
+            val lines = mutableListOf<String>()
+            var footer: String? = null
+        }
+        ```
+
+        write:
+
+        - `fun buildReport(title: String, items: Map<String, Int>): Report` — uses `apply` to set the title, add a line `NAME: QTY` per item (sorted by name), and set the footer to `N items` (the number of entries)
+        - `fun render(r: Report): String` — uses `buildString` (or `with`): the title, then each line indented by two spaces, then the footer if present — joined with newlines
+        - `fun footerLength(r: Report?): Int` — uses `?.let`; 0 if there's no report or footer
+      starter: |
+        class Report {
+            var title = ""
+            val lines = mutableListOf<String>()
+            var footer: String? = null
+        }
+
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Building and rendering
+          code: |
+            val r = buildReport("Stock", mapOf("pears" to 4, "apples" to 10))
+            verify(r.title == "Stock" && r.lines == listOf("apples: 10", "pears: 4") && r.footer == "2 items", "report fields")
+            verify(render(r) == "Stock\n  apples: 10\n  pears: 4\n2 items", "rendered: ${render(r)}")
+            verify(render(Report().apply { title = "Empty" }) == "Empty", "no lines and no footer")
+            verify(footerLength(r) == 7 && footerLength(null) == 0 && footerLength(Report()) == 0, "footerLength")
+        - { type: source, name: Uses apply, pattern: "\\.apply\\s*\\{", message: "Build the report with apply { }." }
+      hints:
+        - "`return Report().apply { this.title = title; for ((k, v) in items.toSortedMap()) lines += \"$k: $v\"; footer = \"${items.size} items\" }` — note `this.title = title`, because the parameter has the same name."
+        - "`fun footerLength(r: Report?) = r?.footer?.let { it.length } ?: 0`"
+      solution: |
+        class Report {
+            var title = ""
+            val lines = mutableListOf<String>()
+            var footer: String? = null
+        }
+
+        fun buildReport(title: String, items: Map<String, Int>): Report = Report().apply {
+            this.title = title
+            for ((name, qty) in items.toSortedMap()) lines += "$name: $qty"
+            footer = "${items.size} items"
+        }
+
+        fun render(r: Report): String = buildString {
+            append(r.title)
+            for (line in r.lines) append("\n  ").append(line)
+            r.footer?.let { append("\n").append(it) }
+        }
+
+        fun footerLength(r: Report?): Int = r?.footer?.let { it.length } ?: 0
+
+        fun main() {
+            println(render(buildReport("Demo", mapOf("x" to 1))))
+        }
+      wrong:
+        - |
+          class Report {
+              var title = ""
+              val lines = mutableListOf<String>()
+              var footer: String? = null
+          }
+          fun buildReport(title: String, items: Map<String, Int>): Report = Report().apply {
+              title = title
+              for ((n, q) in items) lines += "$n: $q"
+          }
+          fun render(r: Report): String = r.title + "\n" + r.lines.joinToString("\n") + "\n" + r.footer
+          fun footerLength(r: Report?): Int = r?.footer?.length!!
+          fun main() {}
+
+  - id: kt-sequences
+    kind: lesson
+    title: Sequences
+    objective: Process data lazily with sequences, including infinite ones.
+    minutes: 12
+    body: |
+      Collection operations are **eager**: each step builds a whole new list. A **sequence** is **lazy** — each element flows through the whole pipeline one at a time, and work stops as soon as the result is known:
+
+      ```kotlin
+      val firstBig = (1..1_000_000).asSequence()
+          .map { it * it }
+          .filter { it > 1000 }
+          .first()                // only computes until it finds one
+      ```
+
+      Sequences can be **infinite**:
+
+      ```kotlin
+      val powersOf2 = generateSequence(1) { it * 2 }          // 1, 2, 4, 8, ...
+      powersOf2.take(10).toList()
+
+      val fib = sequence {
+          var a = 0; var b = 1
+          while (true) { yield(a); val t = a + b; a = b; b = t }
+      }
+      ```
+
+      Nothing happens until a **terminal** operation (`toList`, `first`, `sum`, `count`, `forEach`…).
+
+      Use sequences for long pipelines over large or infinite data; for small lists, plain collection operations are simpler and just as fast.
+    example:
+      code: |
+        fun main() {
+            var mapped = 0
+            val result = (1..10).asSequence()
+                .map { mapped++; it * 3 }
+                .filter { it % 2 == 0 }
+                .first()
+            println("result $result after mapping $mapped items")
+
+            val collatz = generateSequence(27) { n -> if (n == 1) null else if (n % 2 == 0) n / 2 else 3 * n + 1 }
+            println("27 reaches 1 in ${collatz.count() - 1} steps, peak ${collatz.max()}")
+
+            val primes = generateSequence(2) { it + 1 }.filter { n -> (2 until n).none { n % it == 0 } }
+            println(primes.take(10).toList())
+        }
+    exercise:
+      prompt: |
+        Write using sequences:
+
+        - `fun fibonacci(): Sequence<Long>` — 0, 1, 1, 2, 3, 5, … (infinite)
+        - `fun firstFibAbove(limit: Long): Long` — the first Fibonacci number greater than `limit`
+        - `fun triangleNumbers(): Sequence<Int>` — 1, 3, 6, 10, … (n-th is 1 + 2 + … + n)
+        - `fun digitsSum(n: Int): Int` — the sum of the digits using `generateSequence(n) { it / 10 }` (stop when it reaches 0)
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Sequences
+          code: |
+            verify(fibonacci().take(10).toList() == listOf(0L, 1L, 1L, 2L, 3L, 5L, 8L, 13L, 21L, 34L), "first ten Fibonacci numbers")
+            verify(firstFibAbove(1000) == 1597L && firstFibAbove(1_000_000_000_000L) == 1548008755920L, "firstFibAbove")
+            verify(triangleNumbers().take(5).toList() == listOf(1, 3, 6, 10, 15), "triangle numbers")
+            verify(digitsSum(9045) == 18 && digitsSum(0) == 0, "digitsSum")
+        - { type: source, name: Uses sequences, pattern: "sequence\\s*\\{|generateSequence", message: "Build these with sequence { } or generateSequence." }
+      hints:
+        - "fibonacci: `generateSequence(0L to 1L) { (a, b) -> b to a + b }.map { it.first }`"
+        - "digitsSum: `generateSequence(n) { it / 10 }.takeWhile { it > 0 }.sumOf { it % 10 }`"
+      solution: |
+        fun fibonacci(): Sequence<Long> = generateSequence(0L to 1L) { (a, b) -> b to a + b }.map { it.first }
+
+        fun firstFibAbove(limit: Long): Long = fibonacci().first { it > limit }
+
+        fun triangleNumbers(): Sequence<Int> = sequence {
+            var total = 0
+            var n = 1
+            while (true) {
+                total += n++
+                yield(total)
+            }
+        }
+
+        fun digitsSum(n: Int): Int = generateSequence(n) { it / 10 }.takeWhile { it > 0 }.sumOf { it % 10 }
+
+        fun main() {
+            println(fibonacci().take(5).toList())
+        }
+      wrong:
+        - |
+          fun fibonacci(): Sequence<Long> = generateSequence(1L) { it * 2 }
+          fun firstFibAbove(limit: Long): Long = fibonacci().first { it >= limit }
+          fun triangleNumbers(): Sequence<Int> = generateSequence(1) { it + 2 }
+          fun digitsSum(n: Int): Int = generateSequence(n) { it / 10 }.take(3).sumOf { it % 10 }
+          fun main() {}
+
+  - id: kt-quiz-errors
+    kind: quiz
+    title: "Quiz: errors and functional tools"
+    objective: Check your understanding of exceptions, scope functions and sequences.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Does Kotlin have checked exceptions?"
+        choices: ["Yes, like Java", "No — the compiler never forces you to catch", "Only for IOException", "Only in main"]
+        answer: 1
+        explain: "You choose where to handle exceptions."
+      - q: "What does `runCatching { ... }` return?"
+        choices: ["The value or null", "A Result holding the value or the exception", "Unit", "It rethrows"]
+        answer: 1
+        explain: "Use getOrNull, getOrElse, fold, onFailure..."
+      - q: "Which scope function returns the object itself and uses `this`?"
+        choices: ["let", "apply", "run", "also"]
+        answer: 1
+        explain: "apply is ideal for configuring new objects."
+      - q: "What's the main benefit of a sequence?"
+        choices: ["It's always faster", "Lazy evaluation — elements are processed one at a time and work can stop early", "It sorts automatically", "It's thread-safe"]
+        answer: 1
+        explain: "That also makes infinite sequences possible."
+      - q: "What is `val x = try { s.toInt() } catch (e: Exception) { 0 }`?"
+        choices: ["A compile error", "Valid — try is an expression", "Always 0", "A warning"]
+        answer: 1
+        explain: "The value of the last expression in the branch that ran is used."

@@ -1,0 +1,233 @@
+id: kotlin-files
+title: Files and text processing
+level: advanced
+summary: Reading and writing files with java.io.File and use, regular expressions, and parsing structured text.
+lessons:
+  - id: kt-file-io
+    kind: lesson
+    title: Reading and writing files
+    objective: Read and write text files with Kotlin's File extensions.
+    minutes: 14
+    body: |
+      Kotlin adds handy extension functions to `java.io.File`:
+
+      ```kotlin
+      import java.io.File
+
+      val f = File("notes.txt")
+      f.writeText("first line\n")          // creates or replaces
+      f.appendText("second line\n")
+      val all = f.readText()
+      val lines = f.readLines()            // List<String>
+      f.exists(); f.length(); f.delete()
+      f.forEachLine { println(it) }
+      ```
+
+      For big files, process lines lazily and make sure the file is closed — `useLines` does both:
+
+      ```kotlin
+      val errors = File("app.log").useLines { lines -> lines.count { "ERROR" in it } }
+      ```
+
+      `use { }` closes any `Closeable` when the block ends, even on exceptions — Kotlin's version of try-with-resources:
+
+      ```kotlin
+      File("out.txt").bufferedWriter().use { w -> w.write("hello"); w.newLine() }
+      ```
+
+      Reading a missing file throws `FileNotFoundException` (a `java.io.IOException`). In CODERA your program runs in its own temporary folder.
+    example:
+      code: |
+        import java.io.File
+
+        fun main() {
+            val csv = File("scores.csv")
+            csv.writeText("name,score\nada,91\nbo,45\n")
+            csv.appendText("cy,67\n")
+
+            val avg = csv.useLines { lines ->
+                lines.drop(1).filter { it.isNotBlank() }.map { it.split(",")[1].toInt() }.average()
+            }
+            println("average %.2f".format(avg))
+            println("${csv.readLines().size} lines, ${csv.length()} bytes")
+
+            File("report.txt").bufferedWriter().use { out ->
+                csv.readLines().drop(1).forEach { out.write(it.uppercase()); out.newLine() }
+            }
+            println(File("report.txt").readText().trim())
+
+            val missing = runCatching { File("missing.txt").readText() }
+            println("missing file failed: ${missing.isFailure}")
+        }
+    exercise:
+      prompt: |
+        Write (add `import java.io.File` at the top):
+
+        - `fun appendLine(path: String, line: String)` — appends the line plus `\n`
+        - `fun readNonEmptyLines(path: String): List<String>` — trimmed, non-blank lines; a missing file gives an empty list
+        - `fun countMatches(path: String, word: String): Int` — lines containing `word` (ignoring case), using `useLines`
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Files
+          code: |
+            java.io.File("todo.txt").delete()
+            appendLine("todo.txt", "Buy milk")
+            appendLine("todo.txt", "  ")
+            appendLine("todo.txt", "Call MUM about milk")
+            verify(java.io.File("todo.txt").readText() == "Buy milk\n  \nCall MUM about milk\n", "file content")
+            verify(readNonEmptyLines("todo.txt") == listOf("Buy milk", "Call MUM about milk"), "non-empty lines")
+            verify(countMatches("todo.txt", "MILK") == 2 && countMatches("todo.txt", "mum") == 1, "case-insensitive counts")
+            verify(readNonEmptyLines("nope.txt").isEmpty(), "missing file gives an empty list")
+        - { type: source, name: Uses useLines, pattern: "useLines", message: "Count with File(path).useLines { ... }." }
+      hints:
+        - "`fun appendLine(path: String, line: String) = File(path).appendText(line + \"\\n\")`"
+        - "readNonEmptyLines: `val f = File(path); if (!f.exists()) return emptyList(); return f.readLines().map { it.trim() }.filter { it.isNotEmpty() }`"
+      solution: |
+        import java.io.File
+
+        fun appendLine(path: String, line: String) {
+            File(path).appendText(line + "\n")
+        }
+
+        fun readNonEmptyLines(path: String): List<String> {
+            val f = File(path)
+            if (!f.exists()) return emptyList()
+            return f.readLines().map { it.trim() }.filter { it.isNotEmpty() }
+        }
+
+        fun countMatches(path: String, word: String): Int =
+            File(path).useLines { lines -> lines.count { it.contains(word, ignoreCase = true) } }
+
+        fun main() {
+            appendLine("demo.txt", "hello")
+            println(readNonEmptyLines("demo.txt"))
+        }
+      wrong:
+        - |
+          import java.io.File
+
+          fun appendLine(path: String, line: String) = File(path).writeText(line + "\n")
+          fun readNonEmptyLines(path: String): List<String> = File(path).readLines()
+          fun countMatches(path: String, word: String): Int = File(path).useLines { l -> l.count { word in it } }
+          fun main() {}
+
+  - id: kt-regex
+    kind: lesson
+    title: Regular expressions and parsing
+    objective: Match, extract and replace text with Regex.
+    minutes: 14
+    body: |
+      `Regex` finds patterns in text:
+
+      ```kotlin
+      val date = Regex("""(\d{4})-(\d{2})-(\d{2})""")      // raw string: no double escaping
+      date.matches("2024-05-01")                            // whole string matches?
+      date.containsMatchIn("due 2024-05-01!")
+      val m = date.find("due 2024-05-01")                   // MatchResult?
+      m?.groupValues                                        // [2024-05-01, 2024, 05, 01]
+      val (y, mo, d) = m!!.destructured
+      date.findAll(text).map { it.value }.toList()
+      text.replace(Regex("""\s+"""), " ")                   // collapse whitespace
+      text.split(Regex("""[,;]\s*"""))
+      ```
+
+      Common pieces: `\d` digit, `\w` word character, `\s` whitespace, `.` any character, `+` one or more, `*` zero or more, `?` optional, `{n,m}` repeats, `[abc]` a set, `^`/`$` start/end, `( )` a group, `(?<name> )` a named group.
+
+      Write regex patterns in **raw strings** (`"""..."""`) so backslashes don't need doubling.
+    example:
+      code: |
+        fun main() {
+            val log = """
+                2024-05-01 10:15:02 ERROR db timeout after 30s
+                2024-05-01 10:15:09 INFO request ok
+                2024-05-02 08:01:44 ERROR disk full
+            """.trimIndent()
+
+            val line = Regex("""(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}):\d{2} (\w+) (.*)""")
+            for (match in line.findAll(log)) {
+                val (date, time, level, message) = match.destructured
+                if (level == "ERROR") println("$date $time -> $message")
+            }
+            val emails = Regex("""[\w.]+@[\w.]+\.\w+""").findAll("mail ada@math.org or bo@x.co.uk").map { it.value }.toList()
+            println(emails)
+            println("too    many   spaces".replace(Regex("""\s+"""), " "))
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `fun isValidPostcode(s: String): Boolean` — UK-style simplified: 1–2 letters, 1–2 digits, optionally a letter, a space, a digit and two letters (e.g. `SW1A 1AA`, `M1 1AE`, `B33 8TH`), case-insensitive
+        - `fun extractHashtags(text: String): List<String>` — words starting with `#` (letters, digits, underscores), lower-cased, without duplicates, in order of first appearance
+        - `fun parseDuration(s: String): Int?` — `"1h 30m"`, `"45m"`, `"2h"`, `"1h 5m 10s"` → total seconds; `null` if the text doesn't match `(Nh)? (Nm)? (Ns)?` with at least one part
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Postcodes and hashtags
+          code: |
+            verify(isValidPostcode("SW1A 1AA") && isValidPostcode("m1 1ae") && isValidPostcode("B33 8TH"), "valid postcodes")
+            verify(!isValidPostcode("12345") && !isValidPostcode("SW1A1AA") && !isValidPostcode("ABC 1AA"), "invalid postcodes")
+            verify(extractHashtags("Loving #Kotlin and #regex! #kotlin #code_2024") == listOf("#kotlin", "#regex", "#code_2024"), "hashtags: ${extractHashtags("Loving #Kotlin and #regex! #kotlin #code_2024")}")
+        - type: test
+          name: parseDuration
+          code: |
+            verify(parseDuration("1h 30m") == 5400 && parseDuration("45m") == 2700 && parseDuration("1h 5m 10s") == 3910, "durations")
+            verify(parseDuration("") == null && parseDuration("ten minutes") == null && parseDuration("5x") == null, "invalid durations give null")
+      hints:
+        - "Postcode: `Regex(\"\"\"[A-Z]{1,2}\\d{1,2}[A-Z]? \\d[A-Z]{2}\"\"\", RegexOption.IGNORE_CASE).matches(s)`"
+        - "Duration: `Regex(\"\"\"(?:(\\d+)h)?\\s*(?:(\\d+)m)?\\s*(?:(\\d+)s)?\"\"\")` — then check `matchEntire`, and that the string isn't blank; empty groups are \"\"."
+      solution: |
+        fun isValidPostcode(s: String): Boolean =
+            Regex("""[A-Z]{1,2}\d{1,2}[A-Z]? \d[A-Z]{2}""", RegexOption.IGNORE_CASE).matches(s.trim())
+
+        fun extractHashtags(text: String): List<String> =
+            Regex("""#\w+""").findAll(text).map { it.value.lowercase() }.distinct().toList()
+
+        fun parseDuration(s: String): Int? {
+            val text = s.trim()
+            if (text.isEmpty()) return null
+            val m = Regex("""(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?""").matchEntire(text) ?: return null
+            val (h, mins, secs) = m.destructured
+            return (h.toIntOrNull() ?: 0) * 3600 + (mins.toIntOrNull() ?: 0) * 60 + (secs.toIntOrNull() ?: 0)
+        }
+
+        fun main() {
+            println(parseDuration("2h 15m"))
+        }
+      wrong:
+        - |
+          fun isValidPostcode(s: String): Boolean = s.contains(" ")
+          fun extractHashtags(text: String): List<String> = text.split(" ").filter { it.startsWith("#") }
+          fun parseDuration(s: String): Int? {
+              val m = Regex("""(\d+)h""").find(s) ?: return null
+              return m.groupValues[1].toInt() * 3600
+          }
+          fun main() {}
+
+  - id: kt-quiz-files
+    kind: quiz
+    title: "Quiz: files and text"
+    objective: Check your understanding of files and regular expressions.
+    minutes: 4
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `use { }` guarantee?"
+        choices: ["The file is read fully", "The resource is closed when the block ends, even after an exception", "The file exists", "Thread safety"]
+        answer: 1
+        explain: "useLines does the same for line sequences."
+      - q: "Why write regexes in raw strings (\"\"\"...\"\"\")?"
+        choices: ["They're faster", "Backslashes don't need escaping", "They ignore case", "Required by Regex"]
+        answer: 1
+        explain: "\\d in a raw string is just \\d."
+      - q: "What does `writeText` do if the file exists?"
+        choices: ["Appends", "Replaces its contents", "Throws", "Nothing"]
+        answer: 1
+        explain: "Use appendText to add to the end."
+      - q: "What does `Regex(\"a+\").matches(\"aab\")` return?"
+        choices: ["true", "false", "\"aa\"", "null"]
+        answer: 1
+        explain: "matches checks the whole string; containsMatchIn would be true."

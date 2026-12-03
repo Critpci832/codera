@@ -1,0 +1,432 @@
+id: kotlin-oop
+title: Inheritance, interfaces, sealed classes and generics
+level: intermediate
+summary: open classes and overriding, abstract classes and interfaces, enums, sealed hierarchies with exhaustive when, and generic types.
+lessons:
+  - id: kt-inheritance
+    kind: lesson
+    title: Inheritance and interfaces
+    objective: Extend open classes, override members and implement interfaces.
+    minutes: 15
+    body: |
+      Kotlin classes are **final by default**. Mark a class (and each method) `open` to allow overriding:
+
+      ```kotlin
+      open class Animal(val name: String) {
+          open fun sound() = "..."
+          fun intro() = "$name says ${sound()}"
+      }
+
+      class Dog(name: String) : Animal(name) {      // call the parent constructor
+          override fun sound() = "Woof"
+      }
+      ```
+
+      **Abstract** classes can't be created directly and may have abstract members:
+
+      ```kotlin
+      abstract class Shape {
+          abstract val area: Double
+          fun describe() = "${this::class.simpleName} with area %.2f".format(area)
+      }
+      ```
+
+      **Interfaces** declare members (optionally with default implementations); a class can implement many:
+
+      ```kotlin
+      interface Drawable {
+          fun draw(): String
+          fun drawTwice() = draw() + draw()     // default implementation
+      }
+
+      class Circle(val r: Double) : Shape(), Drawable {
+          override val area get() = Math.PI * r * r
+          override fun draw() = "()"
+      }
+      ```
+
+      `super.method()` calls the parent's version. `is` checks a type (and smart-casts): `if (shape is Circle) println(shape.r)`.
+    example:
+      code: |
+        interface Payable {
+            fun monthlyPay(): Double
+        }
+
+        abstract class Employee(val name: String) : Payable {
+            override fun toString() = "%s: %.2f".format(name, monthlyPay())
+        }
+
+        open class Salaried(name: String, private val annual: Double) : Employee(name) {
+            override fun monthlyPay() = annual / 12
+        }
+
+        class Manager(name: String, annual: Double) : Salaried(name, annual) {
+            override fun monthlyPay() = super.monthlyPay() + 500
+        }
+
+        class Contractor(name: String, private val rate: Double, private val hours: Int) : Employee(name) {
+            override fun monthlyPay() = rate * hours
+        }
+
+        fun main() {
+            val staff: List<Employee> = listOf(Salaried("Ada", 60000.0), Manager("Bo", 72000.0), Contractor("Cy", 45.0, 80))
+            staff.forEach(::println)
+            println("Payroll: %.2f".format(staff.sumOf { it.monthlyPay() }))
+            println(staff.count { it is Salaried })
+        }
+    exercise:
+      prompt: |
+        Model accounts:
+
+        - `abstract class Account(val id: String)` with a protected `var balance: Double = 0.0`, a public read-only `val currentBalance get() = balance`, `fun deposit(amount: Double)`, and `abstract fun withdraw(amount: Double): Boolean`
+        - `open class Checking(id: String, val overdraft: Double = 0.0) : Account(id)` — may go negative down to `-overdraft`
+        - `class Savings(id: String) : Account(id)` — never negative, and at most 3 withdrawals
+        - `class PremiumChecking(id: String) : Checking(id, overdraft = 500.0)`
+        - `fun totalBalance(accounts: List<Account>): Double`
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Withdrawals
+          code: |
+            val c = Checking("c1", overdraft = 100.0)
+            c.deposit(50.0)
+            verify(c.withdraw(120.0) && c.currentBalance == -70.0, "checking can use the overdraft")
+            verify(!c.withdraw(40.0) && c.currentBalance == -70.0, "but not past it")
+            val s = Savings("s1")
+            s.deposit(100.0)
+            verify(!s.withdraw(150.0), "savings can't go negative")
+            repeat(3) { verify(s.withdraw(10.0), "the first three savings withdrawals work") }
+            verify(!s.withdraw(10.0) && s.currentBalance == 70.0, "the fourth is refused")
+        - type: test
+          name: Hierarchy
+          code: |
+            val p = PremiumChecking("p1")
+            verify(p is Checking && p.overdraft == 500.0 && p.withdraw(400.0), "premium has a 500 overdraft")
+            verify(totalBalance(listOf(p, Savings("x").apply { deposit(25.0) })) == -375.0, "total balance")
+      hints:
+        - "Checking.withdraw: `if (balance - amount < -overdraft) return false; balance -= amount; return true`"
+        - "Savings needs its own `private var withdrawals = 0`."
+      solution: |
+        abstract class Account(val id: String) {
+            protected var balance: Double = 0.0
+            val currentBalance get() = balance
+
+            fun deposit(amount: Double) {
+                require(amount > 0) { "amount must be positive" }
+                balance += amount
+            }
+
+            abstract fun withdraw(amount: Double): Boolean
+        }
+
+        open class Checking(id: String, val overdraft: Double = 0.0) : Account(id) {
+            override fun withdraw(amount: Double): Boolean {
+                if (amount <= 0 || balance - amount < -overdraft) return false
+                balance -= amount
+                return true
+            }
+        }
+
+        class Savings(id: String) : Account(id) {
+            private var withdrawals = 0
+
+            override fun withdraw(amount: Double): Boolean {
+                if (amount <= 0 || withdrawals >= 3 || amount > balance) return false
+                balance -= amount
+                withdrawals++
+                return true
+            }
+        }
+
+        class PremiumChecking(id: String) : Checking(id, overdraft = 500.0)
+
+        fun totalBalance(accounts: List<Account>): Double = accounts.sumOf { it.currentBalance }
+
+        fun main() {
+            val a = Checking("x")
+            a.deposit(10.0)
+            println(a.withdraw(20.0))
+        }
+      wrong:
+        - |
+          abstract class Account(val id: String) {
+              protected var balance = 0.0
+              val currentBalance get() = balance
+              fun deposit(amount: Double) { balance += amount }
+              abstract fun withdraw(amount: Double): Boolean
+          }
+          open class Checking(id: String, val overdraft: Double = 0.0) : Account(id) {
+              override fun withdraw(amount: Double): Boolean { balance -= amount; return true }
+          }
+          class Savings(id: String) : Account(id) {
+              override fun withdraw(amount: Double): Boolean { if (amount > balance) return false; balance -= amount; return true }
+          }
+          class PremiumChecking(id: String) : Checking(id, 500.0)
+          fun totalBalance(accounts: List<Account>) = 0.0
+          fun main() {}
+
+  - id: kt-sealed-enums
+    kind: lesson
+    title: Enums and sealed classes
+    objective: Model fixed choices with enums and closed hierarchies with sealed classes and exhaustive when.
+    minutes: 15
+    body: |
+      An **enum class** is a fixed set of constants, which can have properties and methods:
+
+      ```kotlin
+      enum class Planet(val gravity: Double) {
+          MERCURY(3.7), EARTH(9.81), MARS(3.71);
+          fun weight(massKg: Double) = massKg * gravity
+      }
+      Planet.valueOf("MARS"); Planet.entries; Planet.EARTH.name; Planet.EARTH.ordinal
+      ```
+
+      A **sealed class or interface** restricts which subclasses exist — all of them are known at compile time. That makes `when` **exhaustive**: no `else` needed, and adding a new subtype makes the compiler point at every `when` that needs updating.
+
+      ```kotlin
+      sealed interface Result
+      data class Success(val data: String) : Result
+      data class Failure(val error: String, val retryable: Boolean) : Result
+      data object Loading : Result
+
+      fun render(r: Result): String = when (r) {
+          is Success -> "Got ${r.data}"            // smart cast to Success
+          is Failure -> if (r.retryable) "Retrying" else "Error: ${r.error}"
+          Loading -> "Loading..."
+      }
+      ```
+
+      Sealed hierarchies are perfect for states, events, commands and results.
+    example:
+      code: |
+        enum class Coin(val cents: Int) { PENNY(1), NICKEL(5), DIME(10), QUARTER(25) }
+
+        sealed interface Command
+        data class Move(val steps: Int) : Command
+        data class Turn(val direction: String) : Command
+        data object Stop : Command
+
+        fun run(c: Command): String = when (c) {
+            is Move -> if (c.steps > 10) "sprint ${c.steps}" else "walk ${c.steps}"
+            is Turn -> "turn ${c.direction}"
+            Stop -> "stop"
+        }
+
+        fun main() {
+            println("One of each: ${Coin.entries.sumOf { it.cents }} cents")
+            println(Coin.valueOf("DIME").cents)
+            listOf(Move(3), Move(20), Turn("left"), Stop).map(::run).forEach(::println)
+        }
+    exercise:
+      prompt: |
+        Model a traffic light and a payment flow:
+
+        - `enum class Light(val seconds: Int) { RED(30), GREEN(25), AMBER(5) }` with `fun next(): Light` (RED → GREEN → AMBER → RED)
+        - `sealed interface Payment` with `data class Card(val last4: String)`, `data class Voucher(val code: String, val value: Int)`, and `data object Cash`
+        - `fun describe(p: Payment): String` using an exhaustive `when` (no `else`): `card ending 1234`, `voucher CODE worth 20`, `cash`
+        - `fun cycleTime(): Int` — the total seconds of one full cycle, computed from `Light.entries`
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Light
+          code: |
+            verify(Light.RED.next() == Light.GREEN && Light.GREEN.next() == Light.AMBER && Light.AMBER.next() == Light.RED, "the cycle")
+            verify(cycleTime() == 60, "one cycle is 60 seconds")
+        - type: test
+          name: Payments
+          code: |
+            verify(describe(Card("1234")) == "card ending 1234" && describe(Voucher("SAVE", 20)) == "voucher SAVE worth 20" && describe(Cash) == "cash", "descriptions")
+        - { type: source, name: Sealed interface, pattern: "sealed\\s+(interface|class)\\s+Payment", message: "Declare Payment as sealed." }
+        - { type: source, name: No else in when, pattern: "else\\s*->", absent: true, message: "With a sealed type, the when doesn't need else." }
+      hints:
+        - "next: `when (this) { RED -> GREEN; GREEN -> AMBER; AMBER -> RED }` inside the enum."
+        - "cycleTime: `Light.entries.sumOf { it.seconds }`"
+      solution: |
+        enum class Light(val seconds: Int) {
+            RED(30), GREEN(25), AMBER(5);
+
+            fun next(): Light = when (this) {
+                RED -> GREEN
+                GREEN -> AMBER
+                AMBER -> RED
+            }
+        }
+
+        sealed interface Payment
+        data class Card(val last4: String) : Payment
+        data class Voucher(val code: String, val value: Int) : Payment
+        data object Cash : Payment
+
+        fun describe(p: Payment): String = when (p) {
+            is Card -> "card ending ${p.last4}"
+            is Voucher -> "voucher ${p.code} worth ${p.value}"
+            Cash -> "cash"
+        }
+
+        fun cycleTime(): Int = Light.entries.sumOf { it.seconds }
+
+        fun main() {
+            println(describe(Cash))
+        }
+      wrong:
+        - |
+          enum class Light(val seconds: Int) { RED(30), GREEN(25), AMBER(5); fun next() = entries[(ordinal + 1) % 2] }
+          sealed interface Payment
+          data class Card(val last4: String) : Payment
+          data class Voucher(val code: String, val value: Int) : Payment
+          data object Cash : Payment
+          fun describe(p: Payment): String = when (p) {
+              is Card -> "card ${p.last4}"
+              is Voucher -> "voucher ${p.code}"
+              Cash -> "cash"
+          }
+          fun cycleTime() = 55
+          fun main() {}
+
+  - id: kt-generics
+    kind: lesson
+    title: Generics
+    objective: Write generic classes and functions with type constraints.
+    minutes: 13
+    body: |
+      **Generics** let one class or function work for many types:
+
+      ```kotlin
+      class Box<T>(val value: T) {
+          fun <R> map(f: (T) -> R): Box<R> = Box(f(value))
+      }
+      val b = Box(21).map { it * 2 }            // Box<Int>
+
+      fun <T> List<T>.secondOrNull(): T? = if (size > 1) this[1] else null
+      ```
+
+      **Constraints** with `:` restrict what `T` can be:
+
+      ```kotlin
+      fun <T : Comparable<T>> maxOf3(a: T, b: T, c: T): T = maxOf(a, maxOf(b, c))
+      fun <T : Number> sumAll(xs: List<T>) = xs.sumOf { it.toDouble() }
+      ```
+
+      **Variance** (briefly): `List<out T>` is read-only, so a `List<Int>` can be used where a `List<Number>` is expected. `MutableList<T>` is invariant because you can also put things in.
+    example:
+      code: |
+        class Stack<T> {
+            private val items = mutableListOf<T>()
+            fun push(x: T) { items.add(x) }
+            fun pop(): T? = items.removeLastOrNull()
+            val size get() = items.size
+        }
+
+        fun <T : Comparable<T>> List<T>.isSorted(): Boolean = zipWithNext().all { (a, b) -> a <= b }
+
+        fun <K, V> Map<K, V>.invert(): Map<V, List<K>> = entries.groupBy({ it.value }, { it.key })
+
+        fun main() {
+            val s = Stack<String>()
+            s.push("a"); s.push("b")
+            println("${s.pop()} ${s.pop()} ${s.pop()} size ${s.size}")
+            println(listOf(1, 2, 2, 5).isSorted() to listOf("b", "a").isSorted())
+            println(mapOf("ada" to 36, "bo" to 25, "cy" to 36).invert())
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `class Cache<K, V>(private val capacity: Int)` — `fun put(key: K, value: V)`, `fun get(key: K): V?`, `val size: Int`. When full, `put` removes the **least recently used** entry. (`get` counts as a use.) Hint: a `LinkedHashMap` keeps insertion order; remove and re-insert to move a key to the end.
+        - `fun <T : Comparable<T>> topN(items: List<T>, n: Int): List<T>` — the n largest, largest first
+        - `fun <T> List<T>.rotate(k: Int): List<T>` — rotate left by k (`[1,2,3,4].rotate(1)` → `[2,3,4,1]`; works for k larger than the size, and for empty lists)
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: LRU cache
+          code: |
+            val c = Cache<String, Int>(2)
+            c.put("a", 1); c.put("b", 2)
+            verify(c.get("a") == 1, "a is cached")
+            c.put("c", 3)
+            verify(c.get("b") == null && c.get("a") == 1 && c.get("c") == 3 && c.size == 2, "b was least recently used, so it was evicted")
+        - type: test
+          name: topN and rotate
+          code: |
+            verify(topN(listOf(5, 1, 9, 3, 7), 3) == listOf(9, 7, 5) && topN(listOf("b", "a"), 5) == listOf("b", "a"), "topN")
+            verify(listOf(1, 2, 3, 4).rotate(1) == listOf(2, 3, 4, 1) && listOf(1, 2, 3).rotate(4) == listOf(2, 3, 1), "rotate")
+            verify(emptyList<Int>().rotate(3).isEmpty(), "rotate an empty list")
+      hints:
+        - "get: `val v = map.remove(key) ?: return null; map[key] = v; return v` moves the key to the end."
+        - "put: if the key is new and `map.size == capacity`, remove `map.keys.first()`."
+      solution: |
+        class Cache<K, V>(private val capacity: Int) {
+            private val map = LinkedHashMap<K, V>()
+
+            val size: Int get() = map.size
+
+            fun get(key: K): V? {
+                val v = map.remove(key) ?: return null
+                map[key] = v
+                return v
+            }
+
+            fun put(key: K, value: V) {
+                if (map.remove(key) == null && map.size >= capacity) {
+                    map.remove(map.keys.first())
+                }
+                map[key] = value
+            }
+        }
+
+        fun <T : Comparable<T>> topN(items: List<T>, n: Int): List<T> = items.sortedDescending().take(n)
+
+        fun <T> List<T>.rotate(k: Int): List<T> {
+            if (isEmpty()) return this
+            val shift = k % size
+            return drop(shift) + take(shift)
+        }
+
+        fun main() {
+            println(listOf(1, 2, 3).rotate(1))
+        }
+      wrong:
+        - |
+          class Cache<K, V>(private val capacity: Int) {
+              private val map = LinkedHashMap<K, V>()
+              val size get() = map.size
+              fun get(key: K): V? = map[key]
+              fun put(key: K, value: V) { if (map.size >= capacity) map.remove(map.keys.first()); map[key] = value }
+          }
+          fun <T : Comparable<T>> topN(items: List<T>, n: Int): List<T> = items.sorted().take(n)
+          fun <T> List<T>.rotate(k: Int): List<T> = drop(k) + take(k)
+          fun main() {}
+
+  - id: kt-quiz-oop
+    kind: quiz
+    title: "Quiz: OOP and generics"
+    objective: Check your understanding of Kotlin's type system.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Why must you write `open class Animal` to subclass it?"
+        choices: ["Kotlin classes are final by default", "open makes it public", "It's optional", "For interfaces"]
+        answer: 0
+        explain: "Methods must be open to be overridden, too."
+      - q: "Why can a `when` over a sealed type skip `else`?"
+        choices: ["It can't", "The compiler knows all subtypes and checks they're covered", "Sealed types are enums", "else is implicit"]
+        answer: 1
+        explain: "Adding a subtype makes non-exhaustive whens fail to compile."
+      - q: "What does `fun <T : Comparable<T>> max(a: T, b: T)` require?"
+        choices: ["T is a number", "T can be compared, so a < b works", "T is a String", "Nothing"]
+        answer: 1
+        explain: "That's an upper-bound constraint."
+      - q: "How many interfaces can a class implement?"
+        choices: ["None", "One", "Any number", "Two"]
+        answer: 2
+        explain: "But only one superclass."
+      - q: "What does `is` do in `if (x is Circle) x.radius`?"
+        choices: ["Assigns x", "Checks the type and smart-casts x inside the block", "Compares equality", "Converts x"]
+        answer: 1
+        explain: "Smart casts remove the need for manual casting."

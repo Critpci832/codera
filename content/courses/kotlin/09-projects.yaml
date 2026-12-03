@@ -1,0 +1,644 @@
+id: kotlin-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete programs — an expense tracker and a text adventure engine — and a final assessment.
+lessons:
+  - id: kt-project-expenses
+    kind: project
+    title: "Project: expense tracker"
+    objective: Build a layered tool with data classes, enums, validation, collection operations, files and a command loop.
+    minutes: 75
+    project:
+      entry: main.kt
+      brief: |
+        You'll build an expense tracker with categories, budgets and CSV storage.
+
+        - `Expenses.kt` — the model and the logic (no printing)
+        - `main.kt` — reads commands and prints results
+
+        Kotlin compiles both files together.
+      files:
+        Expenses.kt: |
+          // Milestones 1 and 2
+        main.kt: |
+          fun main() {
+              println("TODO")
+          }
+      steps:
+        - title: Expenses and validation
+          instructions: |
+            In `Expenses.kt`:
+
+            - `enum class Category { FOOD, TRANSPORT, HOME, FUN, OTHER }` with a companion function `fun parse(text: String): Category?` (case-insensitive; null if unknown)
+            - `data class Expense(val id: Int, val day: Int, val category: Category, val cents: Long, val note: String)`
+            - `class Tracker` with:
+              - `fun add(day: Int, category: Category, amount: Double, note: String): Expense` — ids start at 1; `require` day in 1..31 and amount > 0; amounts are stored in cents (rounded)
+              - `fun remove(id: Int): Boolean`
+              - `val all: List<Expense>` — in id order
+          checks:
+            - type: test
+              name: Adding expenses
+              code: |
+                val t = Tracker()
+                val e = t.add(3, Category.FOOD, 12.5, "lunch")
+                verify(e.id == 1 && e.cents == 1250L && t.all.size == 1, "the first expense")
+                t.add(4, Category.FUN, 0.1 + 0.2, "gum")
+                verify(t.all[1].cents == 30L && t.all[1].id == 2, "amounts round to cents")
+                verify(t.remove(1) && !t.remove(1) && t.all.map { it.id } == listOf(2), "remove")
+                var errors = 0
+                try { t.add(0, Category.FOOD, 1.0, "x") } catch (e: IllegalArgumentException) { errors++ }
+                try { t.add(1, Category.FOOD, -1.0, "x") } catch (e: IllegalArgumentException) { errors++ }
+                verify(errors == 2, "bad days and amounts are rejected")
+            - type: test
+              name: Category.parse
+              code: |
+                verify(Category.parse("food") == Category.FOOD && Category.parse("Transport") == Category.TRANSPORT && Category.parse("pets") == null, "parsing categories")
+          hints:
+            - "`companion object { fun parse(text: String): Category? = entries.firstOrNull { it.name.equals(text, ignoreCase = true) } }`"
+            - "Tracker keeps `private val expenses = mutableListOf<Expense>()` and `private var nextId = 1`; `Math.round(amount * 100)` gives cents."
+          solution:
+            Expenses.kt: |
+              enum class Category {
+                  FOOD, TRANSPORT, HOME, FUN, OTHER;
+
+                  companion object {
+                      fun parse(text: String): Category? = entries.firstOrNull { it.name.equals(text, ignoreCase = true) }
+                  }
+              }
+
+              data class Expense(val id: Int, val day: Int, val category: Category, val cents: Long, val note: String)
+
+              class Tracker {
+                  private val expenses = mutableListOf<Expense>()
+                  private var nextId = 1
+
+                  val all: List<Expense> get() = expenses.toList()
+
+                  fun add(day: Int, category: Category, amount: Double, note: String): Expense {
+                      require(day in 1..31) { "day must be 1-31" }
+                      require(amount > 0) { "amount must be positive" }
+                      val e = Expense(nextId++, day, category, Math.round(amount * 100), note)
+                      expenses += e
+                      return e
+                  }
+
+                  fun remove(id: Int): Boolean = expenses.removeIf { it.id == id }
+              }
+        - title: Reports, budgets and CSV
+          instructions: |
+            Add to `Tracker`:
+
+            - `fun totalsByCategory(): Map<Category, Long>` — only categories with spending, in enum order
+            - `fun overBudget(budgets: Map<Category, Long>): List<Category>` — categories whose total is **over** their budget (in cents)
+            - `fun biggest(n: Int): List<Expense>` — largest first, ties by id
+            - `fun toCsv(): String` — a header `id,day,category,cents,note` then one line per expense
+            - companion `fun fromCsv(text: String): Tracker` — rebuilds a tracker, keeping ids, so the next id continues after the highest one
+          checks:
+            - type: test
+              name: Reports
+              code: |
+                val t = Tracker()
+                t.add(1, Category.FOOD, 10.0, "a"); t.add(2, Category.HOME, 50.0, "b"); t.add(3, Category.FOOD, 25.0, "c"); t.add(4, Category.FUN, 25.0, "d")
+                verify(t.totalsByCategory() == mapOf(Category.FOOD to 3500L, Category.HOME to 5000L, Category.FUN to 2500L) && t.totalsByCategory().keys.first() == Category.FOOD, "totals: ${t.totalsByCategory()}")
+                verify(t.overBudget(mapOf(Category.FOOD to 3000L, Category.HOME to 5000L)) == listOf(Category.FOOD), "only FOOD is over budget")
+                verify(t.biggest(2).map { it.id } == listOf(2, 3), "biggest: ${t.biggest(2).map { it.id }}")
+            - type: test
+              name: CSV round trip
+              code: |
+                val t = Tracker()
+                t.add(1, Category.FOOD, 10.0, "lunch"); t.add(2, Category.HOME, 5.5, "bulbs"); t.add(3, Category.FUN, 1.0, "x")
+                t.remove(3)
+                val csv = t.toCsv()
+                verify(csv.trim() == "id,day,category,cents,note\n1,1,FOOD,1000,lunch\n2,2,HOME,550,bulbs", "csv: $csv")
+                val back = Tracker.fromCsv(csv)
+                verify(back.all == t.all, "fromCsv rebuilds the same expenses")
+                verify(back.add(9, Category.OTHER, 1.0, "next").id == 3, "ids continue after the highest")
+          hints:
+            - "totalsByCategory: `Category.entries.associateWith { c -> expenses.filter { it.category == c }.sumOf { it.cents } }.filterValues { it > 0 }` keeps enum order."
+            - "fromCsv needs to set expenses and nextId directly, so put it in Tracker's companion object (it can use private members)."
+          solution:
+            Expenses.kt: |
+              enum class Category {
+                  FOOD, TRANSPORT, HOME, FUN, OTHER;
+
+                  companion object {
+                      fun parse(text: String): Category? = entries.firstOrNull { it.name.equals(text, ignoreCase = true) }
+                  }
+              }
+
+              data class Expense(val id: Int, val day: Int, val category: Category, val cents: Long, val note: String)
+
+              class Tracker {
+                  private val expenses = mutableListOf<Expense>()
+                  private var nextId = 1
+
+                  val all: List<Expense> get() = expenses.toList()
+
+                  fun add(day: Int, category: Category, amount: Double, note: String): Expense {
+                      require(day in 1..31) { "day must be 1-31" }
+                      require(amount > 0) { "amount must be positive" }
+                      val e = Expense(nextId++, day, category, Math.round(amount * 100), note)
+                      expenses += e
+                      return e
+                  }
+
+                  fun remove(id: Int): Boolean = expenses.removeIf { it.id == id }
+
+                  fun totalsByCategory(): Map<Category, Long> =
+                      Category.entries
+                          .associateWith { c -> expenses.filter { it.category == c }.sumOf { it.cents } }
+                          .filterValues { it > 0 }
+
+                  fun overBudget(budgets: Map<Category, Long>): List<Category> {
+                      val totals = totalsByCategory()
+                      return budgets.filter { (c, limit) -> (totals[c] ?: 0) > limit }.keys.sorted()
+                  }
+
+                  fun biggest(n: Int): List<Expense> =
+                      expenses.sortedWith(compareByDescending<Expense> { it.cents }.thenBy { it.id }).take(n)
+
+                  fun toCsv(): String = buildString {
+                      appendLine("id,day,category,cents,note")
+                      for (e in expenses) appendLine("${e.id},${e.day},${e.category},${e.cents},${e.note}")
+                  }
+
+                  companion object {
+                      fun fromCsv(text: String): Tracker {
+                          val t = Tracker()
+                          for (line in text.lines().drop(1)) {
+                              if (line.isBlank()) continue
+                              val f = line.split(",", limit = 5)
+                              t.expenses += Expense(f[0].toInt(), f[1].toInt(), Category.valueOf(f[2]), f[3].toLong(), f[4])
+                          }
+                          t.nextId = (t.expenses.maxOfOrNull { it.id } ?: 0) + 1
+                          return t
+                      }
+                  }
+              }
+        - title: The command loop
+          instructions: |
+            Write `main.kt`. Read commands until input ends; amounts print with two decimals:
+
+            | Command | Output |
+            |---|---|
+            | `add DAY CATEGORY AMOUNT NOTE...` | `#ID FOOD 12.50 lunch` |
+            | `rm ID` | `removed #ID` or `error: no expense #ID` |
+            | `totals` | one `CATEGORY AMOUNT` line per category with spending |
+            | `top N` | `#ID AMOUNT NOTE` for the N biggest |
+
+            Unknown categories print `error: unknown category X`. Validation failures print `error: ` plus the message. Anything else prints `error: bad command`.
+          checks:
+            - type: output
+              name: A session
+              stdin: "add 3 food 12.5 lunch with Sam\nadd 4 transport 2.80 bus\nadd 4 pets 9 food\nadd 40 fun 5 cinema\nadd 5 home 60 lamp\ntotals\ntop 2\nrm 2\nrm 2\njump\ntotals\n"
+              expect: "#1 FOOD 12.50 lunch with Sam\n#2 TRANSPORT 2.80 bus\nerror: unknown category pets\nerror: day must be 1-31\n#3 HOME 60.00 lamp\nFOOD 12.50\nTRANSPORT 2.80\nHOME 60.00\n#3 60.00 lamp\n#1 12.50 lunch with Sam\nremoved #2\nerror: no expense #2\nerror: bad command\nFOOD 12.50\nHOME 60.00"
+          hints:
+            - "`fun money(cents: Long) = \"%d.%02d\".format(cents / 100, cents % 100)`"
+            - "Split with `line.trim().split(Regex(\"\\\\s+\"))`; the note is `parts.drop(4).joinToString(\" \")`. Catch `IllegalArgumentException` for validation errors."
+          solution:
+            main.kt: |
+              fun money(cents: Long) = "%d.%02d".format(cents / 100, cents % 100)
+
+              fun main() {
+                  val tracker = Tracker()
+                  while (true) {
+                      val line = readlnOrNull() ?: break
+                      if (line.isBlank()) continue
+                      val p = line.trim().split(Regex("\\s+"))
+                      when {
+                          p[0] == "add" && p.size >= 5 -> {
+                              val day = p[1].toIntOrNull()
+                              val amount = p[3].toDoubleOrNull()
+                              val category = Category.parse(p[2])
+                              when {
+                                  day == null || amount == null -> println("error: bad command")
+                                  category == null -> println("error: unknown category ${p[2]}")
+                                  else -> try {
+                                      val e = tracker.add(day, category, amount, p.drop(4).joinToString(" "))
+                                      println("#${e.id} ${e.category} ${money(e.cents)} ${e.note}")
+                                  } catch (e: IllegalArgumentException) {
+                                      println("error: ${e.message}")
+                                  }
+                              }
+                          }
+                          p[0] == "rm" && p.size == 2 && p[1].toIntOrNull() != null -> {
+                              val id = p[1].toInt()
+                              println(if (tracker.remove(id)) "removed #$id" else "error: no expense #$id")
+                          }
+                          p[0] == "totals" && p.size == 1 ->
+                              tracker.totalsByCategory().forEach { (c, cents) -> println("$c ${money(cents)}") }
+                          p[0] == "top" && p.size == 2 && p[1].toIntOrNull() != null ->
+                              tracker.biggest(p[1].toInt()).forEach { println("#${it.id} ${money(it.cents)} ${it.note}") }
+                          else -> println("error: bad command")
+                      }
+                  }
+              }
+
+  - id: kt-project-adventure
+    kind: project
+    title: "Project: text adventure engine"
+    objective: Model a game with sealed commands, data classes and a state machine, and drive it from a script.
+    minutes: 70
+    project:
+      entry: main.kt
+      brief: |
+        You'll build a small text adventure engine: rooms connected by exits, items to pick up, a locked door, and a parser that turns text into typed commands.
+
+        - `Game.kt` — the world, commands and game state
+        - `main.kt` — plays a scripted game from standard input
+      files:
+        Game.kt: |
+          // Milestones 1 and 2
+        main.kt: |
+          fun main() {
+              println("TODO")
+          }
+      steps:
+        - title: Parsing commands
+          instructions: |
+            In `Game.kt`:
+
+            ```kotlin
+            sealed interface Command
+            data class Go(val direction: String) : Command
+            data class Take(val item: String) : Command
+            data object Look : Command
+            data object Inventory : Command
+            data class Unknown(val text: String) : Command
+            ```
+
+            Write `fun parse(input: String): Command`:
+
+            - `go north`, `north`, or just `n` (also `s`, `e`, `w`) → `Go("north")` etc.
+            - `take lamp` / `get lamp` → `Take("lamp")` (items can be several words: `take rusty key` → `Take("rusty key")`)
+            - `look` / `l` → `Look`; `inventory` / `i` → `Inventory`
+            - anything else → `Unknown(trimmed input)`. Input is case-insensitive and extra spaces are ignored.
+          checks:
+            - type: test
+              name: parse
+              code: |
+                verify(parse("go north") == Go("north") && parse("N") == Go("north") && parse("  west ") == Go("west"), "movement")
+                verify(parse("take rusty   key") == Take("rusty key") && parse("GET lamp") == Take("lamp"), "taking items")
+                verify(parse("l") == Look && parse("inventory") == Inventory && parse("i") == Inventory, "look and inventory")
+                verify(parse("dance wildly") == Unknown("dance wildly") && parse("take") == Unknown("take"), "unknown commands")
+          hints:
+            - "Normalise first: `val words = input.trim().lowercase().split(Regex(\"\\\\s+\"))`."
+            - "Keep a map of short forms: `mapOf(\"n\" to \"north\", ...)`, and a set of full directions."
+          solution:
+            Game.kt: |
+              sealed interface Command
+              data class Go(val direction: String) : Command
+              data class Take(val item: String) : Command
+              data object Look : Command
+              data object Inventory : Command
+              data class Unknown(val text: String) : Command
+
+              private val SHORT = mapOf("n" to "north", "s" to "south", "e" to "east", "w" to "west")
+              private val DIRECTIONS = SHORT.values.toSet()
+
+              fun parse(input: String): Command {
+                  val text = input.trim().lowercase()
+                  val words = text.split(Regex("\\s+"))
+                  val first = words[0]
+                  return when {
+                      words.size == 1 && first in SHORT -> Go(SHORT.getValue(first))
+                      words.size == 1 && first in DIRECTIONS -> Go(first)
+                      first == "go" && words.size == 2 && (SHORT[words[1]] ?: words[1]) in DIRECTIONS -> Go(SHORT[words[1]] ?: words[1])
+                      (first == "take" || first == "get") && words.size >= 2 -> Take(words.drop(1).joinToString(" "))
+                      words.size == 1 && (first == "look" || first == "l") -> Look
+                      words.size == 1 && (first == "inventory" || first == "i") -> Inventory
+                      else -> Unknown(text)
+                  }
+              }
+        - title: The world and the game
+          instructions: |
+            Add:
+
+            ```kotlin
+            data class Room(val name: String, val description: String, val exits: Map<String, String>,
+                            val items: Set<String> = emptySet(), val locked: Map<String, String> = emptyMap())
+            ```
+
+            `exits` maps a direction to a room name; `locked` maps a direction to the item needed to go that way.
+
+            And `class Game(rooms: List<Room>, start: String)` with:
+
+            - `val location: String` (read-only from outside) and `val inventory: List<String>` (in pickup order)
+            - `fun handle(cmd: Command): String`:
+              - `Go`: no exit → `You can't go DIR.`; locked and you don't have the item → `The way DIR is locked.`; otherwise move and return the new room's look text
+              - `Take`: item here → remove it from the room, add it to the inventory, `Taken: ITEM.`; otherwise `There is no ITEM here.`
+              - `Look`: `NAME: DESCRIPTION` plus ` You see: A, B.` if there are items (in alphabetical order) plus ` Exits: east, north.` (alphabetical)
+              - `Inventory`: `You carry: A, B.` or `You carry nothing.`
+              - `Unknown`: `I don't understand "TEXT".`
+          checks:
+            - type: test
+              name: Playing
+              code: |
+                val world = listOf(
+                    Room("Hall", "A dusty hall.", mapOf("north" to "Library", "east" to "Vault"), setOf("lamp"), mapOf("east" to "key")),
+                    Room("Library", "Shelves everywhere.", mapOf("south" to "Hall"), setOf("key", "book")),
+                    Room("Vault", "Gold!", mapOf("west" to "Hall")))
+                val g = Game(world, "Hall")
+                verify(g.handle(Look) == "Hall: A dusty hall. You see: lamp. Exits: east, north.", "look: ${g.handle(Look)}")
+                verify(g.handle(Go("east")) == "The way east is locked." && g.handle(Go("up")) == "You can't go up.", "blocked moves")
+                verify(g.handle(Take("lamp")) == "Taken: lamp." && g.handle(Take("lamp")) == "There is no lamp here.", "taking")
+                verify(g.handle(Go("north")) == "Library: Shelves everywhere. You see: book, key. Exits: south." && g.location == "Library", "moving shows the new room")
+                g.handle(Take("key")); g.handle(Go("south"))
+                verify(g.handle(Go("east")) == "Vault: Gold! Exits: west.", "the key unlocks the vault")
+                verify(g.handle(Inventory) == "You carry: lamp, key." && g.handle(Unknown("sing")) == "I don't understand \"sing\".", "inventory and unknown")
+                verify(Game(world, "Vault").handle(Inventory) == "You carry nothing.", "empty inventory")
+          hints:
+            - "Keep the rooms in a `mutableMapOf<String, Room>()` by name; when an item is taken, replace the room with `room.copy(items = room.items - item)`."
+            - "Use a private setter: `var location = start; private set`."
+          solution:
+            Game.kt: |
+              sealed interface Command
+              data class Go(val direction: String) : Command
+              data class Take(val item: String) : Command
+              data object Look : Command
+              data object Inventory : Command
+              data class Unknown(val text: String) : Command
+
+              private val SHORT = mapOf("n" to "north", "s" to "south", "e" to "east", "w" to "west")
+              private val DIRECTIONS = SHORT.values.toSet()
+
+              fun parse(input: String): Command {
+                  val text = input.trim().lowercase()
+                  val words = text.split(Regex("\\s+"))
+                  val first = words[0]
+                  return when {
+                      words.size == 1 && first in SHORT -> Go(SHORT.getValue(first))
+                      words.size == 1 && first in DIRECTIONS -> Go(first)
+                      first == "go" && words.size == 2 && (SHORT[words[1]] ?: words[1]) in DIRECTIONS -> Go(SHORT[words[1]] ?: words[1])
+                      (first == "take" || first == "get") && words.size >= 2 -> Take(words.drop(1).joinToString(" "))
+                      words.size == 1 && (first == "look" || first == "l") -> Look
+                      words.size == 1 && (first == "inventory" || first == "i") -> Inventory
+                      else -> Unknown(text)
+                  }
+              }
+
+              data class Room(
+                  val name: String,
+                  val description: String,
+                  val exits: Map<String, String>,
+                  val items: Set<String> = emptySet(),
+                  val locked: Map<String, String> = emptyMap()
+              )
+
+              class Game(rooms: List<Room>, start: String) {
+                  private val world = rooms.associateBy { it.name }.toMutableMap()
+                  private val carried = mutableListOf<String>()
+
+                  var location = start
+                      private set
+
+                  val inventory: List<String> get() = carried.toList()
+
+                  private val here: Room get() = world.getValue(location)
+
+                  fun handle(cmd: Command): String = when (cmd) {
+                      is Go -> move(cmd.direction)
+                      is Take -> take(cmd.item)
+                      Look -> look()
+                      Inventory -> if (carried.isEmpty()) "You carry nothing." else "You carry: ${carried.joinToString(", ")}."
+                      is Unknown -> "I don't understand \"${cmd.text}\"."
+                  }
+
+                  private fun move(direction: String): String {
+                      val target = here.exits[direction] ?: return "You can't go $direction."
+                      val needed = here.locked[direction]
+                      if (needed != null && needed !in carried) return "The way $direction is locked."
+                      location = target
+                      return look()
+                  }
+
+                  private fun take(item: String): String {
+                      if (item !in here.items) return "There is no $item here."
+                      world[location] = here.copy(items = here.items - item)
+                      carried += item
+                      return "Taken: $item."
+                  }
+
+                  private fun look(): String = buildString {
+                      append("${here.name}: ${here.description}")
+                      if (here.items.isNotEmpty()) append(" You see: ${here.items.sorted().joinToString(", ")}.")
+                      if (here.exits.isNotEmpty()) append(" Exits: ${here.exits.keys.sorted().joinToString(", ")}.")
+                  }
+              }
+        - title: Playing a script
+          instructions: |
+            In `main.kt`, build this world and play the commands from standard input, printing `> COMMAND` (as typed, trimmed) and then the response for each non-blank line. Afterwards print `Moves: N` — the number of commands handled.
+
+            ```kotlin
+            val world = listOf(
+                Room("Cell", "A cold stone cell.", mapOf("north" to "Corridor"), setOf("spoon")),
+                Room("Corridor", "A long corridor.", mapOf("south" to "Cell", "east" to "Gate"), setOf("rusty key"), mapOf("east" to "rusty key")),
+                Room("Gate", "Daylight! You are free.", mapOf("west" to "Corridor")),
+            )
+            ```
+
+            Start in the Cell.
+          checks:
+            - type: output
+              name: Escape
+              stdin: "look\ntake spoon\nn\ne\nget rusty key\n\ngo east\ni\nfly\n"
+              expect: "> look\nCell: A cold stone cell. You see: spoon. Exits: north.\n> take spoon\nTaken: spoon.\n> n\nCorridor: A long corridor. You see: rusty key. Exits: east, south.\n> e\nThe way east is locked.\n> get rusty key\nTaken: rusty key.\n> go east\nGate: Daylight! You are free. Exits: west.\n> i\nYou carry: spoon, rusty key.\n> fly\nI don't understand \"fly\".\nMoves: 8"
+          hints:
+            - "`val game = Game(world, \"Cell\")`, then loop with `readlnOrNull()`."
+            - "`println(\"> ${line.trim()}\"); println(game.handle(parse(line)))`"
+          solution:
+            main.kt: |
+              fun main() {
+                  val world = listOf(
+                      Room("Cell", "A cold stone cell.", mapOf("north" to "Corridor"), setOf("spoon")),
+                      Room("Corridor", "A long corridor.", mapOf("south" to "Cell", "east" to "Gate"), setOf("rusty key"), mapOf("east" to "rusty key")),
+                      Room("Gate", "Daylight! You are free.", mapOf("west" to "Corridor")),
+                  )
+                  val game = Game(world, "Cell")
+                  var moves = 0
+                  while (true) {
+                      val line = readlnOrNull() ?: break
+                      if (line.isBlank()) continue
+                      println("> ${line.trim()}")
+                      println(game.handle(parse(line)))
+                      moves++
+                  }
+                  println("Moves: $moves")
+              }
+
+  - id: kt-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 40
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "Which declaration can't be reassigned?"
+        choices: ["var", "val", "both", "neither"]
+        answer: 1
+        explain: "Prefer val."
+      - q: "What is the type of `\"12\".toIntOrNull()`?"
+        choices: ["Int", "Int?", "String?", "Any"]
+        answer: 1
+        explain: "It's null when the text isn't a number."
+      - q: "What does `x ?: y` evaluate to when x is not null?"
+        choices: ["y", "x", "null", "true"]
+        answer: 1
+        explain: "Elvis only uses y when x is null."
+      - q: "What does a data class generate?"
+        choices: ["Only getters", "equals, hashCode, toString, copy and componentN", "A singleton", "Setters for val"]
+        answer: 1
+        explain: "That's why == compares values."
+      - q: "Kotlin classes are by default..."
+        choices: ["open", "final", "abstract", "sealed"]
+        answer: 1
+        explain: "Use open to allow subclassing."
+      - q: "Which scope function is best for configuring a new object?"
+        choices: ["let", "apply", "also", "takeIf"]
+        answer: 1
+        explain: "apply uses this and returns the object."
+      - q: "What does `listOf(1, 2, 3).fold(10) { a, n -> a + n }` return?"
+        choices: ["6", "16", "10", "[11, 12, 13]"]
+        answer: 1
+        explain: "It starts at 10 and adds each element."
+      - q: "Why use a sequence instead of a list pipeline?"
+        choices: ["Sequences sort data", "Lazy evaluation over large or infinite data", "They're mutable", "They're required for map"]
+        answer: 1
+        explain: "Elements flow through one at a time."
+    tasks:
+      - title: Word frequency
+        prompt: |
+          Write `fun topWords(text: String, n: Int): List<Pair<String, Int>>` — words are runs of letters (`Regex("[a-z]+")` on the lower-cased text). Return the `n` most frequent as `word to count`, highest first, ties alphabetically.
+        starter: |
+          fun main() {
+          }
+        checks:
+          - type: test
+            name: topWords
+            code: |
+              val text = "The cat and the hat. The cat sat! A hat, a cat."
+              verify(topWords(text, 3) == listOf("cat" to 3, "the" to 3, "a" to 2), "got ${topWords(text, 3)}")
+              verify(topWords("", 5).isEmpty(), "no words")
+        hints:
+          - "`Regex(\"[a-z]+\").findAll(text.lowercase()).map { it.value }.groupingBy { it }.eachCount()`"
+          - "Sort the entries with `compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }`, take n, map to pairs."
+        solution: |
+          fun topWords(text: String, n: Int): List<Pair<String, Int>> =
+              Regex("[a-z]+").findAll(text.lowercase())
+                  .map { it.value }
+                  .groupingBy { it }
+                  .eachCount()
+                  .entries
+                  .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+                  .take(n)
+                  .map { it.key to it.value }
+
+          fun main() {
+              println(topWords("a b a", 1))
+          }
+      - title: Shapes
+        prompt: |
+          Write `sealed interface Shape` with `data class Circle(val r: Double)`, `data class Rect(val w: Double, val h: Double)` and `data class Triangle(val a: Double, val b: Double, val c: Double)` (sides). Each class rejects non-positive sizes in an `init` block with `require`; `Triangle` also rejects sides that break the triangle inequality.
+
+          Then `fun area(s: Shape): Double` (exhaustive `when`, Heron's formula for triangles) and `fun largest(shapes: List<Shape>): Shape?`.
+        starter: |
+          fun main() {
+          }
+        checks:
+          - type: test
+            name: Areas
+            code: |
+              verify(Math.abs(area(Circle(1.0)) - Math.PI) < 1e-9 && area(Rect(2.0, 3.0)) == 6.0 && Math.abs(area(Triangle(3.0, 4.0, 5.0)) - 6.0) < 1e-9, "areas")
+              verify(largest(listOf(Rect(1.0, 1.0), Circle(2.0), Triangle(3.0, 4.0, 5.0))) == Circle(2.0) && largest(emptyList()) == null, "largest")
+          - type: test
+            name: Validation
+            code: |
+              var rejected = 0
+              try { Circle(0.0) } catch (e: IllegalArgumentException) { rejected++ }
+              try { Rect(-1.0, 2.0) } catch (e: IllegalArgumentException) { rejected++ }
+              try { Triangle(1.0, 2.0, 10.0) } catch (e: IllegalArgumentException) { rejected++ }
+              verify(rejected == 3, "all three invalid shapes are rejected ($rejected)")
+        hints:
+          - "`data class Circle(val r: Double) : Shape { init { require(r > 0) { \"radius must be positive\" } } }`"
+          - "largest: `shapes.maxByOrNull { area(it) }`"
+        solution: |
+          import kotlin.math.sqrt
+
+          sealed interface Shape
+
+          data class Circle(val r: Double) : Shape {
+              init { require(r > 0) { "radius must be positive" } }
+          }
+
+          data class Rect(val w: Double, val h: Double) : Shape {
+              init { require(w > 0 && h > 0) { "sides must be positive" } }
+          }
+
+          data class Triangle(val a: Double, val b: Double, val c: Double) : Shape {
+              init {
+                  require(a > 0 && b > 0 && c > 0) { "sides must be positive" }
+                  require(a + b > c && a + c > b && b + c > a) { "not a triangle" }
+              }
+          }
+
+          fun area(s: Shape): Double = when (s) {
+              is Circle -> Math.PI * s.r * s.r
+              is Rect -> s.w * s.h
+              is Triangle -> {
+                  val p = (s.a + s.b + s.c) / 2
+                  sqrt(p * (p - s.a) * (p - s.b) * (p - s.c))
+              }
+          }
+
+          fun largest(shapes: List<Shape>): Shape? = shapes.maxByOrNull { area(it) }
+
+          fun main() {
+              println(area(Rect(2.0, 2.0)))
+          }
+      - title: Inventory events
+        prompt: |
+          Write:
+
+          - `sealed interface StockEvent` with `data class Received(val item: String, val qty: Int)`, `data class Sold(val item: String, val qty: Int)` and `data class Recount(val item: String, val qty: Int)` (sets the quantity outright)
+          - `fun replay(events: List<StockEvent>): Map<String, Int>` — applies the events in order (sales can't take stock below 0 — clamp at 0) and returns the stock, sorted by item, leaving out items at 0
+          - `fun lowStock(stock: Map<String, Int>, threshold: Int): List<String>` — items below the threshold, sorted
+        starter: |
+          fun main() {
+          }
+        checks:
+          - type: test
+            name: Replaying events
+            code: |
+              val events = listOf(Received("bolt", 10), Received("nut", 5), Sold("bolt", 3), Sold("nut", 9), Received("gear", 2), Recount("bolt", 4), Received("nut", 1))
+              val stock = replay(events)
+              verify(stock.toString() == "{bolt=4, gear=2, nut=1}", "stock: $stock")
+              verify(lowStock(stock, 3) == listOf("gear", "nut"), "low stock: ${lowStock(stock, 3)}")
+              verify(replay(emptyList()).isEmpty(), "no events")
+        hints:
+          - "Fold the events into a `mutableMapOf<String, Int>()` with an exhaustive `when (e)`."
+          - "Sold: `stock[e.item] = maxOf(0, (stock[e.item] ?: 0) - e.qty)`; at the end `filterValues { it > 0 }.toSortedMap()`."
+        solution: |
+          sealed interface StockEvent
+          data class Received(val item: String, val qty: Int) : StockEvent
+          data class Sold(val item: String, val qty: Int) : StockEvent
+          data class Recount(val item: String, val qty: Int) : StockEvent
+
+          fun replay(events: List<StockEvent>): Map<String, Int> {
+              val stock = mutableMapOf<String, Int>()
+              for (e in events) {
+                  when (e) {
+                      is Received -> stock[e.item] = (stock[e.item] ?: 0) + e.qty
+                      is Sold -> stock[e.item] = maxOf(0, (stock[e.item] ?: 0) - e.qty)
+                      is Recount -> stock[e.item] = e.qty
+                  }
+              }
+              return stock.filterValues { it > 0 }.toSortedMap()
+          }
+
+          fun lowStock(stock: Map<String, Int>, threshold: Int): List<String> =
+              stock.filterValues { it < threshold }.keys.sorted()
+
+          fun main() {
+              println(replay(listOf(Received("a", 1))))
+          }

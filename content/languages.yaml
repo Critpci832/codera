@@ -189,22 +189,16 @@
 
 - id: kotlin
   name: Kotlin
-  status: development
   color: "#A97BFF"
   abbr: Kt
   tagline: Concise, safe and the modern choice for Android
-  description: Kotlin runs on the JVM with null-safety built into its type system. The course will share the Java course's JDK.
   goodFor: [apps]
-  plannedRuntime: Kotlin compiler (kotlinc) from JetBrains' GitHub releases plus the shared Temurin JDK.
-  plannedOutline:
-    - { level: beginner, title: Kotlin basics, topics: [val vs var, type inference, string templates, when, ranges] }
-    - { level: intermediate, title: Null safety and functions, topics: ["?, ?., ?:", default/named arguments, lambdas, higher-order functions] }
-    - { level: intermediate, title: Classes, topics: [data classes, sealed classes, objects, extension functions] }
-    - { level: advanced, title: Collections and coroutines, topics: [collection operations, sequences, coroutine basics] }
-    - { level: advanced, title: "Project: quiz game", topics: [state modelling with sealed classes, testing] }
   runtime: kotlin
   editor: kotlin
   courseId: kotlin
+  status: full
+  runtimeNote: Real Kotlin compiler (Kotlin 2.5) on the JDK, downloaded once the first time you run Kotlin code
+  description: "Modern, concise Kotlin: null safety, lambdas and collection operations, data and sealed classes, generics, Result and scope functions, sequences, files and regex — compiled by the real Kotlin compiler."
 
 - id: dart
   name: Dart

@@ -1,0 +1,398 @@
+id: kotlin-classes
+title: Classes and objects
+level: intermediate
+summary: Classes with primary constructors and properties, visibility and custom accessors, data classes, objects and companion objects.
+lessons:
+  - id: kt-classes
+    kind: lesson
+    title: Classes and properties
+    objective: Define classes with primary constructors, properties, init blocks and methods.
+    minutes: 15
+    body: |
+      Kotlin classes are compact. The **primary constructor** goes in the header, and `val`/`var` parameters become properties:
+
+      ```kotlin
+      class BankAccount(val owner: String, initial: Double = 0.0) {
+          var balance = initial
+              private set                    // readable everywhere, writable only inside
+
+          init {                             // runs when an object is created
+              require(owner.isNotBlank()) { "owner is required" }
+          }
+
+          fun deposit(amount: Double) {
+              require(amount > 0) { "amount must be positive" }
+              balance += amount
+          }
+      }
+
+      val acct = BankAccount("Ada", 50.0)    // no `new` keyword
+      acct.deposit(25.0)
+      println(acct.balance)                  // 75.0
+      ```
+
+      - `require(cond) { msg }` throws `IllegalArgumentException`; `check(cond)` throws `IllegalStateException`.
+      - Visibility: `public` (default), `private`, `protected`, `internal` (same module).
+      - Properties can have **custom getters**: `val isEmpty: Boolean get() = balance == 0.0`.
+      - Secondary constructors (`constructor(...) : this(...)`) exist, but default arguments usually make them unnecessary.
+    example:
+      code: |
+        class Thermostat(target: Double = 20.0) {
+            var target = target.coerceIn(5.0, 30.0)
+                set(value) { field = value.coerceIn(5.0, 30.0) }
+
+            val description: String
+                get() = when {
+                    target < 18 -> "cool"
+                    target < 23 -> "comfortable"
+                    else -> "warm"
+                }
+
+            fun nudge(delta: Double) { target += delta }
+        }
+
+        fun main() {
+            val t = Thermostat()
+            println("${t.target} ${t.description}")
+            t.target = 50.0
+            println("${t.target} ${t.description}")
+            t.nudge(-14.0)
+            println("${t.target} ${t.description}")
+        }
+    exercise:
+      prompt: |
+        Write a class `ShoppingCart`:
+
+        - a private mutable map of item name → quantity
+        - `fun add(item: String, qty: Int = 1)` — `require(qty > 0)`
+        - `fun remove(item: String, qty: Int = 1): Boolean` — false (and no change) if there aren't enough; removes the item at 0
+        - a read-only property `val totalItems: Int` (custom getter: the sum of quantities)
+        - a property `val items: Map<String, Int>` that returns a sorted copy
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Cart behaviour
+          code: |
+            val cart = ShoppingCart()
+            cart.add("apple", 3)
+            cart.add("pear")
+            cart.add("apple")
+            verify(cart.totalItems == 5 && cart.items.toString() == "{apple=4, pear=1}", "items: ${cart.items}")
+            verify(cart.remove("apple", 2) && cart.items["apple"] == 2, "removing 2 apples leaves 2")
+            verify(!cart.remove("pear", 5) && cart.items["pear"] == 1, "removing too many fails")
+            verify(cart.remove("pear") && "pear" !in cart.items, "an item at 0 disappears")
+            var threw = false
+            try { cart.add("x", 0) } catch (e: IllegalArgumentException) { threw = true }
+            verify(threw, "adding 0 throws IllegalArgumentException")
+        - { type: source, name: Private storage, pattern: "private\\s+val", message: "Keep the map in a private val." }
+      hints:
+        - "`private val contents = mutableMapOf<String, Int>()` and `val totalItems: Int get() = contents.values.sum()`"
+        - "`val items: Map<String, Int> get() = contents.toSortedMap()`"
+      solution: |
+        class ShoppingCart {
+            private val contents = mutableMapOf<String, Int>()
+
+            val totalItems: Int
+                get() = contents.values.sum()
+
+            val items: Map<String, Int>
+                get() = contents.toSortedMap()
+
+            fun add(item: String, qty: Int = 1) {
+                require(qty > 0) { "quantity must be positive" }
+                contents[item] = (contents[item] ?: 0) + qty
+            }
+
+            fun remove(item: String, qty: Int = 1): Boolean {
+                val have = contents[item] ?: 0
+                if (qty <= 0 || qty > have) return false
+                if (have == qty) contents.remove(item) else contents[item] = have - qty
+                return true
+            }
+        }
+
+        fun main() {
+            val c = ShoppingCart()
+            c.add("tea", 2)
+            println(c.items)
+        }
+      wrong:
+        - |
+          class ShoppingCart {
+              val contents = mutableMapOf<String, Int>()
+              val totalItems: Int = 0
+              val items: Map<String, Int> get() = contents
+              fun add(item: String, qty: Int = 1) { contents[item] = qty }
+              fun remove(item: String, qty: Int = 1): Boolean { contents[item] = (contents[item] ?: 0) - qty; return true }
+          }
+          fun main() {}
+
+  - id: kt-data-classes
+    kind: lesson
+    title: Data classes
+    objective: Model values with data classes, copy and destructuring.
+    minutes: 13
+    body: |
+      A **data class** holds data and gets useful functions for free: `equals`, `hashCode`, `toString`, `copy` and destructuring:
+
+      ```kotlin
+      data class Point(val x: Int, val y: Int)
+
+      val a = Point(1, 2)
+      val b = Point(1, 2)
+      a == b                      // true — compares the values
+      println(a)                  // Point(x=1, y=2)
+      val moved = a.copy(x = 5)   // Point(x=5, y=2); a is unchanged
+      val (x, y) = a              // destructuring
+      ```
+
+      - Use `val` properties so data classes are **immutable** — "changing" one means making a modified copy.
+      - Only properties in the **primary constructor** take part in `equals`/`toString`/`copy`.
+      - Data classes work perfectly as map keys and in sets.
+
+      `Pair` and `Triple` are built-in data classes; `"a" to 1` makes a `Pair`.
+    example:
+      code: |
+        data class Track(val title: String, val artist: String, val seconds: Int) {
+            val length: String get() = "%d:%02d".format(seconds / 60, seconds % 60)
+        }
+
+        fun main() {
+            val t = Track("Intro", "The XX", 128)
+            println(t)
+            println(t.length)
+            val remaster = t.copy(title = "Intro (Remastered)")
+            println(remaster.title + " / original: " + t.title)
+            println(t == Track("Intro", "The XX", 128))
+            val (title, artist) = t
+            println("$artist - $title")
+            val unique = setOf(t, t.copy(), remaster)
+            println(unique.size)
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `data class Money(val cents: Long, val currency: String)` with:
+          - `operator fun plus(other: Money): Money` — `require` the same currency (so `a + b` works)
+          - `override fun toString()` returning e.g. `12.50 EUR` (negative: `-3.05 EUR`)
+        - `data class LineItem(val name: String, val price: Money, val qty: Int)`
+        - `fun applyDiscount(item: LineItem, percent: Int): LineItem` — returns a copy with the price reduced (round to the nearest cent)
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Money
+          code: |
+            val a = Money(1025, "EUR")
+            val b = Money(225, "EUR")
+            verify((a + b).toString() == "12.50 EUR", "10.25 + 2.25 = 12.50 EUR, got ${a + b}")
+            verify(Money(-305, "EUR").toString() == "-3.05 EUR", "negative amounts")
+            verify(a + b == Money(1250, "EUR"), "data class equality")
+            var threw = false
+            try { a + Money(1, "USD") } catch (e: IllegalArgumentException) { threw = true }
+            verify(threw, "different currencies throw")
+        - type: test
+          name: applyDiscount
+          code: |
+            val item = LineItem("Lamp", Money(1999, "EUR"), 2)
+            val cheaper = applyDiscount(item, 15)
+            verify(cheaper.price == Money(1699, "EUR") && cheaper.qty == 2 && item.price.cents == 1999L, "15% off 19.99 is 16.99; the original is unchanged")
+      hints:
+        - "`operator fun plus(other: Money): Money { require(currency == other.currency) { \"currency mismatch\" }; return Money(cents + other.cents, currency) }`"
+        - "applyDiscount: `item.copy(price = item.price.copy(cents = Math.round(item.price.cents * (100 - percent) / 100.0)))`"
+      solution: |
+        import kotlin.math.abs
+
+        data class Money(val cents: Long, val currency: String) {
+            operator fun plus(other: Money): Money {
+                require(currency == other.currency) { "currency mismatch" }
+                return Money(cents + other.cents, currency)
+            }
+
+            override fun toString(): String {
+                val sign = if (cents < 0) "-" else ""
+                val a = abs(cents)
+                return "%s%d.%02d %s".format(sign, a / 100, a % 100, currency)
+            }
+        }
+
+        data class LineItem(val name: String, val price: Money, val qty: Int)
+
+        fun applyDiscount(item: LineItem, percent: Int): LineItem =
+            item.copy(price = item.price.copy(cents = Math.round(item.price.cents * (100 - percent) / 100.0)))
+
+        fun main() {
+            println(Money(150, "GBP") + Money(5, "GBP"))
+        }
+      wrong:
+        - |
+          data class Money(val cents: Long, val currency: String) {
+              operator fun plus(other: Money) = Money(cents + other.cents, currency)
+              override fun toString() = "${cents / 100}.${cents % 100} $currency"
+          }
+          data class LineItem(val name: String, val price: Money, val qty: Int)
+          fun applyDiscount(item: LineItem, percent: Int): LineItem = item
+          fun main() {}
+
+  - id: kt-objects
+    kind: lesson
+    title: Objects and companion objects
+    objective: Create singletons with object and class-level members with companion objects.
+    minutes: 12
+    body: |
+      `object` declares a **singleton** — a class with exactly one instance:
+
+      ```kotlin
+      object Config {
+          var debug = false
+          val version = "1.2.0"
+          fun describe() = "v$version (debug=$debug)"
+      }
+      Config.debug = true
+      ```
+
+      Kotlin has no `static`. Instead, a class can have a **companion object** for members that belong to the class itself — often **factory functions** and constants:
+
+      ```kotlin
+      class User private constructor(val name: String, val id: Int) {   // private: use the factory
+          companion object {
+              private var nextId = 1
+              const val MAX_NAME = 20
+              fun create(name: String): User {
+                  require(name.length <= MAX_NAME)
+                  return User(name, nextId++)
+              }
+          }
+      }
+      val u = User.create("ada")
+      ```
+
+      **Object expressions** create one-off anonymous objects, e.g. to implement an interface on the spot: `val c = object : Comparator<String> { ... }`.
+    example:
+      code: |
+        object Logger {
+            private val lines = mutableListOf<String>()
+            fun log(msg: String) { lines += "[${lines.size + 1}] $msg" }
+            fun dump() = lines.joinToString("\n")
+        }
+
+        class Ticket private constructor(val number: Int, val event: String) {
+            companion object {
+                private var issued = 0
+                fun issue(event: String): Ticket {
+                    issued++
+                    Logger.log("issued #$issued for $event")
+                    return Ticket(issued, event)
+                }
+                val count get() = issued
+            }
+        }
+
+        fun main() {
+            val a = Ticket.issue("Concert")
+            val b = Ticket.issue("Play")
+            println("${a.number} ${b.number} total ${Ticket.count}")
+            println(Logger.dump())
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `class Temperature private constructor(val celsius: Double)` with a companion object containing:
+          - `fun fromCelsius(c: Double): Temperature` and `fun fromFahrenheit(f: Double): Temperature` — both reject temperatures below absolute zero (-273.15 °C) with `IllegalArgumentException`
+          - `const val ABSOLUTE_ZERO = -273.15`
+        - a property `val fahrenheit: Double` on Temperature
+        - `object IdGenerator` with `fun next(prefix: String): String` returning `prefix-1`, `prefix-2`, ... with a separate counter per prefix
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Temperature
+          code: |
+            verify(Temperature.fromCelsius(100.0).fahrenheit == 212.0, "100 C is 212 F")
+            verify(Math.abs(Temperature.fromFahrenheit(32.0).celsius) < 1e-9, "32 F is 0 C")
+            verify(Temperature.ABSOLUTE_ZERO == -273.15, "the constant")
+            var threw = false
+            try { Temperature.fromCelsius(-300.0) } catch (e: IllegalArgumentException) { threw = true }
+            verify(threw, "below absolute zero throws")
+        - type: test
+          name: IdGenerator
+          code: |
+            verify(IdGenerator.next("user") == "user-1" && IdGenerator.next("user") == "user-2" && IdGenerator.next("order") == "order-1", "per-prefix counters")
+      hints:
+        - "`fun fromFahrenheit(f: Double) = fromCelsius((f - 32) * 5 / 9)`"
+        - "IdGenerator: `private val counters = mutableMapOf<String, Int>()`, then `val n = (counters[prefix] ?: 0) + 1; counters[prefix] = n; return \"$prefix-$n\"`."
+      solution: |
+        class Temperature private constructor(val celsius: Double) {
+            val fahrenheit: Double get() = celsius * 9 / 5 + 32
+
+            companion object {
+                const val ABSOLUTE_ZERO = -273.15
+
+                fun fromCelsius(c: Double): Temperature {
+                    require(c >= ABSOLUTE_ZERO) { "below absolute zero" }
+                    return Temperature(c)
+                }
+
+                fun fromFahrenheit(f: Double): Temperature = fromCelsius((f - 32) * 5 / 9)
+            }
+        }
+
+        object IdGenerator {
+            private val counters = mutableMapOf<String, Int>()
+
+            fun next(prefix: String): String {
+                val n = (counters[prefix] ?: 0) + 1
+                counters[prefix] = n
+                return "$prefix-$n"
+            }
+        }
+
+        fun main() {
+            println(Temperature.fromCelsius(20.0).fahrenheit)
+        }
+      wrong:
+        - |
+          class Temperature(val celsius: Double) {
+              val fahrenheit: Double get() = celsius * 9 / 5 + 32
+              companion object {
+                  const val ABSOLUTE_ZERO = -273.15
+                  fun fromCelsius(c: Double) = Temperature(c)
+                  fun fromFahrenheit(f: Double) = Temperature(f - 32)
+              }
+          }
+          object IdGenerator { private var n = 0; fun next(prefix: String) = "$prefix-${++n}" }
+          fun main() {}
+
+  - id: kt-quiz-classes
+    kind: quiz
+    title: "Quiz: classes and objects"
+    objective: Check your understanding of Kotlin classes.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `class P(val name: String)` give you?"
+        choices: ["A constructor parameter only", "A constructor and a read-only property name", "A data class", "A singleton"]
+        answer: 1
+        explain: "val/var in the primary constructor declares properties."
+      - q: "What does `copy(x = 5)` do on a data class?"
+        choices: ["Changes x in place", "Returns a new object with x = 5 and the other values the same", "Copies to the clipboard", "Compile error"]
+        answer: 1
+        explain: "Data classes are usually immutable."
+      - q: "How does Kotlin replace Java's static members?"
+        choices: ["The static keyword", "Companion objects (and top-level declarations)", "Interfaces", "It doesn't"]
+        answer: 1
+        explain: "Call them as ClassName.member."
+      - q: "What does `private set` on a property mean?"
+        choices: ["The property is private", "Anyone can read it, but only the class can change it", "It can't be changed", "It's lazy"]
+        answer: 1
+        explain: "A common way to protect state."
+      - q: "What does `require(x > 0)` throw when x is 0?"
+        choices: ["NullPointerException", "IllegalArgumentException", "IllegalStateException", "Nothing"]
+        answer: 1
+        explain: "check() throws IllegalStateException."
