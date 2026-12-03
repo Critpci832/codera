@@ -1,0 +1,412 @@
+id: kotlin-basics
+title: Kotlin basics
+level: beginner
+summary: main, println, val and var, basic types, string templates, string functions and reading input.
+lessons:
+  - id: kt-hello
+    kind: lesson
+    title: Hello, Kotlin
+    objective: Write and run your first Kotlin program.
+    minutes: 8
+    body: |
+      Kotlin is a modern, concise language that runs on the JVM. It's the preferred language for Android apps and is popular for servers too. CODERA compiles your code with the real Kotlin compiler.
+
+      ```kotlin
+      fun main() {
+          println("Hello, world!")
+      }
+      ```
+
+      - `fun` declares a function; `main` is where the program starts.
+      - `println` prints a line; `print` prints without a newline.
+      - No semicolons needed, and no class is required around `main`.
+      - Comments: `// one line` and `/* several lines */`.
+    example:
+      code: |
+        fun main() {
+            println("Hello, world!")
+            println("Kotlin " + 2)
+            print("Same ")
+            println("line")
+            println(6 * 7)
+        }
+    exercise:
+      prompt: |
+        Print exactly:
+
+        ```
+        Hello from Kotlin!
+        7 x 6 = 42
+        ```
+
+        Let Kotlin calculate the 42.
+      starter: |
+        fun main() {
+            // Your code here
+        }
+      checks:
+        - { type: output, name: Prints both lines, expect: "Hello from Kotlin!\n7 x 6 = 42" }
+        - { type: source, name: Calculates 7 * 6, pattern: "7\\s*\\*\\s*6", message: "Let Kotlin calculate 7 * 6." }
+      hints:
+        - "Use two `println` calls."
+        - "`println(\"7 x 6 = \" + 7 * 6)` — or with a template, `println(\"7 x 6 = ${7 * 6}\")`."
+      solution: |
+        fun main() {
+            println("Hello from Kotlin!")
+            println("7 x 6 = ${7 * 6}")
+        }
+      wrong:
+        - |
+          fun main() {
+              println("Hello from Kotlin!")
+              println("7 x 6 = 42")
+          }
+
+  - id: kt-variables
+    kind: lesson
+    title: val, var and types
+    objective: Declare read-only and mutable variables and use Kotlin's basic types.
+    minutes: 12
+    body: |
+      ```kotlin
+      val name = "Ada"        // val: read-only — can't be reassigned
+      var score = 0           // var: can change
+      score += 10
+      ```
+
+      **Prefer `val`.** Use `var` only when the value really needs to change.
+
+      Kotlin **infers** types, but you can write them:
+
+      ```kotlin
+      val count: Int = 3
+      val price: Double = 9.99
+      val big: Long = 3_000_000_000L
+      val ready: Boolean = true
+      val letter: Char = 'K'
+      val text: String = "hi"
+      ```
+
+      There are no automatic conversions between number types — call `toDouble()`, `toInt()`, `toLong()`, `toString()`:
+
+      ```kotlin
+      val avg = total.toDouble() / count
+      val n = "42".toInt()
+      ```
+
+      `const val` declares a compile-time constant at the top level: `const val MAX_USERS = 100`.
+    example:
+      code: |
+        const val VAT = 0.2
+
+        fun main() {
+            val item = "Keyboard"
+            val quantity = 3
+            val unitPrice = 24.5
+            var total = quantity * unitPrice
+            total *= 1 + VAT
+            println(item + " x" + quantity)
+            println("Total: " + total)
+            println("Whole pounds: " + total.toInt())
+            println("As text has " + total.toString().length + " characters")
+        }
+    exercise:
+      prompt: |
+        Declare `val city = "Oslo"`, `val population = 709000`, `val area = 454.0` (km²), and `var visitors = 0`. Add 1500 to `visitors` twice. Then print:
+
+        ```
+        Oslo: 709000 people
+        Density: 1561.67 per km2
+        Visitors: 3000
+        ```
+
+        Format the density with `"%.2f".format(...)`.
+      starter: |
+        fun main() {
+        }
+      checks:
+        - { type: output, name: Prints the summary, expect: "Oslo: 709000 people\nDensity: 1561.67 per km2\nVisitors: 3000" }
+        - { type: source, name: Uses var for visitors, pattern: "var\\s+visitors", message: "visitors changes, so declare it with var." }
+        - { type: source, name: Uses val for city, pattern: "val\\s+city", message: "city never changes, so declare it with val." }
+      hints:
+        - "`visitors += 1500` twice."
+        - "`\"Density: \" + \"%.2f\".format(population / area) + \" per km2\"`"
+      solution: |
+        fun main() {
+            val city = "Oslo"
+            val population = 709000
+            val area = 454.0
+            var visitors = 0
+            visitors += 1500
+            visitors += 1500
+            println(city + ": " + population + " people")
+            println("Density: " + "%.2f".format(population / area) + " per km2")
+            println("Visitors: " + visitors)
+        }
+      wrong:
+        - |
+          fun main() {
+              val city = "Oslo"
+              val population = 709000
+              val area = 454
+              var visitors = 0
+              visitors += 1500
+              println(city + ": " + population + " people")
+              println("Density: " + population / area + " per km2")
+              println("Visitors: " + visitors)
+          }
+
+  - id: kt-strings
+    kind: lesson
+    title: Strings and templates
+    objective: Build text with string templates and use common string functions.
+    minutes: 13
+    body: |
+      **String templates** put values straight into text:
+
+      ```kotlin
+      val name = "Ada"
+      println("Hello, $name!")                 // simple variable
+      println("Name has ${name.length} letters") // any expression in ${}
+      ```
+
+      Useful functions:
+
+      ```kotlin
+      s.length; s.uppercase(); s.lowercase()
+      s.trim(); s.contains("x"); s.startsWith("a")
+      s.substring(0, 3); s.replace("a", "b")
+      s.split(","); s.reversed(); s.repeat(3)
+      s[0]                       // first Char
+      s.first(); s.last()
+      s.isBlank(); s.isEmpty()
+      s.padStart(5, '0')         // "00042" for "42"
+      "42".toIntOrNull()         // 42 — or null if it isn't a number
+      ```
+
+      Compare strings with `==` — in Kotlin it compares **content** (it calls `equals`). Use `equals(other, ignoreCase = true)` to ignore case.
+
+      Raw strings use triple quotes and keep newlines: `"""line 1\nline 2"""` (use `.trimIndent()` to remove the common indentation).
+    example:
+      code: |
+        fun main() {
+            val title = "  the kotlin way  ".trim()
+            val words = title.split(" ")
+            println("Words: ${words.size}, first: ${words[0]}")
+            println(title.replaceFirstChar { it.uppercase() })
+            println("Shout: ${title.uppercase()}!")
+            println("racecar".reversed() == "racecar")
+            println("7".padStart(3, '0'))
+            println("12x".toIntOrNull())
+            println("Kotlin".equals("KOTLIN", ignoreCase = true))
+        }
+    exercise:
+      prompt: |
+        Write these functions (above or below `main`):
+
+        - `fun initials(name: String): String` — `"ada king lovelace"` → `"A.K.L."` (ignore extra spaces)
+        - `fun isPalindrome(s: String): Boolean` — ignoring case and anything that isn't a letter or digit
+        - `fun maskCard(number: String): String` — keeps the last 4 digits and replaces every other character with `*`: `"1234567812345678"` → `"************5678"`
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: initials
+          code: |
+            verify(initials("ada king lovelace") == "A.K.L.", "initials(\"ada king lovelace\") should be A.K.L.")
+            verify(initials("  grace   hopper ") == "G.H.", "extra spaces are ignored")
+        - type: test
+          name: isPalindrome and maskCard
+          code: |
+            verify(isPalindrome("Never odd or even!") && !isPalindrome("kotlin"), "palindrome checks")
+            verify(maskCard("1234567812345678") == "************5678", "maskCard")
+            verify(maskCard("123") == "123", "short numbers are left alone")
+      hints:
+        - "initials: `name.trim().split(Regex(\"\\\\s+\"))` then build the result from each word's first letter."
+        - "maskCard: `\"*\".repeat(number.length - 4) + number.takeLast(4)` when the length is over 4."
+      solution: |
+        fun initials(name: String): String {
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) return ""
+            var result = ""
+            for (word in trimmed.split(Regex("\\s+"))) {
+                result += "${word[0].uppercaseChar()}."
+            }
+            return result
+        }
+
+        fun isPalindrome(s: String): Boolean {
+            val clean = s.lowercase().filter { it.isLetterOrDigit() }
+            return clean == clean.reversed()
+        }
+
+        fun maskCard(number: String): String {
+            if (number.length <= 4) return number
+            return "*".repeat(number.length - 4) + number.takeLast(4)
+        }
+
+        fun main() {
+            println(initials("ada lovelace"))
+        }
+      wrong:
+        - |
+          fun initials(name: String): String {
+              var r = ""
+              for (w in name.split(" ")) r += w.uppercase()[0] + "."
+              return r
+          }
+          fun isPalindrome(s: String) = s == s.reversed()
+          fun maskCard(number: String) = "*".repeat(12) + number.takeLast(4)
+          fun main() {}
+
+  - id: kt-input
+    kind: lesson
+    title: Reading input
+    objective: Read lines from the user and convert them safely.
+    minutes: 12
+    body: |
+      ```kotlin
+      val name = readln()              // reads a line; throws at end of input
+      val line = readlnOrNull()        // String? — null when input has ended
+      val age = readln().toInt()       // crashes on "abc"
+      val safe = readln().toIntOrNull() // null on "abc"
+      ```
+
+      `toIntOrNull()` returns an `Int?` — a value that might be `null`. The **elvis operator** `?:` gives a fallback:
+
+      ```kotlin
+      val qty = readln().toIntOrNull() ?: 1
+      ```
+
+      To process every line until the input ends:
+
+      ```kotlin
+      while (true) {
+          val line = readlnOrNull() ?: break
+          ...
+      }
+      ```
+
+      You'll learn much more about `?` types in the null-safety lesson.
+    example:
+      code: |
+        fun main() {
+            print("Name: ")
+            val name = readln().trim()
+            print("Age: ")
+            val age = readln().trim().toIntOrNull()
+            if (age == null) {
+                println("That's not a number")
+            } else {
+                println("$name will be ${age + 1} next year")
+            }
+        }
+      stdin: "Grace\n85\n"
+    exercise:
+      prompt: |
+        Read lines until the input ends. Lines that are whole numbers are scores; skip anything else. Print:
+
+        ```
+        Scores: 4
+        Best: 19
+        Average: 13.25
+        Skipped: 2
+        ```
+
+        With no valid scores, print just `Scores: 0` and `Skipped: N`.
+      starter: |
+        fun main() {
+        }
+      checks:
+        - { type: output, name: Mixed input, stdin: "12\nabc\n19\n7\n\n15\n", expect: "Scores: 4\nBest: 19\nAverage: 13.25\nSkipped: 2" }
+        - { type: output, name: Nothing valid, stdin: "x\n", expect: "Scores: 0\nSkipped: 1" }
+      hints:
+        - "Keep a `val scores = mutableListOf<Int>()` and a `var skipped = 0`."
+        - "`val n = line.trim().toIntOrNull(); if (n == null) skipped++ else scores.add(n)` — then `scores.max()` and `scores.average()`."
+      solution: |
+        fun main() {
+            val scores = mutableListOf<Int>()
+            var skipped = 0
+            while (true) {
+                val line = readlnOrNull() ?: break
+                val n = line.trim().toIntOrNull()
+                if (n == null) skipped++ else scores.add(n)
+            }
+            println("Scores: ${scores.size}")
+            if (scores.isNotEmpty()) {
+                println("Best: ${scores.max()}")
+                println("Average: ${"%.2f".format(scores.average())}")
+            }
+            println("Skipped: $skipped")
+        }
+      wrong:
+        - |
+          fun main() {
+              val scores = mutableListOf<Int>()
+              while (true) {
+                  val line = readlnOrNull() ?: break
+                  scores.add(line.toIntOrNull() ?: 0)
+              }
+              println("Scores: ${scores.size}")
+              println("Best: ${scores.max()}")
+              println("Average: ${scores.average()}")
+          }
+
+  - id: kt-predict-basics
+    kind: predict
+    title: "Predict: basics"
+    objective: Trace integer division, templates and string functions.
+    minutes: 6
+    body: Predict every line before running it.
+    predict:
+      code: |
+        fun main() {
+            val a = 7
+            val b = 2
+            println("${a / b} ${a % b} ${a.toDouble() / b}")
+            println("$a + $b = ${a + b}")
+            println("a + b = $a + $b")
+            val word = "Kotlin"
+            println("${word.length} ${word[0]} ${word.last()}")
+            println(word.lowercase().reversed())
+            println("ab".repeat(2) + "!".padStart(3, '.'))
+            println("5".toInt() + "5".toInt())
+            println("5" + 5)
+        }
+      explain: |
+        - Integer division and remainder, then a Double division: **3 1 3.5**.
+        - `${a + b}` evaluates the sum: **7 + 2 = 9**.
+        - `$a + $b` only inserts each value: **a + b = 7 + 2**.
+        - **6 K n**.
+        - **niltok**.
+        - `"!".padStart(3, '.')` is `..!`: **abab..!**.
+        - Numbers add: **10**; a String plus a number joins them: **55**.
+
+  - id: kt-quiz-basics
+    kind: quiz
+    title: "Quiz: Kotlin basics"
+    objective: Check your understanding of Kotlin basics.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What's the difference between val and var?"
+        choices: ["None", "val can't be reassigned; var can", "var is faster", "val is for numbers only"]
+        answer: 1
+        explain: "Prefer val."
+      - q: "What does `\"Hi ${name.length}\"` do?"
+        choices: ["Prints the literal ${name.length}", "Inserts the length of name", "Compile error", "Prints the name"]
+        answer: 1
+        explain: "Anything inside ${} is evaluated."
+      - q: "How do you compare two Strings for equal content in Kotlin?"
+        choices: ["===", "==", ".compareTo()", "equalsContent()"]
+        answer: 1
+        explain: "== calls equals; === checks identity."
+      - q: "What does `\"abc\".toIntOrNull()` return?"
+        choices: ["0", "An exception", "null", "-1"]
+        answer: 2
+        explain: "Use ?: to provide a fallback."
+      - q: "How do you turn an Int n into a Double?"
+        choices: ["(Double) n", "n.toDouble()", "Double(n)", "It's automatic"]
+        answer: 1
+        explain: "Kotlin has no implicit number conversions."

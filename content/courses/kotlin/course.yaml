@@ -1,0 +1,16 @@
+id: kotlin
+language: kotlin
+title: Kotlin Programming
+description: Learn modern Kotlin on the real Kotlin compiler — concise syntax, null safety, functions and lambdas, powerful collections, classes, data and sealed classes, generics, error handling and files — ending with complete projects.
+outcomes:
+  - Write idiomatic Kotlin with val, string templates and expressions
+  - Use null safety to eliminate NullPointerExceptions
+  - Process data fluently with lambdas and collection operations
+  - Model domains with data classes, sealed classes, enums and interfaces
+  - Handle errors with exceptions and Result, and work with files
+  - Build complete applications such as an expense tracker and a text adventure engine
+modules:
+  - 01-basics.yaml
+  - 02-control.yaml
+  - 03-functions.yaml
+  - 04-collections.yaml

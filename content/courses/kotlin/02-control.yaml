@@ -1,0 +1,332 @@
+id: kotlin-control
+title: Control flow
+level: beginner
+summary: if and when as expressions, ranges, for and while loops, break and continue.
+lessons:
+  - id: kt-if-when
+    kind: lesson
+    title: if and when expressions
+    objective: Branch with if and when, using them as expressions that produce values.
+    minutes: 14
+    body: |
+      In Kotlin, `if` is an **expression** — it produces a value (so there's no `?:` ternary):
+
+      ```kotlin
+      val label = if (score >= 50) "pass" else "fail"
+      ```
+
+      `when` replaces `switch` and is far more flexible:
+
+      ```kotlin
+      val grade = when {
+          score >= 90 -> "A"
+          score >= 80 -> "B"
+          else -> "C"
+      }
+
+      val kind = when (day) {
+          "Sat", "Sun" -> "weekend"
+          in listOf("Mon", "Tue", "Wed", "Thu", "Fri") -> "weekday"
+          else -> "unknown"
+      }
+
+      when (n) {
+          0 -> println("zero")
+          in 1..9 -> println("small")
+          !in 10..99 -> println("big or negative")
+          else -> println("two digits")
+      }
+      ```
+
+      When `when` is used as an expression, it must cover every case — usually with `else`.
+
+      Logic: `&&`, `||`, `!`; comparisons `== != < > <= >=`.
+    example:
+      code: |
+        fun describe(temp: Int): String = when {
+            temp < 0 -> "freezing"
+            temp < 15 -> "cold"
+            temp < 25 -> "pleasant"
+            else -> "hot"
+        }
+
+        fun main() {
+            for (t in listOf(-3, 10, 20, 31)) println("$t: ${describe(t)}")
+            val month = 2
+            val days = when (month) {
+                2 -> 28
+                4, 6, 9, 11 -> 30
+                in 1..12 -> 31
+                else -> -1
+            }
+            println("Month $month has $days days")
+            val parity = if (days % 2 == 0) "even" else "odd"
+            println(parity)
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `fun bmiCategory(weightKg: Double, heightM: Double): String` — BMI is `weight / height²`; return `underweight` (below 18.5), `normal` (below 25), `overweight` (below 30) or `obese`. Use `when`.
+        - `fun ticketPrice(age: Int, isStudent: Boolean): Int` — under 5: 0; 5–17: 8; 65 and over: 9; otherwise 15, but students pay 11. Use `when` with ranges (`in 5..17`).
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: bmiCategory
+          code: |
+            verify(bmiCategory(50.0, 1.7) == "underweight" && bmiCategory(65.0, 1.75) == "normal", "underweight and normal")
+            verify(bmiCategory(85.0, 1.75) == "overweight" && bmiCategory(110.0, 1.75) == "obese", "overweight and obese")
+        - type: test
+          name: ticketPrice
+          code: |
+            verify(ticketPrice(3, false) == 0 && ticketPrice(5, false) == 8 && ticketPrice(17, true) == 8, "children")
+            verify(ticketPrice(30, false) == 15 && ticketPrice(30, true) == 11 && ticketPrice(65, true) == 9, "adults, students and seniors")
+        - { type: source, name: Uses when with a range, pattern: "in\\s+\\d+\\s*\\.\\.\\s*\\d+", message: "Use a range in your when, like in 5..17." }
+      hints:
+        - "`val bmi = weightKg / (heightM * heightM)` then `return when { bmi < 18.5 -> ... }`"
+        - "`return when (age) { in 0..4 -> 0; in 5..17 -> 8; in 65..200 -> 9; else -> if (isStudent) 11 else 15 }`"
+      solution: |
+        fun bmiCategory(weightKg: Double, heightM: Double): String {
+            val bmi = weightKg / (heightM * heightM)
+            return when {
+                bmi < 18.5 -> "underweight"
+                bmi < 25 -> "normal"
+                bmi < 30 -> "overweight"
+                else -> "obese"
+            }
+        }
+
+        fun ticketPrice(age: Int, isStudent: Boolean): Int = when (age) {
+            in 0..4 -> 0
+            in 5..17 -> 8
+            in 65..200 -> 9
+            else -> if (isStudent) 11 else 15
+        }
+
+        fun main() {
+            println(ticketPrice(30, true))
+        }
+      wrong:
+        - |
+          fun bmiCategory(weightKg: Double, heightM: Double): String {
+              val bmi = weightKg / heightM
+              return when { bmi < 18.5 -> "underweight"; bmi < 25 -> "normal"; bmi < 30 -> "overweight"; else -> "obese" }
+          }
+          fun ticketPrice(age: Int, isStudent: Boolean): Int = when (age) {
+              in 0..5 -> 0
+              in 5..17 -> 8
+              else -> if (isStudent) 11 else 15
+          }
+          fun main() {}
+
+  - id: kt-loops
+    kind: lesson
+    title: Loops and ranges
+    objective: Repeat code with for over ranges and collections, and with while.
+    minutes: 13
+    body: |
+      **Ranges**:
+
+      ```kotlin
+      1..5              // 1, 2, 3, 4, 5 (inclusive)
+      0 until 5         // 0..4 (excludes 5) — also written 0..<5
+      10 downTo 1       // counting down
+      1..20 step 3      // 1, 4, 7, ...
+      'a'..'e'          // characters work too
+      ```
+
+      **for** loops over anything iterable:
+
+      ```kotlin
+      for (i in 1..3) println(i)
+      for (name in names) println(name)
+      for ((index, name) in names.withIndex()) println("$index: $name")
+      repeat(3) { println("hi") }
+      ```
+
+      **while** and **do-while** work as usual. `break` and `continue` too; labels (`outer@`) let you `break@outer` from nested loops.
+    example:
+      code: |
+        fun main() {
+            var sum = 0
+            for (i in 1..100) {
+                if (i % 3 != 0 && i % 5 != 0) continue
+                sum += i
+            }
+            println("Sum: $sum")
+
+            for (i in 10 downTo 0 step 5) print("$i ")
+            println()
+
+            val langs = listOf("Kotlin", "Java", "Scala")
+            for ((i, lang) in langs.withIndex()) println("${i + 1}. $lang")
+
+            var balance = 1000.0
+            var years = 0
+            while (balance < 2000) {
+                balance *= 1.07
+                years++
+            }
+            println("Doubled after $years years")
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `fun isPrime(n: Int): Boolean`
+        - `fun fizzBuzz(n: Int): List<String>` — for 1..n: `Fizz` for multiples of 3, `Buzz` for 5, `FizzBuzz` for both, otherwise the number
+        - `fun multiplicationRow(n: Int): String` — `n x 1` to `n x 5` separated by `" | "`, e.g. for 3: `3 6 9 12 15` → `"3 | 6 | 9 | 12 | 15"`
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: isPrime
+          code: |
+            verify(isPrime(2) && isPrime(97) && !isPrime(1) && !isPrime(91) && !isPrime(0), "prime checks")
+        - type: test
+          name: fizzBuzz and multiplicationRow
+          code: |
+            verify(fizzBuzz(15) == listOf("1", "2", "Fizz", "4", "Buzz", "Fizz", "7", "8", "Fizz", "Buzz", "11", "Fizz", "13", "14", "FizzBuzz"), "fizzBuzz(15)")
+            verify(multiplicationRow(3) == "3 | 6 | 9 | 12 | 15", "multiplicationRow(3)")
+      hints:
+        - "isPrime: `if (n < 2) return false`, then check divisors `d` from 2 while `d * d <= n`."
+        - "fizzBuzz: build a `mutableListOf<String>()` and use `when { i % 15 == 0 -> ... }`."
+      solution: |
+        fun isPrime(n: Int): Boolean {
+            if (n < 2) return false
+            var d = 2
+            while (d * d <= n) {
+                if (n % d == 0) return false
+                d++
+            }
+            return true
+        }
+
+        fun fizzBuzz(n: Int): List<String> {
+            val out = mutableListOf<String>()
+            for (i in 1..n) {
+                out.add(when {
+                    i % 15 == 0 -> "FizzBuzz"
+                    i % 3 == 0 -> "Fizz"
+                    i % 5 == 0 -> "Buzz"
+                    else -> i.toString()
+                })
+            }
+            return out
+        }
+
+        fun multiplicationRow(n: Int): String {
+            var row = ""
+            for (i in 1..5) {
+                if (i > 1) row += " | "
+                row += n * i
+            }
+            return row
+        }
+
+        fun main() {
+            println(multiplicationRow(7))
+        }
+      wrong:
+        - |
+          fun isPrime(n: Int): Boolean {
+              for (d in 2 until n) if (n % d == 0) return false
+              return true
+          }
+          fun fizzBuzz(n: Int): List<String> {
+              val out = mutableListOf<String>()
+              for (i in 1 until n) out.add(when { i % 3 == 0 -> "Fizz"; i % 5 == 0 -> "Buzz"; i % 15 == 0 -> "FizzBuzz"; else -> "$i" })
+              return out
+          }
+          fun multiplicationRow(n: Int): String {
+              var r = ""
+              for (i in 1..5) r += "${n * i} | "
+              return r
+          }
+          fun main() {}
+
+  - id: kt-debug-control
+    kind: debug
+    title: "Debug: the shopping total"
+    objective: Find off-by-one, wrong-branch and type mistakes.
+    minutes: 9
+    body: This program should total a shopping list, applying a discount. It crashes and gets the total wrong. Fix it.
+    exercise:
+      prompt: |
+        Items cost the listed price times the quantity. Orders of 50 or more get 10% off; orders of 100 or more get 20% off. Fix the program so it prints:
+
+        ```
+        Items: 3
+        Subtotal: 105.0
+        Total: 84.0
+        ```
+      starter: |
+        fun main() {
+            val prices = listOf(12.5, 20.0, 4.0)
+            val quantities = listOf(2, 3, 5)
+            var subtotal = 0
+            for (i in 0..prices.size) {
+                subtotal += prices[i] * quantities[i]
+            }
+            val total = when {
+                subtotal >= 50 -> subtotal * 0.9
+                subtotal >= 100 -> subtotal * 0.8
+                else -> subtotal
+            }
+            println("Items: ${prices.size}")
+            println("Subtotal: $subtotal")
+            println("Total: $total")
+        }
+      checks:
+        - { type: output, name: Correct totals, expect: "Items: 3\nSubtotal: 105.0\nTotal: 84.0" }
+      hints:
+        - "`subtotal` holds decimals, so start it at `0.0`. And `0..prices.size` goes one past the end — use `prices.indices` or `0 until prices.size`."
+        - "`when` takes the first branch that matches, so check `>= 100` before `>= 50`."
+      solution: |
+        fun main() {
+            val prices = listOf(12.5, 20.0, 4.0)
+            val quantities = listOf(2, 3, 5)
+            var subtotal = 0.0
+            for (i in prices.indices) {
+                subtotal += prices[i] * quantities[i]
+            }
+            val total = when {
+                subtotal >= 100 -> subtotal * 0.8
+                subtotal >= 50 -> subtotal * 0.9
+                else -> subtotal
+            }
+            println("Items: ${prices.size}")
+            println("Subtotal: $subtotal")
+            println("Total: $total")
+        }
+
+  - id: kt-quiz-control
+    kind: quiz
+    title: "Quiz: control flow"
+    objective: Check your understanding of Kotlin control flow.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `0 until 5` contain?"
+        choices: ["0 to 5", "0 to 4", "1 to 5", "1 to 4"]
+        answer: 1
+        explain: "until excludes the end; .. includes it."
+      - q: "How do you write a conditional value in Kotlin (there's no ?: ternary)?"
+        choices: ["cond ? a : b", "val x = if (cond) a else b", "iif(cond, a, b)", "You can't"]
+        answer: 1
+        explain: "if is an expression."
+      - q: "Which branch does `when` choose when several match?"
+        choices: ["The last", "The first", "All of them", "It's an error"]
+        answer: 1
+        explain: "Order the most specific conditions first."
+      - q: "What does `for (i in 10 downTo 0 step 5)` print?"
+        choices: ["10 5 0", "10 5", "0 5 10", "10 9 8 ..."]
+        answer: 0
+        explain: "downTo is inclusive."
+      - q: "What does `repeat(3) { ... }` do?"
+        choices: ["Runs the block 3 times", "Repeats a string", "Loops forever", "Creates a list"]
+        answer: 0
+        explain: "it holds the index 0..2."

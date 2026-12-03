@@ -190,8 +190,6 @@
 - id: kotlin
   name: Kotlin
   status: development
-  runtime: null
-  editor: text
   color: "#A97BFF"
   abbr: Kt
   tagline: Concise, safe and the modern choice for Android
@@ -204,6 +202,9 @@
     - { level: intermediate, title: Classes, topics: [data classes, sealed classes, objects, extension functions] }
     - { level: advanced, title: Collections and coroutines, topics: [collection operations, sequences, coroutine basics] }
     - { level: advanced, title: "Project: quiz game", topics: [state modelling with sealed classes, testing] }
+  runtime: kotlin
+  editor: kotlin
+  courseId: kotlin
 
 - id: dart
   name: Dart

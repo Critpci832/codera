@@ -1,0 +1,341 @@
+id: kotlin-functions
+title: Functions and lambdas
+level: beginner
+summary: Functions with default and named arguments, single-expression functions, lambdas, higher-order functions and extension functions.
+lessons:
+  - id: kt-functions
+    kind: lesson
+    title: Functions
+    objective: Declare functions with parameters, defaults, named arguments and expression bodies.
+    minutes: 13
+    body: |
+      ```kotlin
+      fun area(width: Double, height: Double): Double {
+          return width * height
+      }
+
+      fun square(x: Int) = x * x            // single-expression function: type inferred
+
+      fun greet(name: String, greeting: String = "Hello"): String =   // default value
+          "$greeting, $name!"
+
+      greet("Ada")                          // "Hello, Ada!"
+      greet("Ada", "Hi")
+      greet(greeting = "Hey", name = "Bo")  // named arguments, any order
+      ```
+
+      - Parameters always need types; they're read-only (`val`).
+      - A function that returns nothing useful has the type `Unit` (you can leave it out).
+      - `vararg` accepts any number of arguments: `fun sumAll(vararg n: Int) = n.sum()`.
+      - Functions can be declared inside other functions (local functions).
+    example:
+      code: |
+        fun formatPrice(amount: Double, currency: String = "EUR", decimals: Int = 2): String =
+            "%.${decimals}f %s".format(amount, currency)
+
+        fun average(vararg values: Double): Double =
+            if (values.isEmpty()) 0.0 else values.sum() / values.size
+
+        fun main() {
+            println(formatPrice(9.5))
+            println(formatPrice(1234.5678, decimals = 1))
+            println(formatPrice(currency = "GBP", amount = 3.0))
+            println(average(2.0, 4.0, 9.0))
+            println(average())
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `fun clamp(value: Int, min: Int = 0, max: Int = 100): Int` — as a single-expression function
+        - `fun joinWords(vararg words: String, separator: String = " ", uppercase: Boolean = false): String`
+        - `fun compound(principal: Double, ratePercent: Double, years: Int = 1): Double` — compound interest, rounded to 2 decimals with `Math.round(x * 100) / 100.0`
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: clamp and joinWords
+          code: |
+            verify(clamp(150) == 100 && clamp(-5) == 0 && clamp(5, max = 3) == 3 && clamp(50, 60, 70) == 60, "clamp with defaults and named arguments")
+            verify(joinWords("a", "b", "c") == "a b c", "default separator")
+            verify(joinWords("go", "now", separator = "-", uppercase = true) == "GO-NOW", "named options")
+        - type: test
+          name: compound
+          code: |
+            verify(compound(1000.0, 5.0) == 1050.0, "one year at 5%")
+            verify(compound(1000.0, 5.0, years = 3) == 1157.63, "three years at 5% is 1157.63, got ${compound(1000.0, 5.0, 3)}")
+      hints:
+        - "`fun clamp(value: Int, min: Int = 0, max: Int = 100) = maxOf(min, minOf(max, value))`"
+        - "joinWords: `val text = words.joinToString(separator); return if (uppercase) text.uppercase() else text`"
+      solution: |
+        import kotlin.math.pow
+
+        fun clamp(value: Int, min: Int = 0, max: Int = 100) = maxOf(min, minOf(max, value))
+
+        fun joinWords(vararg words: String, separator: String = " ", uppercase: Boolean = false): String {
+            val text = words.joinToString(separator)
+            return if (uppercase) text.uppercase() else text
+        }
+
+        fun compound(principal: Double, ratePercent: Double, years: Int = 1): Double {
+            val amount = principal * (1 + ratePercent / 100).pow(years)
+            return Math.round(amount * 100) / 100.0
+        }
+
+        fun main() {
+            println(compound(500.0, 3.0, 2))
+        }
+      wrong:
+        - |
+          fun clamp(value: Int, min: Int = 0, max: Int = 100) = if (value > max) max else value
+          fun joinWords(vararg words: String, separator: String = " ", uppercase: Boolean = false) = words.joinToString(separator)
+          fun compound(principal: Double, ratePercent: Double, years: Int = 1) = principal * (1 + ratePercent / 100 * years)
+          fun main() {}
+
+  - id: kt-lambdas
+    kind: lesson
+    title: Lambdas and higher-order functions
+    objective: Pass functions as values with lambdas, function types and the it shortcut.
+    minutes: 15
+    body: |
+      A **lambda** is a function value:
+
+      ```kotlin
+      val double = { x: Int -> x * 2 }
+      double(21)                       // 42
+      val add: (Int, Int) -> Int = { a, b -> a + b }
+      ```
+
+      A **higher-order function** takes or returns a function:
+
+      ```kotlin
+      fun applyTwice(x: Int, f: (Int) -> Int): Int = f(f(x))
+      applyTwice(3) { it + 10 }        // 23
+      ```
+
+      Kotlin conventions:
+
+      - If a lambda has one parameter, you can call it `it`.
+      - If the **last** argument is a lambda, it goes **outside the brackets**: `list.filter { it > 0 }`.
+      - The last expression in a lambda is its result — no `return`.
+      - Function references: `::isPrime`, `String::length`.
+
+      Function types: `() -> Unit`, `(String) -> Boolean`, `(Int, Int) -> Int`. They can also be returned:
+
+      ```kotlin
+      fun multiplier(k: Int): (Int) -> Int = { it * k }
+      val triple = multiplier(3)
+      ```
+    example:
+      code: |
+        fun countMatching(items: List<String>, test: (String) -> Boolean): Int {
+            var n = 0
+            for (item in items) if (test(item)) n++
+            return n
+        }
+
+        fun makeCounter(): () -> Int {
+            var count = 0
+            return { ++count }
+        }
+
+        fun main() {
+            val words = listOf("apple", "kiwi", "banana", "fig")
+            println(countMatching(words) { it.length > 4 })
+            println(countMatching(words) { 'i' in it })
+            val next = makeCounter()
+            next(); next()
+            println("counter: ${next()}")
+            val shout: (String) -> String = { s -> s.uppercase() + "!" }
+            println(words.map(shout))
+        }
+    exercise:
+      prompt: |
+        Write these **without** using the built-in `map`/`filter`/`fold`:
+
+        - `fun <T> myFilter(items: List<T>, keep: (T) -> Boolean): List<T>`
+        - `fun <T, R> myMap(items: List<T>, transform: (T) -> R): List<R>`
+        - `fun <T, R> myFold(items: List<T>, initial: R, combine: (R, T) -> R): R`
+        - `fun compose(f: (Int) -> Int, g: (Int) -> Int): (Int) -> Int` — returns a function that applies `f`, then `g`
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Higher-order functions
+          code: |
+            verify(myFilter(listOf(1, 2, 3, 4)) { it % 2 == 0 } == listOf(2, 4), "myFilter")
+            verify(myMap(listOf("a", "bb")) { it.length } == listOf(1, 2), "myMap")
+            verify(myFold(listOf(1, 2, 3, 4), 0) { acc, x -> acc + x } == 10, "myFold sum")
+            verify(myFold(listOf("a", "b"), "") { acc, s -> acc + s.uppercase() } == "AB", "myFold strings")
+            val f = compose({ it + 1 }, { it * 10 })
+            verify(f(4) == 50, "compose applies f then g: (4 + 1) * 10 = 50")
+        - { type: source, name: No built-in helpers, pattern: "\\.(map|filter|fold|reduce)\\s*[({]", absent: true, message: "Write the loops yourself rather than calling map, filter, fold or reduce." }
+      hints:
+        - "myFold: `var acc = initial; for (x in items) acc = combine(acc, x); return acc`"
+        - "compose: `return { x -> g(f(x)) }`"
+      solution: |
+        fun <T> myFilter(items: List<T>, keep: (T) -> Boolean): List<T> {
+            val out = mutableListOf<T>()
+            for (x in items) if (keep(x)) out.add(x)
+            return out
+        }
+
+        fun <T, R> myMap(items: List<T>, transform: (T) -> R): List<R> {
+            val out = mutableListOf<R>()
+            for (x in items) out.add(transform(x))
+            return out
+        }
+
+        fun <T, R> myFold(items: List<T>, initial: R, combine: (R, T) -> R): R {
+            var acc = initial
+            for (x in items) acc = combine(acc, x)
+            return acc
+        }
+
+        fun compose(f: (Int) -> Int, g: (Int) -> Int): (Int) -> Int = { x -> g(f(x)) }
+
+        fun main() {
+            println(myMap(listOf(1, 2, 3)) { it * it })
+        }
+      wrong:
+        - |
+          fun <T> myFilter(items: List<T>, keep: (T) -> Boolean): List<T> = items
+          fun <T, R> myMap(items: List<T>, transform: (T) -> R): List<R> { val o = mutableListOf<R>(); for (x in items) o.add(transform(x)); return o }
+          fun <T, R> myFold(items: List<T>, initial: R, combine: (R, T) -> R): R = initial
+          fun compose(f: (Int) -> Int, g: (Int) -> Int): (Int) -> Int = { x -> f(g(x)) }
+          fun main() {}
+
+  - id: kt-extensions
+    kind: lesson
+    title: Extension functions
+    objective: Add new functions to existing types with extension functions and properties.
+    minutes: 11
+    body: |
+      An **extension function** adds a method to a type you didn't write — without changing it or subclassing it:
+
+      ```kotlin
+      fun String.isEmail(): Boolean = contains('@') && contains('.')
+      "ada@math.org".isEmail()       // true
+
+      fun Int.isEven() = this % 2 == 0
+      fun List<Int>.secondOrNull(): Int? = if (size >= 2) this[1] else null
+      ```
+
+      Inside the extension, `this` is the value it was called on (and you can usually leave `this.` out).
+
+      **Extension properties** work too (they compute a value; they can't store one):
+
+      ```kotlin
+      val String.wordCount: Int get() = trim().split(Regex("\\s+")).size
+      ```
+
+      Much of Kotlin's standard library — `filter`, `map`, `joinToString`, `reversed` — is written as extension functions.
+    example:
+      code: |
+        fun String.titleCase(): String =
+            split(" ").joinToString(" ") { word -> word.lowercase().replaceFirstChar { it.uppercase() } }
+
+        fun Double.roundTo(decimals: Int): Double {
+            var factor = 1.0
+            repeat(decimals) { factor *= 10 }
+            return Math.round(this * factor) / factor
+        }
+
+        val Int.minutesAsText: String
+            get() = "${this / 60}h ${this % 60}m"
+
+        fun main() {
+            println("the GREAT gatsby".titleCase())
+            println(3.14159.roundTo(2))
+            println(135.minutesAsText)
+        }
+    exercise:
+      prompt: |
+        Write these extensions:
+
+        - `fun String.vowelCount(): Int` — a, e, i, o, u in either case
+        - `fun String.truncate(max: Int): String` — if longer than `max`, keep the first `max - 3` characters and add `...`
+        - `fun List<Int>.median(): Double` — the middle value of the sorted list (the average of the two middle values for an even size); throw `IllegalArgumentException` for an empty list
+        - `val Int.isPerfectSquare: Boolean` — an extension **property**
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: String extensions
+          code: |
+            verify("Education".vowelCount() == 5 && "rhythm".vowelCount() == 0, "vowel counts")
+            verify("Hello, world".truncate(8) == "Hello..." && "short".truncate(10) == "short", "truncate")
+        - type: test
+          name: Number extensions
+          code: |
+            verify(listOf(5, 1, 3).median() == 3.0 && listOf(4, 1, 3, 2).median() == 2.5, "medians")
+            var threw = false
+            try { emptyList<Int>().median() } catch (e: IllegalArgumentException) { threw = true }
+            verify(threw, "an empty list throws IllegalArgumentException")
+            verify(49.isPerfectSquare && !50.isPerfectSquare && 0.isPerfectSquare, "perfect squares")
+      hints:
+        - "vowelCount: `count { it.lowercaseChar() in \"aeiou\" }`"
+        - "median: `require(isNotEmpty()) { \"empty list\" }` throws IllegalArgumentException; then sort and pick the middle."
+      solution: |
+        import kotlin.math.sqrt
+
+        fun String.vowelCount(): Int = count { it.lowercaseChar() in "aeiou" }
+
+        fun String.truncate(max: Int): String =
+            if (length <= max) this else take(max - 3) + "..."
+
+        fun List<Int>.median(): Double {
+            require(isNotEmpty()) { "median of an empty list" }
+            val s = sorted()
+            val mid = s.size / 2
+            return if (s.size % 2 == 1) s[mid].toDouble() else (s[mid - 1] + s[mid]) / 2.0
+        }
+
+        val Int.isPerfectSquare: Boolean
+            get() {
+                if (this < 0) return false
+                val r = sqrt(this.toDouble()).toInt()
+                return r * r == this
+            }
+
+        fun main() {
+            println(listOf(1, 2, 3, 4).median())
+        }
+      wrong:
+        - |
+          fun String.vowelCount(): Int = count { it in "aeiou" }
+          fun String.truncate(max: Int): String = take(max) + "..."
+          fun List<Int>.median(): Double = sorted()[size / 2].toDouble()
+          val Int.isPerfectSquare: Boolean get() = this % 2 == 0
+          fun main() {}
+
+  - id: kt-quiz-functions
+    kind: quiz
+    title: "Quiz: functions"
+    objective: Check your understanding of Kotlin functions.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `it` refer to in `list.filter { it > 3 }`?"
+        choices: ["The list", "The single parameter of the lambda", "The index", "Nothing"]
+        answer: 1
+        explain: "One-parameter lambdas can use it."
+      - q: "Where does a trailing lambda go?"
+        choices: ["Inside the brackets only", "After the closing bracket", "Before the function name", "In a separate variable"]
+        answer: 1
+        explain: "f(x) { ... } — and if it's the only argument, f { ... }."
+      - q: "What's the type of `{ s: String -> s.length }`?"
+        choices: ["Int", "(String) -> Int", "String -> Int", "Function"]
+        answer: 1
+        explain: "Function types are written (Params) -> Result."
+      - q: "What do extension functions let you do?"
+        choices: ["Subclass final classes", "Add functions to existing types without modifying them", "Change private fields", "Override methods"]
+        answer: 1
+        explain: "this inside the extension is the receiver."
+      - q: "With `fun greet(name: String, greeting: String = \"Hi\")`, which call is valid?"
+        choices: ["greet()", "greet(greeting = \"Yo\")", "greet(\"Ada\")", "greet(1)"]
+        answer: 2
+        explain: "name has no default, so it's required."

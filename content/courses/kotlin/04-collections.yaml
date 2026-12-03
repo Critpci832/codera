@@ -1,0 +1,361 @@
+id: kotlin-collections
+title: Null safety and collections
+level: intermediate
+summary: Nullable types and safe calls, lists, sets and maps (read-only and mutable), and the collection operations that make Kotlin shine.
+lessons:
+  - id: kt-null-safety
+    kind: lesson
+    title: Null safety
+    objective: Use nullable types, safe calls, the elvis operator and smart casts.
+    minutes: 15
+    body: |
+      Kotlin's type system separates values that **can** be null from those that can't:
+
+      ```kotlin
+      val name: String = "Ada"     // can never be null
+      val nick: String? = null     // the ? makes it nullable
+      ```
+
+      You can't call methods on a `String?` directly — the compiler makes you deal with null:
+
+      ```kotlin
+      nick?.length                 // safe call: null if nick is null
+      nick?.length ?: 0            // elvis: fallback when the left side is null
+      nick!!.length                // "I promise it's not null" — throws if it is. Avoid!
+
+      if (nick != null) {
+          println(nick.length)     // smart cast: nick is a String in here
+      }
+
+      nick?.let { println("Nick is $it") }   // run a block only when non-null
+      ```
+
+      Elvis can also exit early: `val user = findUser(id) ?: return "not found"`.
+
+      Functions like `toIntOrNull()`, `firstOrNull()`, `getOrNull(i)` and map lookups `map[key]` return nullable values.
+    example:
+      code: |
+        data class User(val name: String, val email: String?)
+
+        fun domain(user: User): String = user.email?.substringAfter('@') ?: "no email"
+
+        fun findUser(users: List<User>, name: String): User? = users.firstOrNull { it.name == name }
+
+        fun main() {
+            val users = listOf(User("ada", "ada@math.org"), User("bo", null))
+            println(domain(users[0]))
+            println(domain(users[1]))
+            val found = findUser(users, "cy")
+            println(found?.name ?: "cy not found")
+            findUser(users, "ada")?.let { println("Hello, ${it.name}") }
+            val lengths = listOf("12", "x", "7").map { it.toIntOrNull() }
+            println(lengths)
+            println(lengths.filterNotNull().sum())
+        }
+    exercise:
+      prompt: |
+        Write:
+
+        - `fun firstWordLength(text: String?): Int` — the length of the first word, or 0 if `text` is null or blank. No `!!`.
+        - `fun parseAges(inputs: List<String>): List<Int>` — the valid non-negative whole numbers only
+        - `fun contactLine(name: String, phone: String?, email: String?): String` — `name: phone` if there's a phone, otherwise `name: email`, otherwise `name: no contact`
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Null-safe functions
+          code: |
+            verify(firstWordLength("hello world") == 5 && firstWordLength(null) == 0 && firstWordLength("   ") == 0, "firstWordLength")
+            verify(parseAges(listOf("31", "x", "-4", " 7 ", "")) == listOf(31, 7), "parseAges")
+            verify(contactLine("Ada", "555", "a@b") == "Ada: 555" && contactLine("Bo", null, "b@c") == "Bo: b@c" && contactLine("Cy", null, null) == "Cy: no contact", "contactLine")
+        - { type: source, name: No !!, pattern: "!!", absent: true, message: "Solve it without the !! operator." }
+      hints:
+        - "`text?.trim()?.split(\" \")?.firstOrNull()?.length ?: 0` — careful: splitting a blank string gives one empty word, whose length is 0, which is fine."
+        - "contactLine: `\"$name: ${phone ?: email ?: \"no contact\"}\"` — elvis operators chain."
+      solution: |
+        fun firstWordLength(text: String?): Int =
+            text?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.length ?: 0
+
+        fun parseAges(inputs: List<String>): List<Int> =
+            inputs.mapNotNull { it.trim().toIntOrNull() }.filter { it >= 0 }
+
+        fun contactLine(name: String, phone: String?, email: String?): String =
+            "$name: ${phone ?: email ?: "no contact"}"
+
+        fun main() {
+            println(contactLine("Ada", null, "ada@x.org"))
+        }
+      wrong:
+        - |
+          fun firstWordLength(text: String?): Int = text?.length ?: 0
+          fun parseAges(inputs: List<String>): List<Int> = inputs.mapNotNull { it.toIntOrNull() }
+          fun contactLine(name: String, phone: String?, email: String?): String = "$name: ${phone ?: "no contact"}"
+          fun main() {}
+
+  - id: kt-lists-maps
+    kind: lesson
+    title: Lists, sets and maps
+    objective: Choose between read-only and mutable collections and use them.
+    minutes: 14
+    body: |
+      Kotlin separates **read-only** from **mutable** collections:
+
+      ```kotlin
+      val fruits = listOf("apple", "pear")              // List: can't add or remove
+      val basket = mutableListOf("apple")               // MutableList
+      basket.add("kiwi"); basket.remove("apple"); basket += "fig"
+
+      val ids = setOf(1, 2, 2, 3)                       // Set: {1, 2, 3}
+      val seen = mutableSetOf<String>()
+
+      val ages = mapOf("ada" to 36, "bo" to 25)         // Map: `to` makes a Pair
+      val stock = mutableMapOf<String, Int>()
+      stock["bolt"] = 10
+      stock["bolt"] = (stock["bolt"] ?: 0) + 5
+      ages["cy"]                                         // null (missing)
+      ages.getOrDefault("cy", 0)
+      for ((name, age) in ages) println("$name is $age")
+      ```
+
+      Handy members: `size`, `isEmpty()`, `contains(x)` / `x in list`, `indexOf`, `first()`, `last()`, `getOrNull(i)`, `subList`, `sorted()`, `reversed()`.
+
+      Expose read-only types from functions (`List<T>`) even if you build them with `mutableListOf` — callers then can't change your data.
+    example:
+      code: |
+        fun main() {
+            val todo = mutableListOf("write", "test")
+            todo.add(0, "plan")
+            todo += "ship"
+            println(todo)
+            println("${todo.size} tasks, first ${todo.first()}, has test: ${"test" in todo}")
+
+            val counts = mutableMapOf<Char, Int>()
+            for (c in "mississippi") counts[c] = (counts[c] ?: 0) + 1
+            println(counts)
+            for ((letter, n) in counts.toSortedMap()) print("$letter=$n ")
+            println()
+
+            val a = setOf(1, 2, 3, 4)
+            val b = setOf(3, 4, 5)
+            println("${a intersect b} ${a union b} ${a subtract b}")
+        }
+    exercise:
+      prompt: |
+        Write a small class-free gradebook with these functions:
+
+        - `fun addScore(book: MutableMap<String, MutableList<Int>>, student: String, score: Int)` — appends the score (creating the list if needed — try `getOrPut`)
+        - `fun averages(book: Map<String, List<Int>>): Map<String, Double>` — student → average, sorted by student name
+        - `fun commonStudents(a: Set<String>, b: Set<String>): List<String>` — names in both sets, sorted
+      starter: |
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Gradebook
+          code: |
+            val book = mutableMapOf<String, MutableList<Int>>()
+            addScore(book, "bo", 70); addScore(book, "ada", 90); addScore(book, "bo", 80)
+            verify(book["bo"] == listOf(70, 80) && book["ada"] == listOf(90), "scores are appended per student")
+            val avg = averages(book)
+            verify(avg.toString() == "{ada=90.0, bo=75.0}", "averages sorted by name: $avg")
+            verify(commonStudents(setOf("cy", "ada", "bo"), setOf("bo", "dee", "ada")) == listOf("ada", "bo"), "common students")
+      hints:
+        - "`book.getOrPut(student) { mutableListOf() }.add(score)`"
+        - "averages: build a `sortedMapOf<String, Double>()` or `book.toSortedMap()` and compute `scores.average()`."
+      solution: |
+        fun addScore(book: MutableMap<String, MutableList<Int>>, student: String, score: Int) {
+            book.getOrPut(student) { mutableListOf() }.add(score)
+        }
+
+        fun averages(book: Map<String, List<Int>>): Map<String, Double> {
+            val out = sortedMapOf<String, Double>()
+            for ((student, scores) in book) out[student] = scores.average()
+            return out
+        }
+
+        fun commonStudents(a: Set<String>, b: Set<String>): List<String> = (a intersect b).sorted()
+
+        fun main() {
+            val book = mutableMapOf<String, MutableList<Int>>()
+            addScore(book, "ada", 88)
+            println(averages(book))
+        }
+      wrong:
+        - |
+          fun addScore(book: MutableMap<String, MutableList<Int>>, student: String, score: Int) { book[student] = mutableListOf(score) }
+          fun averages(book: Map<String, List<Int>>): Map<String, Double> { val o = mutableMapOf<String, Double>(); for ((s, l) in book) o[s] = l.average(); return o }
+          fun commonStudents(a: Set<String>, b: Set<String>): List<String> = (a union b).sorted()
+          fun main() {}
+
+  - id: kt-collection-ops
+    kind: lesson
+    title: Collection operations
+    objective: Transform data fluently with filter, map, groupBy, sortedBy, fold and friends.
+    minutes: 17
+    body: |
+      Kotlin collections come with a rich set of operations that return new collections:
+
+      ```kotlin
+      val nums = listOf(5, 3, 8, 1, 9)
+      nums.filter { it > 4 }            // [5, 8, 9]
+      nums.map { it * 2 }               // [10, 6, 16, 2, 18]
+      nums.sum(); nums.average(); nums.maxOrNull()
+      nums.sorted(); nums.sortedDescending()
+      nums.any { it > 8 }; nums.all { it > 0 }; nums.count { it % 2 == 1 }
+      nums.first { it > 4 }; nums.firstOrNull { it > 100 }
+      nums.take(2); nums.drop(2); nums.chunked(2); nums.windowed(3)
+      nums.fold(0) { acc, n -> acc + n }
+      ```
+
+      With objects:
+
+      ```kotlin
+      people.sortedBy { it.age }
+      people.sortedWith(compareByDescending<Person> { it.age }.thenBy { it.name })
+      people.maxByOrNull { it.age }
+      people.groupBy { it.city }             // Map<City, List<Person>>
+      people.associateBy { it.id }           // Map<Id, Person>
+      people.partition { it.age >= 18 }      // Pair(adults, minors)
+      people.sumOf { it.salary }
+      people.map { it.name }.distinct()
+      words.flatMap { it.toList() }
+      listA.zip(listB)                       // pairs
+      ```
+
+      Chain them to express what you want, not how to loop.
+    example:
+      code: |
+        data class Sale(val region: String, val product: String, val amount: Double)
+
+        fun main() {
+            val sales = listOf(
+                Sale("north", "tea", 120.0), Sale("south", "coffee", 340.0),
+                Sale("north", "coffee", 210.0), Sale("east", "tea", 80.0), Sale("south", "tea", 95.0))
+
+            println("Total: ${sales.sumOf { it.amount }}")
+            val byRegion = sales.groupBy { it.region }.mapValues { (_, s) -> s.sumOf { it.amount } }
+            println(byRegion.toSortedMap())
+            val top = sales.sortedByDescending { it.amount }.take(2).map { "${it.product}@${it.region}" }
+            println(top)
+            val (big, small) = sales.partition { it.amount >= 100 }
+            println("${big.size} big, ${small.size} small")
+            println(sales.map { it.product }.distinct().sorted().joinToString(" / "))
+        }
+    exercise:
+      prompt: |
+        Given `data class Employee(val name: String, val dept: String, val salary: Int, val years: Int)`, write **using collection operations** (no explicit loops):
+
+        - `fun payroll(staff: List<Employee>): Int` — total salary
+        - `fun headcount(staff: List<Employee>): Map<String, Int>` — dept → number of people, sorted by dept
+        - `fun topEarners(staff: List<Employee>, n: Int): List<String>` — names, highest salary first, ties by name
+        - `fun veteransByDept(staff: List<Employee>): Map<String, List<String>>` — for people with 5+ years: dept → sorted names
+      starter: |
+        data class Employee(val name: String, val dept: String, val salary: Int, val years: Int)
+
+        fun main() {
+        }
+      checks:
+        - type: test
+          name: Collection queries
+          code: |
+            val staff = listOf(Employee("Ada", "eng", 95, 6), Employee("Bo", "ops", 60, 2), Employee("Cy", "eng", 80, 7),
+                               Employee("Di", "eng", 95, 1), Employee("Ed", "ops", 70, 9))
+            verify(payroll(staff) == 400, "payroll 400")
+            verify(headcount(staff).toString() == "{eng=3, ops=2}", "headcount: ${headcount(staff)}")
+            verify(topEarners(staff, 3) == listOf("Ada", "Di", "Cy"), "top earners: ${topEarners(staff, 3)}")
+            verify(veteransByDept(staff).toString() == "{eng=[Ada, Cy], ops=[Ed]}", "veterans: ${veteransByDept(staff)}")
+        - { type: source, name: No loops, pattern: "\\b(for|while)\\s*\\(", absent: true, message: "Use collection operations instead of loops." }
+      hints:
+        - "headcount: `staff.groupingBy { it.dept }.eachCount().toSortedMap()`"
+        - "topEarners: `staff.sortedWith(compareByDescending<Employee> { it.salary }.thenBy { it.name }).take(n).map { it.name }`"
+      solution: |
+        data class Employee(val name: String, val dept: String, val salary: Int, val years: Int)
+
+        fun payroll(staff: List<Employee>): Int = staff.sumOf { it.salary }
+
+        fun headcount(staff: List<Employee>): Map<String, Int> =
+            staff.groupingBy { it.dept }.eachCount().toSortedMap()
+
+        fun topEarners(staff: List<Employee>, n: Int): List<String> =
+            staff.sortedWith(compareByDescending<Employee> { it.salary }.thenBy { it.name })
+                .take(n)
+                .map { it.name }
+
+        fun veteransByDept(staff: List<Employee>): Map<String, List<String>> =
+            staff.filter { it.years >= 5 }
+                .groupBy({ it.dept }, { it.name })
+                .mapValues { (_, names) -> names.sorted() }
+                .toSortedMap()
+
+        fun main() {
+            println(payroll(listOf(Employee("A", "x", 10, 1))))
+        }
+      wrong:
+        - |
+          data class Employee(val name: String, val dept: String, val salary: Int, val years: Int)
+
+          fun payroll(staff: List<Employee>): Int = staff.sumOf { it.salary }
+          fun headcount(staff: List<Employee>): Map<String, Int> = staff.groupingBy { it.dept }.eachCount()
+          fun topEarners(staff: List<Employee>, n: Int): List<String> = staff.sortedBy { it.salary }.take(n).map { it.name }
+          fun veteransByDept(staff: List<Employee>): Map<String, List<String>> = staff.groupBy({ it.dept }, { it.name })
+          fun main() {}
+
+  - id: kt-predict-collections
+    kind: predict
+    title: "Predict: collections and nulls"
+    objective: Trace collection operations and null handling.
+    minutes: 7
+    body: Predict each line of output.
+    predict:
+      code: |
+        fun main() {
+            val words = listOf("kiwi", "fig", "apple", "fig", "banana")
+            println(words.distinct().size)
+            println(words.filter { it.length > 3 }.map { it.uppercase() })
+            println(words.groupBy { it.length }.keys.sorted())
+            println(words.indexOf("fig") to words.lastIndexOf("fig"))
+            println(words.firstOrNull { it.startsWith("z") }?.length ?: -1)
+            println(listOf(1, 2, 3, 4, 5).chunked(2))
+            println(listOf(3, 1, 2).fold("") { acc, n -> acc + n })
+            val m = mutableMapOf("a" to 1)
+            m["a"] = m.getValue("a") + 10
+            println(m["a"].toString() + " " + m["b"])
+        }
+      explain: |
+        - Distinct words: kiwi, fig, apple, banana → **4**.
+        - **[KIWI, APPLE, BANANA]**.
+        - Lengths 4, 3, 5, 6 sorted: **[3, 4, 5, 6]**.
+        - `to` makes a Pair, printed as **(1, 3)**.
+        - Nothing starts with z, so the safe call gives null and elvis gives **-1**.
+        - **[[1, 2], [3, 4], [5]]**.
+        - Folding into a string: **312**.
+        - **11 null** — a missing key gives null.
+
+  - id: kt-quiz-collections
+    kind: quiz
+    title: "Quiz: null safety and collections"
+    objective: Check your understanding of nulls and collections.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `name?.length ?: 0` return when name is null?"
+        choices: ["null", "0", "An exception", "-1"]
+        answer: 1
+        explain: "The safe call gives null; elvis supplies 0."
+      - q: "What's the difference between listOf and mutableListOf?"
+        choices: ["None", "listOf is read-only; mutableListOf can be changed", "mutableListOf is faster", "listOf can hold nulls"]
+        answer: 1
+        explain: "Prefer read-only collections where possible."
+      - q: "What does `groupBy { it.city }` return?"
+        choices: ["A List", "A Map from city to a list of items", "A Set", "A Pair"]
+        answer: 1
+        explain: "Use groupingBy { }.eachCount() for counts."
+      - q: "Why avoid `!!`?"
+        choices: ["It's slow", "It throws a NullPointerException if the value is null", "It's deprecated", "It copies the value"]
+        answer: 1
+        explain: "Use ?., ?: or smart casts instead."
+      - q: "What does `partition { it > 0 }` return?"
+        choices: ["A Map", "A Pair of lists: matching and not matching", "A Boolean", "The first match"]
+        answer: 1
+        explain: "Destructure it: val (pos, rest) = list.partition { ... }"
