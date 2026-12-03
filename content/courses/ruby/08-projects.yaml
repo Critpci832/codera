@@ -1,0 +1,530 @@
+id: ruby-projects
+title: Projects and final assessment
+level: advanced
+summary: Two complete programs — a recipe scaler with a shopping list, and a Markdown-to-HTML converter — and a final assessment.
+lessons:
+  - id: rb-project-recipes
+    kind: project
+    title: "Project: recipe scaler and shopping list"
+    objective: Parse a text format, model it with classes, scale quantities and aggregate a shopping list.
+    minutes: 70
+    project:
+      entry: main.rb
+      brief: |
+        Recipes are written in a simple text format:
+
+        ```
+        # Pancakes (serves 4)
+        200 g flour
+        2 egg
+        300 ml milk
+        0.5 tsp salt
+        ```
+
+        You'll parse recipes, scale them to a different number of servings, and combine several into one shopping list.
+
+        - `recipes.rb` — the `Ingredient` and `Recipe` classes (no printing)
+        - `main.rb` — loads `recipes.rb` with `require_relative "recipes"` and prints the results
+      files:
+        recipes.rb: |
+          # Milestones 1 and 2
+        main.rb: |
+          require_relative "recipes"
+
+          puts "TODO"
+      steps:
+        - title: Parsing recipes
+          instructions: |
+            In `recipes.rb`:
+
+            - `Ingredient = Data.define(:quantity, :unit, :name)`. Units are `g`, `kg`, `ml`, `l`, `tsp`, `tbsp`; a line without a known unit (like `2 egg`) has unit `nil` and the rest is the name.
+            - `class Recipe` with `attr_reader :title, :serves, :ingredients` and a class method `Recipe.parse(text)`:
+              - the first line is `# TITLE (serves N)`
+              - every other non-blank line is `QUANTITY [UNIT] NAME`; quantities may be decimals; store whole numbers as Integers (`2`, not `2.0`)
+              - raise `ArgumentError` with the message `bad line: LINE` for lines that don't start with a number, and `missing header` if the header is wrong
+          checks:
+            - type: test
+              name: Parsing
+              code: |
+                r = Recipe.parse("# Pancakes (serves 4)\n200 g flour\n2 egg\n300 ml milk\n\n0.5 tsp salt\n")
+                verify(r.title == "Pancakes" && r.serves == 4 && r.ingredients.size == 4, "header and four ingredients")
+                verify(r.ingredients[0] == Ingredient.new(quantity: 200, unit: "g", name: "flour"), "200 g flour: #{r.ingredients[0].inspect}")
+                verify(r.ingredients[1] == Ingredient.new(quantity: 2, unit: nil, name: "egg") && r.ingredients[3].quantity == 0.5, "no unit; decimal quantity")
+                e1 = begin; Recipe.parse("Pancakes\n1 egg"); nil; rescue ArgumentError => e; e.message; end
+                e2 = begin; Recipe.parse("# Tea (serves 1)\nsome water"); nil; rescue ArgumentError => e; e.message; end
+                verify(e1 == "missing header" && e2 == "bad line: some water", "errors: #{e1.inspect}, #{e2.inspect}")
+          hints:
+            - "Header: `m = lines.first.to_s.match(/\\A#\\s*(.+?)\\s*\\(serves (\\d+)\\)\\s*\\z/)`."
+            - "Ingredient lines: `m = line.match(/\\A(\\d+(?:\\.\\d+)?)\\s+(?:(g|kg|ml|l|tsp|tbsp)\\s+)?(.+)\\z/)`; convert with `q = Float(m[1]); q = q.to_i if q == q.to_i`."
+          solution:
+            recipes.rb: |
+              UNITS = %w[g kg ml l tsp tbsp].freeze
+
+              Ingredient = Data.define(:quantity, :unit, :name)
+
+              def tidy_number(q)
+                q == q.to_i ? q.to_i : q
+              end
+
+              class Recipe
+                attr_reader :title, :serves, :ingredients
+
+                def initialize(title, serves, ingredients)
+                  @title = title
+                  @serves = serves
+                  @ingredients = ingredients
+                end
+
+                def self.parse(text)
+                  lines = text.lines.map(&:strip).reject(&:empty?)
+                  header = lines.shift.to_s.match(/\A#\s*(.+?)\s*\(serves (\d+)\)\z/)
+                  raise ArgumentError, "missing header" unless header
+                  ingredients = lines.map do |line|
+                    m = line.match(/\A(\d+(?:\.\d+)?)\s+(?:(#{UNITS.join("|")})\s+)?(.+)\z/)
+                    raise ArgumentError, "bad line: #{line}" unless m
+                    Ingredient.new(quantity: tidy_number(Float(m[1])), unit: m[2], name: m[3])
+                  end
+                  new(header[1], header[2].to_i, ingredients)
+                end
+              end
+        - title: Scaling and shopping lists
+          instructions: |
+            Add to `recipes.rb`:
+
+            - `Recipe#scale(servings)` — returns a **new** Recipe for that many servings; quantities are multiplied and rounded to 2 decimals (whole numbers stay Integers)
+            - `shopping_list(recipes)` — combines ingredients with the same name **and** unit, after converting `kg` → `g` and `l` → `ml` (× 1000); returns an array of strings sorted by name, like `"450 g flour"` or `"3 egg"` (no unit)
+          checks:
+            - type: test
+              name: Scaling
+              code: |
+                r = Recipe.parse("# Pancakes (serves 4)\n200 g flour\n3 egg\n0.5 tsp salt\n")
+                s = r.scale(6)
+                verify(s.serves == 6 && s.ingredients.map(&:quantity) == [300, 4.5, 0.75], "scaled quantities: #{s.ingredients.map(&:quantity).inspect}")
+                verify(r.ingredients[0].quantity == 200, "the original is unchanged")
+                verify(r.scale(1).ingredients[1].quantity == 0.75, "rounding")
+            - type: test
+              name: Shopping list
+              code: |
+                a = Recipe.parse("# A (serves 2)\n200 g flour\n2 egg\n0.3 l milk\n")
+                b = Recipe.parse("# B (serves 2)\n0.25 kg flour\n1 egg\n200 ml milk\n1 tsp sugar\n")
+                verify(shopping_list([a, b]) == ["3 egg", "450 g flour", "500 ml milk", "1 tsp sugar"], "list: #{shopping_list([a, b]).inspect}")
+          hints:
+            - "scale: `factor = servings.to_f / serves`, then `ing.with(quantity: tidy_number((ing.quantity * factor).round(2)))`."
+            - "shopping_list: normalise each ingredient to `[name, unit, quantity]`, group with a `Hash.new(0)` keyed by `[name, unit]`, then sort by name."
+          solution:
+            recipes.rb: |
+              UNITS = %w[g kg ml l tsp tbsp].freeze
+              CONVERT = { "kg" => ["g", 1000], "l" => ["ml", 1000] }.freeze
+
+              Ingredient = Data.define(:quantity, :unit, :name)
+
+              def tidy_number(q)
+                q == q.to_i ? q.to_i : q
+              end
+
+              class Recipe
+                attr_reader :title, :serves, :ingredients
+
+                def initialize(title, serves, ingredients)
+                  @title = title
+                  @serves = serves
+                  @ingredients = ingredients
+                end
+
+                def self.parse(text)
+                  lines = text.lines.map(&:strip).reject(&:empty?)
+                  header = lines.shift.to_s.match(/\A#\s*(.+?)\s*\(serves (\d+)\)\z/)
+                  raise ArgumentError, "missing header" unless header
+                  ingredients = lines.map do |line|
+                    m = line.match(/\A(\d+(?:\.\d+)?)\s+(?:(#{UNITS.join("|")})\s+)?(.+)\z/)
+                    raise ArgumentError, "bad line: #{line}" unless m
+                    Ingredient.new(quantity: tidy_number(Float(m[1])), unit: m[2], name: m[3])
+                  end
+                  new(header[1], header[2].to_i, ingredients)
+                end
+
+                def scale(servings)
+                  factor = servings.to_f / serves
+                  scaled = ingredients.map { |ing| ing.with(quantity: tidy_number((ing.quantity * factor).round(2))) }
+                  Recipe.new(title, servings, scaled)
+                end
+              end
+
+              def shopping_list(recipes)
+                totals = Hash.new(0)
+                recipes.flat_map(&:ingredients).each do |ing|
+                  unit, mult = CONVERT.fetch(ing.unit, [ing.unit, 1])
+                  totals[[ing.name, unit]] += ing.quantity * mult
+                end
+                totals.sort_by { |(name, unit), _| [name, unit.to_s] }.map do |(name, unit), qty|
+                  [tidy_number(qty.round(2)), unit, name].compact.join(" ")
+                end
+              end
+        - title: The program
+          instructions: |
+            In `main.rb`, read the whole of standard input. Recipes are separated by a line containing only `---`. Then print, for each recipe, scaled to **2 servings**:
+
+            ```
+            == Pancakes for 2 ==
+            100 g flour
+            ...
+            ```
+
+            followed by a blank line, `Shopping list:` and the shopping list for the **scaled** recipes, each line starting with `- `. If a recipe can't be parsed, print `Skipped: MESSAGE` instead of its section.
+          checks:
+            - type: output
+              name: Two recipes and a bad one
+              stdin: "# Pancakes (serves 4)\n200 g flour\n2 egg\n0.5 l milk\n---\n# Omelette (serves 1)\n3 egg\n10 g butter\n---\n# Mystery (serves 2)\na pinch of magic\n"
+              expect: "== Pancakes for 2 ==\n100 g flour\n1 egg\n0.25 l milk\n== Omelette for 2 ==\n6 egg\n20 g butter\nSkipped: bad line: a pinch of magic\n\nShopping list:\n- 20 g butter\n- 7 egg\n- 100 g flour\n- 250 ml milk"
+          hints:
+            - "`$stdin.read.split(/^---\\s*$/)` gives the recipe blocks."
+            - "Print each ingredient with `[ing.quantity, ing.unit, ing.name].compact.join(\" \")`."
+          solution:
+            main.rb: |
+              require_relative "recipes"
+
+              scaled = []
+              $stdin.read.split(/^---\s*$/).each do |block|
+                next if block.strip.empty?
+                begin
+                  recipe = Recipe.parse(block).scale(2)
+                rescue ArgumentError => e
+                  puts "Skipped: #{e.message}"
+                  next
+                end
+                scaled << recipe
+                puts "== #{recipe.title} for #{recipe.serves} =="
+                recipe.ingredients.each { |ing| puts [ing.quantity, ing.unit, ing.name].compact.join(" ") }
+              end
+              puts
+              puts "Shopping list:"
+              shopping_list(scaled).each { |line| puts "- #{line}" }
+
+  - id: rb-project-markdown
+    kind: project
+    title: "Project: Markdown to HTML"
+    objective: Build a small text converter with regular expressions, a line-based state machine and tests.
+    minutes: 70
+    project:
+      entry: main.rb
+      brief: |
+        You'll write a converter for a small subset of Markdown — the kind of tool static site generators are built on.
+
+        - `markdown.rb` — a `Markdown` module with the conversion functions
+        - `main.rb` — converts standard input and prints the HTML
+      files:
+        markdown.rb: |
+          # Milestones 1 and 2
+        main.rb: |
+          require_relative "markdown"
+
+          puts "TODO"
+      steps:
+        - title: Inline formatting
+          instructions: |
+            In `markdown.rb`, create `module Markdown` with a module method `Markdown.inline(text)` that:
+
+            1. escapes `&`, `<` and `>` as `&amp;`, `&lt;`, `&gt;` (first!)
+            2. converts `` `code` `` → `<code>code</code>`
+            3. `**bold**` → `<strong>bold</strong>`
+            4. `*italic*` → `<em>italic</em>`
+            5. `[text](url)` → `<a href="url">text</a>`
+
+            Define module methods with `def self.inline(text)` (or `module_function`).
+          checks:
+            - type: test
+              name: Inline formatting
+              code: |
+                verify(Markdown.inline("a **bold** and *soft* word") == "a <strong>bold</strong> and <em>soft</em> word", "bold and italic")
+                verify(Markdown.inline("use `x < y` here") == "use <code>x &lt; y</code> here", "code and escaping: #{Markdown.inline("use `x < y` here")}")
+                verify(Markdown.inline("see [the docs](https://ruby-lang.org)") == "see <a href=\"https://ruby-lang.org\">the docs</a>", "links")
+                verify(Markdown.inline("Tom & Jerry") == "Tom &amp; Jerry", "ampersands")
+          hints:
+            - "Escape with `text.gsub(\"&\", \"&amp;\").gsub(\"<\", \"&lt;\").gsub(\">\", \"&gt;\")`."
+            - "Do bold before italic: `gsub(/\\*\\*(.+?)\\*\\*/, '<strong>\\1</strong>')` then `gsub(/\\*(.+?)\\*/, '<em>\\1</em>')`."
+          solution:
+            markdown.rb: |
+              module Markdown
+                def self.escape(text)
+                  text.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")
+                end
+
+                def self.inline(text)
+                  escape(text)
+                    .gsub(/`([^`]+)`/, '<code>\1</code>')
+                    .gsub(/\*\*(.+?)\*\*/, '<strong>\1</strong>')
+                    .gsub(/\*(.+?)\*/, '<em>\1</em>')
+                    .gsub(/\[([^\]]+)\]\(([^)]+)\)/, '<a href="\2">\1</a>')
+                end
+              end
+        - title: Blocks
+          instructions: |
+            Add `Markdown.to_html(text)`, which works line by line:
+
+            - `# Title` to `###### Title` → `<h1>…</h1>` to `<h6>`
+            - consecutive lines starting with `- ` → one `<ul>` with an `<li>` each
+            - consecutive lines starting with `1. `, `2. ` … → one `<ol>`
+            - lines between ` ``` ` fences → `<pre><code>…</code></pre>`, escaped but **not** otherwise formatted, keeping the lines joined with `\n`
+            - other consecutive non-blank lines → one `<p>`, joined with a space
+            - blank lines end the current paragraph or list
+
+            Apply `inline` to headings, list items and paragraphs. Return the HTML blocks joined with `\n`.
+          checks:
+            - type: test
+              name: Block conversion
+              code: |
+                md = "# Hello *world*\n\nFirst line\nsecond line.\n\n- one\n- **two**\n\n1. a\n2. b\n\n```\nx = 1 < 2\n**raw**\n```\n## End"
+                expected = "<h1>Hello <em>world</em></h1>\n<p>First line second line.</p>\n<ul>\n<li>one</li>\n<li><strong>two</strong></li>\n</ul>\n<ol>\n<li>a</li>\n<li>b</li>\n</ol>\n<pre><code>x = 1 &lt; 2\n**raw**</code></pre>\n<h2>End</h2>"
+                got = Markdown.to_html(md)
+                verify(got == expected, "got:\n#{got}")
+                verify(Markdown.to_html("") == "", "empty input")
+          hints:
+            - "Keep a `current` block type (`:p`, `:ul`, `:ol`, `:code` or nil) and a `buffer` array; write a small `flush` lambda that turns the buffer into HTML and clears it."
+            - "Check the fence first: while inside a code block, every line except the closing fence goes into the buffer untouched."
+          solution:
+            markdown.rb: |
+              module Markdown
+                def self.escape(text)
+                  text.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")
+                end
+
+                def self.inline(text)
+                  escape(text)
+                    .gsub(/`([^`]+)`/, '<code>\1</code>')
+                    .gsub(/\*\*(.+?)\*\*/, '<strong>\1</strong>')
+                    .gsub(/\*(.+?)\*/, '<em>\1</em>')
+                    .gsub(/\[([^\]]+)\]\(([^)]+)\)/, '<a href="\2">\1</a>')
+                end
+
+                def self.to_html(text)
+                  out = []
+                  current = nil
+                  buffer = []
+
+                  flush = lambda do
+                    case current
+                    when :p then out << "<p>#{buffer.map { |l| inline(l) }.join(" ")}</p>"
+                    when :ul, :ol
+                      out << "<#{current}>"
+                      buffer.each { |item| out << "<li>#{inline(item)}</li>" }
+                      out << "</#{current}>"
+                    when :code then out << "<pre><code>#{escape(buffer.join("\n"))}</code></pre>"
+                    end
+                    current = nil
+                    buffer = []
+                  end
+
+                  text.each_line(chomp: true) do |line|
+                    if current == :code
+                      line.strip == "```" ? flush.call : buffer << line
+                      next
+                    end
+
+                    if line.strip == "```"
+                      flush.call
+                      current = :code
+                    elsif (m = line.match(/\A(\#{1,6})\s+(.*)\z/))
+                      flush.call
+                      out << "<h#{m[1].size}>#{inline(m[2])}</h#{m[1].size}>"
+                    elsif (m = line.match(/\A-\s+(.*)\z/))
+                      flush.call unless current == :ul
+                      current = :ul
+                      buffer << m[1]
+                    elsif (m = line.match(/\A\d+\.\s+(.*)\z/))
+                      flush.call unless current == :ol
+                      current = :ol
+                      buffer << m[1]
+                    elsif line.strip.empty?
+                      flush.call
+                    else
+                      flush.call unless current == :p
+                      current = :p
+                      buffer << line.strip
+                    end
+                  end
+                  flush.call
+                  out.join("\n")
+                end
+              end
+        - title: The converter
+          instructions: |
+            In `main.rb`, read all of standard input, convert it, and print:
+
+            ```
+            <!-- N blocks -->
+            HTML
+            ```
+
+            where N is the number of top-level blocks (headings, paragraphs, lists and code blocks — count the lines of the output that start with `<h`, `<p>`, `<ul>`, `<ol>` or `<pre>`).
+          checks:
+            - type: output
+              name: A document
+              stdin: "# Shopping\n\nBuy *fresh* things:\n\n- milk\n- [bread](https://example.com/bread)\n\nThat's **all**.\n"
+              expect: "<!-- 4 blocks -->\n<h1>Shopping</h1>\n<p>Buy <em>fresh</em> things:</p>\n<ul>\n<li>milk</li>\n<li><a href=\"https://example.com/bread\">bread</a></li>\n</ul>\n<p>That's <strong>all</strong>.</p>"
+          hints:
+            - "`html = Markdown.to_html($stdin.read)`"
+            - "`blocks = html.lines.count { |l| l.match?(/\\A<(h\\d|p>|ul>|ol>|pre>)/) }`"
+          solution:
+            main.rb: |
+              require_relative "markdown"
+
+              html = Markdown.to_html($stdin.read)
+              blocks = html.lines.count { |line| line.match?(/\A<(h\d|p>|ul>|ol>|pre>)/) }
+              puts "<!-- #{blocks} blocks -->"
+              puts html
+
+  - id: rb-final
+    kind: assessment
+    title: "Final assessment"
+    objective: Show what you've learned across the whole course.
+    minutes: 35
+    passMark: 70
+    body: A short quiz plus three coding tasks covering the whole course.
+    quiz:
+      - q: "What does a method return without an explicit return?"
+        choices: ["nil", "The last expression's value", "self", "true"]
+        answer: 1
+        explain: "Implicit return."
+      - q: "Which values are falsy?"
+        choices: ["nil and false", "0, nil and false", "\"\", nil and false", "Only nil"]
+        answer: 0
+        explain: "Everything else is truthy."
+      - q: "What does `yield` do?"
+        choices: ["Returns early", "Runs the block passed to the method", "Raises an error", "Pauses a thread"]
+        answer: 1
+        explain: "Arguments to yield become block parameters."
+      - q: "What does `%w[a b c]` create?"
+        choices: ["A hash", "[\"a\", \"b\", \"c\"]", "A string", "Symbols"]
+        answer: 1
+        explain: "%i[] makes an array of symbols."
+      - q: "Which module gives you sort, min and max from <=>?"
+        choices: ["Enumerable", "Comparable", "Kernel", "Math"]
+        answer: 1
+        explain: "Enumerable needs each instead."
+      - q: "Which is the immutable value-object builder?"
+        choices: ["Struct", "Data", "Hash", "OpenStruct"]
+        answer: 1
+        explain: "Data.define has no setters."
+      - q: "How do you call a method whose name is in a variable?"
+        choices: ["obj.name", "obj.public_send(name)", "call(name)", "obj[name]"]
+        answer: 1
+        explain: "send also works and ignores visibility."
+      - q: "What does `ensure` guarantee?"
+        choices: ["No exceptions", "The block runs whether or not an exception was raised", "Retry", "Return nil"]
+        answer: 1
+        explain: "Use it for cleanup."
+    tasks:
+      - title: Anagram groups
+        prompt: |
+          Write `anagram_groups(words)` — group words that are anagrams of each other (ignoring case). Each group keeps the input order; groups are ordered by their first word's position; words with no partner are left out.
+        starter: |
+          # Your method here
+        checks:
+          - type: test
+            name: anagram_groups
+            code: |
+              g = anagram_groups(%w[listen google Silent enlist cat act dog])
+              verify(g == [%w[listen Silent enlist], %w[cat act]], "got #{g.inspect}")
+              verify(anagram_groups(%w[a b]) == [], "no partners")
+        hints:
+          - "Group by sorted lower-case letters: `words.group_by { |w| w.downcase.chars.sort }`."
+          - "Hashes keep insertion order, so `.values.select { |g| g.size > 1 }` is already in first-appearance order."
+        solution: |
+          def anagram_groups(words)
+            words.group_by { |w| w.downcase.chars.sort }.values.select { |g| g.size > 1 }
+          end
+
+          p anagram_groups(%w[ab ba])
+      - title: A comparable, enumerable deck
+        prompt: |
+          Write:
+
+          - `Card = Data.define(:rank, :suit)` including `Comparable`, ordered by rank where `RANKS = %w[2 3 4 5 6 7 8 9 10 J Q K A]` (suit doesn't matter for ordering), with `to_s` like `"QH"`
+          - `class Deck` including `Enumerable`: `Deck.new` builds 52 cards (suits `%w[C D H S]`, all ranks); `each` yields cards; `deal(n)` removes and returns the first n cards
+        starter: |
+          # Your code here
+        checks:
+          - type: test
+            name: Cards and decks
+            code: |
+              verify(Card.new(rank: "A", suit: "S") > Card.new(rank: "K", suit: "H") && Card.new(rank: "10", suit: "C") > Card.new(rank: "9", suit: "D"), "ordering by rank")
+              verify(Card.new(rank: "Q", suit: "H").to_s == "QH", "to_s")
+              d = Deck.new
+              verify(d.count == 52 && d.max.rank == "A" && d.select { |c| c.suit == "H" }.size == 13, "52 cards with Enumerable")
+              hand = d.deal(5)
+              verify(hand.size == 5 && d.count == 47, "dealing removes cards")
+        hints:
+          - "Inside `Data.define(:rank, :suit) do ... end`: `include Comparable` and `def <=>(other) = RANKS.index(rank) <=> RANKS.index(other.rank)`."
+          - "`@cards = SUITS.product(RANKS).map { |s, r| Card.new(rank: r, suit: s) }` and `def deal(n) = @cards.shift(n)`."
+        solution: |
+          RANKS = %w[2 3 4 5 6 7 8 9 10 J Q K A].freeze
+          SUITS = %w[C D H S].freeze
+
+          Card = Data.define(:rank, :suit) do
+            include Comparable
+
+            def <=>(other) = RANKS.index(rank) <=> RANKS.index(other.rank)
+
+            def to_s = "#{rank}#{suit}"
+          end
+
+          class Deck
+            include Enumerable
+
+            def initialize
+              @cards = SUITS.product(RANKS).map { |suit, rank| Card.new(rank: rank, suit: suit) }
+            end
+
+            def each(&block)
+              @cards.each(&block)
+              self
+            end
+
+            def deal(n) = @cards.shift(n)
+          end
+
+          puts Deck.new.max
+      - title: Log summary
+        prompt: |
+          Write `summarize(lines)`: each line looks like `2024-05-01 10:15:02 ERROR message` (date, time, level, message). Return a hash with:
+
+          - `:counts` — level → count, sorted by level
+          - `:first_error` — the message of the first ERROR line, or nil
+          - `:busiest_hour` — the `"HH"` with the most lines (ties: earliest hour)
+          - `:invalid` — the number of lines that don't match the format
+        starter: |
+          # Your method here
+        checks:
+          - type: test
+            name: summarize
+            code: |
+              lines = ["2024-05-01 10:15:02 INFO started", "2024-05-01 10:20:00 ERROR db timeout", "garbage",
+                       "2024-05-01 11:01:00 WARN slow", "2024-05-01 11:02:00 ERROR disk full", "2024-05-01 10:59:59 INFO ok"]
+              s = summarize(lines)
+              verify(s[:counts] == { "ERROR" => 2, "INFO" => 2, "WARN" => 1 } && s[:counts].keys == %w[ERROR INFO WARN], "counts: #{s[:counts]}")
+              verify(s[:first_error] == "db timeout" && s[:busiest_hour] == "10" && s[:invalid] == 1, "summary: #{s.inspect}")
+              verify(summarize([])[:first_error].nil?, "no lines")
+        hints:
+          - "`m = line.match(/\\A\\d{4}-\\d{2}-\\d{2} (\\d{2}):\\d{2}:\\d{2} (\\w+) (.*)\\z/)`"
+          - "busiest_hour: `hours.tally.min_by { |hour, n| [-n, hour] }&.first`"
+        solution: |
+          def summarize(lines)
+            parsed = []
+            invalid = 0
+            lines.each do |line|
+              m = line.match(/\A\d{4}-\d{2}-\d{2} (\d{2}):\d{2}:\d{2} (\w+) (.*)\z/)
+              if m
+                parsed << { hour: m[1], level: m[2], message: m[3] }
+              else
+                invalid += 1
+              end
+            end
+            {
+              counts: parsed.map { |e| e[:level] }.tally.sort.to_h,
+              first_error: parsed.find { |e| e[:level] == "ERROR" }&.dig(:message),
+              busiest_hour: parsed.map { |e| e[:hour] }.tally.min_by { |hour, n| [-n, hour] }&.first,
+              invalid: invalid,
+            }
+          end
+
+          p summarize(["2024-01-01 09:00:00 INFO hi"])

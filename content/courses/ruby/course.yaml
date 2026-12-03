@@ -14,3 +14,7 @@ modules:
   - 02-control.yaml
   - 03-methods-blocks.yaml
   - 04-collections.yaml
+  - 05-classes.yaml
+  - 06-errors-files.yaml
+  - 07-advanced.yaml
+  - 08-projects.yaml

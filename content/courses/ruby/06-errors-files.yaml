@@ -1,0 +1,406 @@
+id: ruby-errors
+title: Exceptions, files, JSON and regex
+level: advanced
+summary: raise and rescue, custom exception classes, ensure and retry, reading and writing files, JSON, and regular expressions.
+lessons:
+  - id: rb-exceptions
+    kind: lesson
+    title: Exceptions
+    objective: Raise, rescue and define exceptions.
+    minutes: 15
+    body: |
+      ```ruby
+      begin
+        n = Integer(text)
+        puts 100 / n
+      rescue ArgumentError
+        puts "not a number"
+      rescue ZeroDivisionError => e
+        puts "can't divide: #{e.message}"
+      else
+        puts "no errors"          # runs only when nothing was raised
+      ensure
+        puts "always runs"        # cleanup
+      end
+      ```
+
+      Inside a method, `def ... rescue ... end` works without `begin`. A one-line fallback: `value = Integer(text) rescue 0`.
+
+      **Raise** errors with `raise ArgumentError, "message"`. Define your own by inheriting from `StandardError`:
+
+      ```ruby
+      class InsufficientFunds < StandardError
+        attr_reader :short_by
+        def initialize(short_by)
+          @short_by = short_by
+          super(format("short by %.2f", short_by))
+        end
+      end
+      ```
+
+      - A bare `rescue` catches `StandardError` and its subclasses — never rescue `Exception` itself.
+      - `retry` re-runs the `begin` block (with a counter, to avoid infinite loops).
+    example:
+      code: |
+        class ValidationError < StandardError; end
+
+        def parse_age(text)
+          age = Integer(text.strip)
+          raise ValidationError, "out of range: #{age}" unless (0..150).cover?(age)
+          age
+        rescue ArgumentError
+          raise ValidationError, "not a number: #{text.inspect}"
+        end
+
+        ["42", "abc", "-5"].each do |input|
+          puts "ok: #{parse_age(input)}"
+        rescue ValidationError => e
+          puts "rejected: #{e.message}"
+        end
+
+        attempts = 0
+        begin
+          attempts += 1
+          raise IOError, "flaky" if attempts < 3
+          puts "succeeded after #{attempts} attempts"
+        rescue IOError
+          retry if attempts < 5
+        end
+    exercise:
+      prompt: |
+        Write:
+
+        - `class InsufficientFundsError < StandardError` with `attr_reader :short_by` and the message `short by X` (two decimals)
+        - `class Wallet` with `balance` (reader), `deposit(amount)` raising `ArgumentError` for non-positive amounts, and `pay(amount)` raising `InsufficientFundsError` when there isn't enough
+        - a top-level method `try_pay(wallet, amount)` returning `"paid, balance X"` or `"declined: MESSAGE"` (amounts with two decimals)
+      starter: |
+        # Your code here
+      checks:
+        - type: test
+          name: Wallet
+          code: |
+            w = Wallet.new
+            w.deposit(20)
+            w.pay(5)
+            verify(w.balance == 15, "balance 15")
+            begin
+              w.pay(20)
+              verify(false, "paying too much should raise")
+            rescue InsufficientFundsError => e
+              verify(e.short_by == 5 && e.message == "short by 5.00" && w.balance == 15, "short by 5.00, balance unchanged")
+            end
+            raised = begin; w.deposit(-1); false; rescue ArgumentError; true; end
+            verify(raised, "a negative deposit raises ArgumentError")
+        - type: test
+          name: try_pay
+          code: |
+            w = Wallet.new
+            w.deposit(10)
+            verify(try_pay(w, 4) == "paid, balance 6.00", "success: #{try_pay(Wallet.new.tap { |x| x.deposit(10) }, 4)}")
+            verify(try_pay(w, 7.5) == "declined: short by 1.50", "declined: #{try_pay(w, 7.5)}")
+      hints:
+        - "`def initialize(short_by); @short_by = short_by; super(format(\"short by %.2f\", short_by)); end`"
+        - "try_pay: `wallet.pay(amount); format(\"paid, balance %.2f\", wallet.balance) rescue InsufficientFundsError => e` — or use a begin/rescue block."
+      solution: |
+        class InsufficientFundsError < StandardError
+          attr_reader :short_by
+
+          def initialize(short_by)
+            @short_by = short_by
+            super(format("short by %.2f", short_by))
+          end
+        end
+
+        class Wallet
+          attr_reader :balance
+
+          def initialize
+            @balance = 0
+          end
+
+          def deposit(amount)
+            raise ArgumentError, "amount must be positive" unless amount.positive?
+            @balance += amount
+          end
+
+          def pay(amount)
+            raise InsufficientFundsError.new(amount - balance) if amount > balance
+            @balance -= amount
+          end
+        end
+
+        def try_pay(wallet, amount)
+          wallet.pay(amount)
+          format("paid, balance %.2f", wallet.balance)
+        rescue InsufficientFundsError => e
+          "declined: #{e.message}"
+        end
+
+        w = Wallet.new
+        w.deposit(5)
+        puts try_pay(w, 9)
+      wrong:
+        - |
+          class InsufficientFundsError < StandardError
+            attr_reader :short_by
+            def initialize(short_by)
+              @short_by = short_by
+              super("insufficient funds")
+            end
+          end
+          class Wallet
+            attr_reader :balance
+            def initialize = @balance = 0
+            def deposit(amount) = @balance += amount
+            def pay(amount)
+              @balance -= amount
+              raise InsufficientFundsError.new(-@balance) if @balance < 0
+            end
+          end
+          def try_pay(wallet, amount)
+            wallet.pay(amount)
+            "paid"
+          rescue StandardError
+            "declined"
+          end
+
+  - id: rb-files-json
+    kind: lesson
+    title: Files and JSON
+    objective: Read and write files and convert data to and from JSON.
+    minutes: 15
+    body: |
+      ```ruby
+      File.write("notes.txt", "first line\n")             # create or replace
+      File.write("notes.txt", "more\n", mode: "a")        # append
+      text = File.read("notes.txt")
+      lines = File.readlines("notes.txt", chomp: true)
+      File.exist?("notes.txt")
+      File.foreach("big.log") { |line| ... }              # one line at a time
+
+      File.open("out.txt", "w") do |f|                    # the block closes the file for you
+        f.puts "hello"
+        f.puts "world"
+      end
+      ```
+
+      Reading a missing file raises `Errno::ENOENT`.
+
+      **JSON** (`require "json"`):
+
+      ```ruby
+      data = { "name" => "Ada", "langs" => ["ruby", "c"] }
+      text = JSON.generate(data)          # or data.to_json
+      pretty = JSON.pretty_generate(data)
+      back = JSON.parse(text)             # string keys
+      back = JSON.parse(text, symbolize_names: true)   # symbol keys
+      ```
+
+      Invalid JSON raises `JSON::ParserError`. In CODERA your program runs in its own temporary folder.
+    example:
+      code: |
+        require "json"
+
+        players = [{ name: "Ada", score: 12, tags: ["captain"] }, { name: "Bo", score: 7, tags: [] }]
+        File.write("team.json", JSON.pretty_generate(players))
+        puts File.readlines("team.json").size
+
+        back = JSON.parse(File.read("team.json"), symbolize_names: true)
+        puts back.map { |p| "#{p[:name]}=#{p[:score]}" }.join(", ")
+
+        File.open("log.txt", "w") { |f| f.puts "started"; f.puts "stopped" }
+        File.write("log.txt", "restarted\n", mode: "a")
+        puts File.readlines("log.txt", chomp: true).inspect
+
+        begin
+          JSON.parse("{oops")
+        rescue JSON::ParserError
+          puts "invalid JSON"
+        end
+        puts File.exist?("missing.txt")
+    exercise:
+      prompt: |
+        `require "json"`, then write:
+
+        - `save_contacts(path, contacts)` — `contacts` is an array of hashes with `:name`, `:email` and optional `:tags`; writes pretty JSON
+        - `load_contacts(path)` — returns an array of hashes with **symbol** keys; a missing file gives `[]`; invalid JSON raises `JSON::ParserError` (just let it through)
+        - `emails_with_tag(contacts, tag)` — sorted emails of contacts whose tags include `tag`
+        - `append_log(path, message)` — appends one line
+      starter: |
+        # Your code here
+      checks:
+        - type: test
+          name: Save and load
+          code: |
+            cs = [{ name: "Ada", email: "ada@x.org", tags: ["vip"] }, { name: "Bo", email: "bo@y.org" }]
+            save_contacts("contacts.json", cs)
+            text = File.read("contacts.json")
+            verify(text.include?("\"email\": \"ada@x.org\"") && text.include?("\n  "), "pretty JSON")
+            back = load_contacts("contacts.json")
+            verify(back == cs, "loading gives the same data back")
+            verify(load_contacts("missing.json") == [], "a missing file gives []")
+            File.write("broken.json", "{nope")
+            raised = begin; load_contacts("broken.json"); false; rescue JSON::ParserError; true; end
+            verify(raised, "invalid JSON raises JSON::ParserError")
+        - type: test
+          name: Tags and logging
+          code: |
+            cs = [{ email: "z@z", tags: ["vip"] }, { email: "a@a", tags: ["vip"] }, { email: "b@b" }]
+            verify(emails_with_tag(cs, "vip") == ["a@a", "z@z"], "vip emails sorted")
+            File.delete("app.log") if File.exist?("app.log")
+            append_log("app.log", "one")
+            append_log("app.log", "two")
+            verify(File.read("app.log") == "one\ntwo\n", "log lines")
+      hints:
+        - "`File.write(path, JSON.pretty_generate(contacts))` and `JSON.parse(File.read(path), symbolize_names: true)`"
+        - "emails_with_tag: `contacts.select { |c| (c[:tags] || []).include?(tag) }.map { |c| c[:email] }.sort`"
+      solution: |
+        require "json"
+
+        def save_contacts(path, contacts)
+          File.write(path, JSON.pretty_generate(contacts))
+        end
+
+        def load_contacts(path)
+          return [] unless File.exist?(path)
+          JSON.parse(File.read(path), symbolize_names: true)
+        end
+
+        def emails_with_tag(contacts, tag)
+          contacts.select { |c| (c[:tags] || []).include?(tag) }.map { |c| c[:email] }.sort
+        end
+
+        def append_log(path, message)
+          File.write(path, "#{message}\n", mode: "a")
+        end
+
+        save_contacts("demo.json", [{ name: "x", email: "x@y" }])
+        p load_contacts("demo.json")
+      wrong:
+        - |
+          require "json"
+          def save_contacts(path, contacts) = File.write(path, contacts.to_json)
+          def load_contacts(path) = JSON.parse(File.read(path))
+          def emails_with_tag(contacts, tag) = contacts.map { |c| c[:email] }
+          def append_log(path, message) = File.write(path, message)
+
+  - id: rb-regex
+    kind: lesson
+    title: Regular expressions
+    objective: Match, extract and replace text with regular expressions.
+    minutes: 14
+    body: |
+      Ruby has regular expressions built into the syntax: `/pattern/flags`.
+
+      ```ruby
+      "order 42 shipped" =~ /\d+/          # 6 (position) or nil
+      "order 42 shipped".match?(/\d+/)     # true
+      m = "2024-05-01".match(/(\d{4})-(\d{2})-(\d{2})/)
+      m[1]; m[0]                           # "2024", "2024-05-01"
+      m = "Ada <ada@x.org>".match(/(?<name>\w+) <(?<email>[^>]+)>/)
+      m[:email]                            # named captures
+      "a1b22c333".scan(/\d+/)              # ["1", "22", "333"]
+      "too   many  spaces".gsub(/\s+/, " ")
+      "hello world".gsub(/\w+/) { |w| w.capitalize }
+      "2024-05-01".sub(/(\d+)-(\d+)-(\d+)/, '\3/\2/\1')
+      ```
+
+      Common pieces: `\d` digit, `\w` word character, `\s` whitespace, `.` any character, `+ * ?` repeats, `{2,4}`, `[aeiou]`, `[^0-9]`, `^ $` line start/end, `\A \z` string start/end. Flags: `i` ignore case, `x` allow comments and spaces, `m` dot matches newlines.
+
+      Use `\A...\z` (not `^...$`) to validate a whole string — `^` and `$` match at every line.
+    example:
+      code: |
+        log = <<~LOG
+          2024-05-01 10:15:02 ERROR db timeout after 30s
+          2024-05-01 10:15:09 INFO request ok
+          2024-05-02 08:01:44 ERROR disk full
+        LOG
+
+        log.scan(/^(\S+) (\d+:\d+):\d+ ERROR (.+)$/) do |date, time, msg|
+          puts "#{date} #{time} -> #{msg}"
+        end
+
+        emails = "mail ada@math.org or bo@x.co.uk".scan(/[\w.]+@[\w.]+\.\w+/)
+        p emails
+        m = "Price: $42.50".match(/\$(?<dollars>\d+)\.(?<cents>\d{2})/)
+        puts m[:dollars].to_i * 100 + m[:cents].to_i
+        puts "the quick brown fox".gsub(/\b\w/) { |c| c.upcase }
+        puts "SW1A 1AA".match?(/\A[A-Z]{1,2}\d[A-Z\d]? \d[A-Z]{2}\z/i)
+    exercise:
+      prompt: |
+        Write:
+
+        - `valid_postcode?(s)` — simplified UK style: 1–2 letters, 1–2 digits, an optional letter, a space, a digit and two letters (e.g. `SW1A 1AA`, `M1 1AE`, `B33 8TH`), case-insensitive, whole string
+        - `hashtags(text)` — words starting with `#` (letters, digits, underscores), lower-cased, unique, in order of first appearance
+        - `parse_duration(s)` — `"1h 30m"`, `"45m"`, `"2h"`, `"1h 5m 10s"` → total seconds; `nil` if the string isn't made only of these parts
+      starter: |
+        # Your methods here
+      checks:
+        - type: test
+          name: Postcodes and hashtags
+          code: |
+            verify(valid_postcode?("SW1A 1AA") && valid_postcode?("m1 1ae") && valid_postcode?("B33 8TH"), "valid postcodes")
+            verify(!valid_postcode?("12345") && !valid_postcode?("SW1A1AA") && !valid_postcode?("ABC 1AA") && !valid_postcode?("M1 1AE\nX"), "invalid postcodes")
+            verify(hashtags("Loving #Ruby and #regex! #ruby #code_2024") == ["#ruby", "#regex", "#code_2024"], "hashtags: #{hashtags("Loving #Ruby and #regex! #ruby #code_2024")}")
+        - type: test
+          name: parse_duration
+          code: |
+            verify(parse_duration("1h 30m") == 5400 && parse_duration("45m") == 2700 && parse_duration("1h 5m 10s") == 3910, "durations")
+            verify(parse_duration("").nil? && parse_duration("ten minutes").nil? && parse_duration("5x").nil?, "invalid durations give nil")
+      hints:
+        - "`s.match?(/\\A[A-Z]{1,2}\\d{1,2}[A-Z]? \\d[A-Z]{2}\\z/i)`"
+        - "parse_duration: `m = s.strip.match(/\\A(?:(\\d+)h)?\\s*(?:(\\d+)m)?\\s*(?:(\\d+)s)?\\z/)`; return nil if there's no match or the string is empty; nil captures become 0 with `.to_i`."
+      solution: |
+        def valid_postcode?(s)
+          s.match?(/\A[A-Z]{1,2}\d{1,2}[A-Z]? \d[A-Z]{2}\z/i)
+        end
+
+        def hashtags(text)
+          text.scan(/#\w+/).map(&:downcase).uniq
+        end
+
+        def parse_duration(s)
+          text = s.strip
+          return nil if text.empty?
+          m = text.match(/\A(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?\z/)
+          return nil unless m
+          m[1].to_i * 3600 + m[2].to_i * 60 + m[3].to_i
+        end
+
+        p parse_duration("2h 15m")
+      wrong:
+        - |
+          def valid_postcode?(s) = s.match?(/[A-Z]{1,2}\d{1,2}[A-Z]? \d[A-Z]{2}/i)
+          def hashtags(text) = text.scan(/#\w+/)
+          def parse_duration(s)
+            m = s.match(/(\d+)h/)
+            m ? m[1].to_i * 3600 : nil
+          end
+
+  - id: rb-quiz-errors
+    kind: quiz
+    title: "Quiz: errors, files and regex"
+    objective: Check your understanding of exceptions, files and regular expressions.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "Which class should your custom exceptions inherit from?"
+        choices: ["Exception", "StandardError", "Object", "Error"]
+        answer: 1
+        explain: "A bare rescue catches StandardError and its subclasses."
+      - q: "When does an `ensure` block run?"
+        choices: ["Only on errors", "Only on success", "Always", "Never"]
+        answer: 2
+        explain: "Use it for cleanup."
+      - q: "Why pass a block to File.open?"
+        choices: ["It's faster", "The file is closed automatically when the block ends", "It's required", "To append"]
+        answer: 1
+        explain: "Even if an exception is raised inside."
+      - q: "What does `JSON.parse(text, symbolize_names: true)` change?"
+        choices: ["Nothing", "Hash keys become symbols", "Values become symbols", "It validates only"]
+        answer: 1
+        explain: "Without it, keys are strings."
+      - q: "Why use `\\A` and `\\z` instead of `^` and `$` to validate input?"
+        choices: ["They're faster", "^ and $ match at every line, so multi-line input could sneak through", "They ignore case", "No difference"]
+        answer: 1
+        explain: "\\A and \\z anchor to the whole string."

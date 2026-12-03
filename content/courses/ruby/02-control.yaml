@@ -242,7 +242,7 @@ lessons:
         A mark of 70 or more is a distinction; 40 or more is a pass (distinctions also count as passes). Fix the program so it prints:
 
         ```
-        Passed: 3
+        Passed: 4
         Distinctions: 2
         Average: 56.2
         ```

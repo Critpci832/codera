@@ -1,0 +1,464 @@
+id: ruby-classes
+title: Classes, modules and mixins
+level: intermediate
+summary: Classes with initialize and attr_accessor, visibility, class methods, inheritance and super, modules as namespaces and mixins, Comparable and Enumerable.
+lessons:
+  - id: rb-classes
+    kind: lesson
+    title: Classes and objects
+    objective: Define classes with initialize, instance variables, accessors and methods.
+    minutes: 15
+    body: |
+      ```ruby
+      class BankAccount
+        attr_reader :owner, :balance        # creates owner and balance getter methods
+        attr_accessor :nickname             # getter AND setter
+
+        def initialize(owner, balance = 0)  # the constructor
+          raise ArgumentError, "owner is required" if owner.to_s.strip.empty?
+          @owner = owner                    # @ marks an instance variable
+          @balance = balance
+        end
+
+        def deposit(amount)
+          raise ArgumentError, "amount must be positive" unless amount.positive?
+          @balance += amount
+          self                              # returning self allows chaining
+        end
+
+        def to_s = "#{owner}: #{format('%.2f', balance)}"
+      end
+
+      acct = BankAccount.new("Ada", 50)
+      acct.deposit(25).deposit(5)
+      puts acct                             # uses to_s
+      ```
+
+      - Instance variables are always private; expose them with `attr_reader`/`attr_writer`/`attr_accessor`.
+      - Methods after `private` can only be called from inside the object.
+      - `def self.name` defines a **class method**: `BankAccount.name`.
+      - `@@count` would be a class variable, but a class-level instance variable (`@count` inside `class << self` or used in class methods) is usually cleaner.
+    example:
+      code: |
+        class Thermostat
+          MIN, MAX = 5, 30
+          attr_reader :target
+
+          def initialize(target = 20)
+            self.target = target
+          end
+
+          def target=(value)
+            @target = value.clamp(MIN, MAX)
+          end
+
+          def description
+            case target
+            when ...18 then "cool"
+            when ...23 then "comfortable"
+            else "warm"
+            end
+          end
+
+          def self.comfortable = new(21)
+        end
+
+        t = Thermostat.new
+        t.target = 50
+        puts "#{t.target} #{t.description}"
+        t.target -= 14
+        puts "#{t.target} #{t.description}"
+        puts Thermostat.comfortable.description
+    exercise:
+      prompt: |
+        Write a class `ShoppingCart`:
+
+        - `initialize` starts with an empty hash of item → quantity
+        - `add(item, qty = 1)` — raises `ArgumentError` unless qty is positive; returns `self`
+        - `remove(item, qty = 1)` — returns false (no change) if there aren't enough; removes the item at 0; otherwise true
+        - `total_items` and `items` (a sorted copy of the hash)
+        - a class method `ShoppingCart.from_list(list)` — builds a cart from an array of item names, counting duplicates
+      starter: |
+        # Your class here
+      checks:
+        - type: test
+          name: Cart behaviour
+          code: |
+            cart = ShoppingCart.new
+            cart.add("apple", 3).add("pear").add("apple")
+            verify(cart.total_items == 5 && cart.items == { "apple" => 4, "pear" => 1 }, "items: #{cart.items}")
+            verify(cart.remove("apple", 2) && cart.items["apple"] == 2, "removing 2 apples")
+            verify(!cart.remove("pear", 5) && cart.items["pear"] == 1, "removing too many fails")
+            verify(cart.remove("pear") && !cart.items.key?("pear"), "an item at 0 disappears")
+            raised = begin; cart.add("x", 0); false; rescue ArgumentError; true; end
+            verify(raised, "adding 0 raises ArgumentError")
+        - type: test
+          name: from_list and encapsulation
+          code: |
+            c = ShoppingCart.from_list(%w[tea jam tea])
+            verify(c.items == { "jam" => 1, "tea" => 2 }, "from_list counts duplicates")
+            c.items["tea"] = 99
+            verify(c.items["tea"] == 2, "items returns a copy")
+      hints:
+        - "`def initialize; @contents = Hash.new(0); end` and `def items = @contents.sort.to_h`"
+        - "`def self.from_list(list) = list.each_with_object(new) { |item, cart| cart.add(item) }`"
+      solution: |
+        class ShoppingCart
+          def initialize
+            @contents = Hash.new(0)
+          end
+
+          def add(item, qty = 1)
+            raise ArgumentError, "quantity must be positive" unless qty.positive?
+            @contents[item] += qty
+            self
+          end
+
+          def remove(item, qty = 1)
+            have = @contents.fetch(item, 0)
+            return false if qty <= 0 || qty > have
+            if have == qty
+              @contents.delete(item)
+            else
+              @contents[item] = have - qty
+            end
+            true
+          end
+
+          def total_items = @contents.values.sum
+
+          def items = @contents.sort.to_h
+
+          def self.from_list(list)
+            list.each_with_object(new) { |item, cart| cart.add(item) }
+          end
+        end
+
+        puts ShoppingCart.from_list(%w[a b a]).total_items
+      wrong:
+        - |
+          class ShoppingCart
+            attr_accessor :items
+            def initialize = @items = {}
+            def add(item, qty = 1)
+              @items[item] = qty
+              self
+            end
+            def remove(item, qty = 1)
+              @items[item] -= qty
+              true
+            end
+            def total_items = @items.size
+            def self.from_list(list) = new
+          end
+
+  - id: rb-inheritance
+    kind: lesson
+    title: Inheritance and super
+    objective: Build class hierarchies, override methods and call super.
+    minutes: 14
+    body: |
+      ```ruby
+      class Employee
+        attr_reader :name
+        def initialize(name) = @name = name
+        def monthly_pay = 0
+        def to_s = format("%s: %.2f", name, monthly_pay)
+      end
+
+      class Salaried < Employee                 # < means "inherits from"
+        def initialize(name, annual)
+          super(name)                           # call the parent's initialize
+          @annual = annual
+        end
+        def monthly_pay = @annual / 12.0
+      end
+
+      class Manager < Salaried
+        def monthly_pay = super + 500           # bare super passes the same arguments
+      end
+      ```
+
+      - A class has one superclass; every class ultimately inherits from `Object`.
+      - `obj.is_a?(Employee)` checks the class hierarchy; `obj.class` gives the exact class.
+      - `Manager.ancestors` lists the lookup chain (including mixed-in modules).
+      - Ruby is **duck-typed**: what matters is whether an object responds to a method (`respond_to?`), not its class.
+    example:
+      code: |
+        class Shape
+          def area = 0
+          def describe = format("%s with area %.2f", self.class.name.downcase, area)
+        end
+
+        class Circle < Shape
+          def initialize(r) = @r = r
+          def area = Math::PI * @r**2
+        end
+
+        class Square < Shape
+          def initialize(side) = @side = side
+          def area = @side**2
+        end
+
+        class Cube < Square
+          def area = super * 6
+        end
+
+        [Circle.new(1), Square.new(2), Cube.new(2)].each { |s| puts s.describe }
+        puts Cube.new(1).is_a?(Square), Cube.ancestors.take(4).inspect
+    exercise:
+      prompt: |
+        Model rental vehicles:
+
+        - `Vehicle` with `initialize(plate)`, `attr_reader :plate`, `daily_rate` (raises `NotImplementedError`), and `cost(days)` = `daily_rate * days`, with 10% off for 7 days or more
+        - `Car < Vehicle` — rate 40
+        - `Van < Vehicle` — rate 65
+        - `ElectricCar < Car` — the Car rate minus 5, using `super`
+        - a top-level method `total_cost(vehicles, days)`
+      starter: |
+        # Your classes here
+      checks:
+        - type: test
+          name: Rates and discounts
+          code: |
+            c, v, e = Car.new("AB12"), Van.new("VN01"), ElectricCar.new("EV99")
+            verify(c.cost(2) == 80 && v.cost(1) == 65 && e.daily_rate == 35 && e.plate == "EV99", "rates")
+            verify((c.cost(7) - 252).abs < 1e-9, "7 days gets 10% off")
+            verify((total_cost([c, v, e], 2) - 280).abs < 1e-9, "total for 2 days is 280")
+            verify(e.is_a?(Car), "ElectricCar is a Car")
+            raised = begin; Vehicle.new("X").cost(1); false; rescue NotImplementedError; true; end
+            verify(raised, "the base class raises NotImplementedError")
+        - { type: source, name: Uses super, pattern: "\\bsuper\\b", message: "Build ElectricCar's rate with super." }
+      hints:
+        - "`def daily_rate = raise(NotImplementedError, \"subclasses must define daily_rate\")`"
+        - "`class ElectricCar < Car; def daily_rate = super - 5; end`"
+      solution: |
+        class Vehicle
+          attr_reader :plate
+
+          def initialize(plate)
+            @plate = plate
+          end
+
+          def daily_rate
+            raise NotImplementedError, "#{self.class} must define daily_rate"
+          end
+
+          def cost(days)
+            base = daily_rate * days
+            days >= 7 ? base * 0.9 : base
+          end
+        end
+
+        class Car < Vehicle
+          def daily_rate = 40
+        end
+
+        class Van < Vehicle
+          def daily_rate = 65
+        end
+
+        class ElectricCar < Car
+          def daily_rate = super - 5
+        end
+
+        def total_cost(vehicles, days) = vehicles.sum { |v| v.cost(days) }
+
+        puts total_cost([Car.new("A")], 3)
+      wrong:
+        - |
+          class Vehicle
+            attr_reader :plate
+            def initialize(plate) = @plate = plate
+            def daily_rate = 0
+            def cost(days) = daily_rate * days
+          end
+          class Car < Vehicle; def daily_rate = 40; end
+          class Van < Vehicle; def daily_rate = 65; end
+          class ElectricCar < Car; def daily_rate = 35; end
+          def total_cost(vehicles, days) = 0
+
+  - id: rb-modules
+    kind: lesson
+    title: Modules, mixins, Comparable and Enumerable
+    objective: Share behaviour with modules and make your classes comparable and enumerable.
+    minutes: 16
+    body: |
+      A **module** groups methods and constants. It can't be instantiated, but it can be **mixed in** to classes with `include`, giving them its methods:
+
+      ```ruby
+      module Greetable
+        def greet = "Hello, I'm #{name}"     # relies on the class having a name method
+      end
+
+      class Person
+        include Greetable
+        attr_reader :name
+        def initialize(name) = @name = name
+      end
+      ```
+
+      Two built-in mixins are especially powerful:
+
+      - **Comparable**: define `<=>` (returning -1, 0 or 1) and you get `<`, `<=`, `==`, `>`, `between?` and `clamp` — and your objects work with `sort`, `min` and `max`.
+      - **Enumerable**: define `each` (yielding each element) and you get `map`, `select`, `sort_by`, `include?`, `first`, `sum`, `min_by`, `to_a`... about 50 methods.
+
+      ```ruby
+      class Version
+        include Comparable
+        attr_reader :parts
+        def initialize(s) = @parts = s.split(".").map(&:to_i)
+        def <=>(other) = parts <=> other.parts
+      end
+      Version.new("1.10") > Version.new("1.9")   # true
+      ```
+
+      Modules are also **namespaces**: `module Geometry; class Point; end; end` → `Geometry::Point`.
+    example:
+      code: |
+        class Playlist
+          include Enumerable
+
+          def initialize(name)
+            @name = name
+            @songs = []
+          end
+
+          def <<(song)
+            @songs << song
+            self
+          end
+
+          def each(&block)
+            @songs.each(&block)
+            self
+          end
+        end
+
+        Song = Struct.new(:title, :seconds)
+
+        list = Playlist.new("Road trip")
+        list << Song.new("Intro", 95) << Song.new("Anthem", 241) << Song.new("Outro", 62)
+        puts list.map(&:title).inspect
+        puts list.sum(&:seconds)
+        puts list.max_by(&:seconds).title
+        puts list.sort_by(&:seconds).first.title
+        puts list.select { |s| s.seconds > 90 }.size
+    exercise:
+      prompt: |
+        Write:
+
+        - `class Version` that includes `Comparable`: `Version.new("1.10.2")`, `to_s`, and `<=>` comparing the numeric parts (missing parts count as 0, so `1.2` == `1.2.0`)
+        - `class Bookshelf` that includes `Enumerable`: `add(title, pages)` (returns self), and `each` yielding `[title, pages]` pairs **in the order they were added**
+        - a module `Describable` with a method `describe` that returns `"#{self.class.name} with #{count} items"` — include it in Bookshelf (`count` comes from Enumerable)
+      starter: |
+        # Your code here
+      checks:
+        - type: test
+          name: Version
+          code: |
+            verify(Version.new("1.10") > Version.new("1.9") && Version.new("2.0") > Version.new("1.99.9"), "numeric comparison")
+            verify(Version.new("1.2") == Version.new("1.2.0") && Version.new("1.2.3").between?(Version.new("1.2"), Version.new("1.3")), "missing parts are 0")
+            verify(%w[1.10 1.2 1.9].map { |v| Version.new(v) }.max.to_s == "1.10", "max works via Comparable")
+        - type: test
+          name: Bookshelf
+          code: |
+            shelf = Bookshelf.new.add("Dune", 412).add("Emma", 474).add("Ubik", 202)
+            verify(shelf.map(&:first) == %w[Dune Emma Ubik] && shelf.sum { |_, p| p } == 1088, "Enumerable methods work")
+            verify(shelf.min_by { |_, p| p }.first == "Ubik" && shelf.include?(["Emma", 474]), "min_by and include?")
+            verify(shelf.describe == "Bookshelf with 3 items", "Describable: #{shelf.describe}")
+      hints:
+        - "Version#<=>: pad both part arrays to the same length with zeros, then compare the arrays with `<=>`."
+        - "Bookshelf#each: `@books.each { |book| yield book }` — and include both Enumerable and Describable."
+      solution: |
+        class Version
+          include Comparable
+          attr_reader :parts
+
+          def initialize(text)
+            @text = text
+            @parts = text.split(".").map(&:to_i)
+          end
+
+          def to_s = @text
+
+          def <=>(other)
+            size = [parts.size, other.parts.size].max
+            pad = ->(p) { p + [0] * (size - p.size) }
+            pad.(parts) <=> pad.(other.parts)
+          end
+        end
+
+        module Describable
+          def describe = "#{self.class.name} with #{count} items"
+        end
+
+        class Bookshelf
+          include Enumerable
+          include Describable
+
+          def initialize
+            @books = []
+          end
+
+          def add(title, pages)
+            @books << [title, pages]
+            self
+          end
+
+          def each
+            @books.each { |book| yield book }
+            self
+          end
+        end
+
+        puts Bookshelf.new.add("A", 1).describe
+      wrong:
+        - |
+          class Version
+            include Comparable
+            def initialize(text) = @text = text
+            def to_s = @text
+            def <=>(other) = to_s <=> other.to_s
+          end
+          module Describable
+            def describe = "#{self.class.name}"
+          end
+          class Bookshelf
+            include Enumerable
+            include Describable
+            def initialize = @books = {}
+            def add(t, p)
+              @books[t] = p
+              self
+            end
+            def each(&b) = @books.sort.each(&b)
+          end
+
+  - id: rb-quiz-classes
+    kind: quiz
+    title: "Quiz: classes and modules"
+    objective: Check your understanding of Ruby's object model.
+    minutes: 5
+    body: Answer all the questions, then submit.
+    quiz:
+      - q: "What does `attr_reader :name` create?"
+        choices: ["A setter", "A getter method name returning @name", "A class variable", "A constant"]
+        answer: 1
+        explain: "attr_accessor creates both getter and setter."
+      - q: "What does `@balance` mean?"
+        choices: ["A global", "An instance variable", "A class method", "A symbol"]
+        answer: 1
+        explain: "Each object has its own @ variables."
+      - q: "What must you define to include Comparable usefully?"
+        choices: ["each", "<=>", "==", "to_s"]
+        answer: 1
+        explain: "Comparable builds <, >, between? and friends from <=>."
+      - q: "What must you define to include Enumerable usefully?"
+        choices: ["map", "each", "size", "<=>"]
+        answer: 1
+        explain: "Everything else is built on each."
+      - q: "What does a bare `super` (no brackets) do?"
+        choices: ["Calls the parent method with no arguments", "Calls the parent method with the same arguments", "Creates the parent", "Nothing"]
+        answer: 1
+        explain: "super() passes no arguments."

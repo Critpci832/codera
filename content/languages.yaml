@@ -153,22 +153,16 @@
 
 - id: ruby
   name: Ruby
-  status: development
   color: "#CC342D"
   abbr: Rb
   tagline: Expressive and friendly, the language behind Rails
-  description: Ruby is designed for programmer happiness. The course will lean into blocks, iterators and object-oriented design.
   goodFor: [web, automation]
-  plannedRuntime: Portable Ruby from the RubyInstaller project, downloaded on first use.
-  plannedOutline:
-    - { level: beginner, title: Ruby basics, topics: [puts and gets, everything is an object, strings and symbols, conditionals] }
-    - { level: beginner, title: Collections and blocks, topics: [arrays, hashes, each/map/select, blocks and yield] }
-    - { level: intermediate, title: Classes and modules, topics: [attr_accessor, inheritance, mixins, Comparable, Enumerable] }
-    - { level: advanced, title: Idiomatic Ruby, topics: [procs and lambdas, exceptions, file handling, minitest] }
-    - { level: advanced, title: "Project: to-do CLI", topics: [JSON persistence, refactoring] }
   runtime: ruby
   editor: ruby
   courseId: ruby
+  status: full
+  runtimeNote: Real Ruby interpreter (Ruby 3.4, RubyInstaller), downloaded once the first time you run Ruby code
+  description: "Expressive, idiomatic Ruby: blocks and iterators, arrays, hashes and Enumerable, classes, modules and mixins, exceptions, files, JSON and regex, Data, lazy enumerators and a taste of metaprogramming."
 
 - id: php
   name: PHP
