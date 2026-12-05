@@ -13,7 +13,12 @@
 // MAX_MOVES times (default 3). Past that, the customer contacts SUPPORT_CONTACT and you reset
 // them by deleting the keys bind:<cs_id> and moves:<cs_id> in the LICENSES KV namespace.
 //
-// Responses: { ok: true, purchase, email } or { ok: false, code, message }
+// Protection keys: set the secret CODERA_MASTER_KEY (64 hex characters, the same value as the
+// GitHub Actions secret). From it the server derives the key that unlocks the encrypted lessons
+// (sent only to verified purchases) and an Ed25519 key it signs every successful answer with.
+// GET / reports a short key ID so release builds can check they match before publishing.
+//
+// Responses: { ok: true, purchase, email, device, issued, contentKey?, sig? } or { ok: false, code, message }
 // codes: not_found | refunded | in_use | move_limit | bad_request | rate_limited | stripe_error
 
 const STRIPE_VERSION = '2024-06-20';
@@ -22,7 +27,7 @@ const RATE_LIMIT_PER_MINUTE = 10;
 export default {
   async fetch(request, env) {
     if (request.method === 'GET' && new URL(request.url).pathname === '/') {
-      return json({ ok: true, service: 'codera-license' });
+      return json({ ok: true, service: 'codera-license', keyId: (await keys(env))?.keyId ?? null });
     }
     if (request.method !== 'POST') return json({ ok: false, code: 'bad_request', message: 'POST only' }, 405);
 
@@ -40,8 +45,8 @@ export default {
 
     const path = new URL(request.url).pathname;
     try {
-      if (path === '/v1/activate') return json(await activate(env, String(body.query || '').trim(), device, legacy));
-      if (path === '/v1/check') return json(await check(env, String(body.purchase || ''), device, legacy));
+      if (path === '/v1/activate') return json(await signed(env, await activate(env, String(body.query || '').trim(), device, legacy), device));
+      if (path === '/v1/check') return json(await signed(env, await check(env, String(body.purchase || ''), device, legacy), device));
       if (path === '/v1/release') return json(await release(env, String(body.purchase || ''), device, legacy));
       return json(fail('bad_request', 'Unknown endpoint.'), 404);
     } catch (e) {
@@ -202,6 +207,47 @@ async function rateLimited(env, ip) {
 }
 
 function fail(code, message) { return { ok: false, code, message }; }
+
+// ---------------------------------------------------------------- keys and signatures
+
+const enc = new TextEncoder();
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const sha = async (label, master) => crypto.subtle.digest('SHA-256', enc.encode(`${label}:${master.trim().toLowerCase()}`));
+let cachedKeys;
+
+/** Keys derived from CODERA_MASTER_KEY, or null when it isn't set (then answers are unsigned). */
+async function keys(env) {
+  const master = String(env.CODERA_MASTER_KEY || '');
+  if (!/^[0-9a-f]{64}$/i.test(master.trim())) return null;
+  if (cachedKeys?.master === master) return cachedKeys;
+  const seed = new Uint8Array(await sha('codera-sign-v1', master));
+  const pkcs8 = new Uint8Array([...[0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20], ...seed]);
+  let signKey;
+  try { signKey = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'Ed25519' }, false, ['sign']); }
+  catch { signKey = await crypto.subtle.importKey('pkcs8', pkcs8, { name: 'NODE-ED25519', namedCurve: 'NODE-ED25519' }, false, ['sign']); }
+  cachedKeys = {
+    master, signKey,
+    contentKey: hex(await sha('codera-content-v1', master)),
+    keyId: hex(await sha('codera-keyid-v1', master)).slice(0, 16),
+  };
+  return cachedKeys;
+}
+
+/** Adds the content key and a signature to a successful answer. */
+async function signed(env, res, device) {
+  if (!res.ok) return res;
+  const k = await keys(env);
+  const out = { ...res, device, issued: new Date().toISOString() };
+  if (!k) return out;
+  out.contentKey = k.contentKey;
+  const text = `codera-licence-v1|${out.purchase}|${out.device}|${out.email || ''}|${out.issued}|${out.contentKey}`;
+  let sig;
+  try { sig = await crypto.subtle.sign({ name: 'Ed25519' }, k.signKey, enc.encode(text)); }
+  catch { sig = await crypto.subtle.sign({ name: 'NODE-ED25519' }, k.signKey, enc.encode(text)); }
+  out.sig = b64(sig);
+  return out;
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });

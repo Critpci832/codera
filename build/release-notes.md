@@ -1,3 +1,8 @@
+## CODERA 1.5.0
+
+- Stronger protection for your purchase and for the course content. Nothing changes for you: your progress, licence and settings carry over.
+- If CODERA asks you to verify once more after updating, enter your order ID or email again while online.
+
 ## CODERA 1.4.1
 
 - **Your licence is now locked to your computer's hardware** (its motherboard ID), so an order ID or email can't simply be shared. Reinstalling Windows doesn't affect it.

@@ -1,7 +1,7 @@
 {
   "name": "codera",
-  "version": "1.4.1",
-  "description": "CODERA \u2014 learn to code with structured courses, real code execution and projects.",
+  "version": "1.5.0",
+  "description": "CODERA — learn to code with structured courses, real code execution and projects.",
   "main": "out/main.js",
   "scripts": {
     "build:main": "node scripts/build-main.mjs",
@@ -12,10 +12,11 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "validate": "tsx scripts/validate-content.ts",
-    "dist:win": "npm run build && node scripts/build-win.mjs",
-    "dist:dir": "npm run build && node scripts/build-win.mjs --dir",
+    "dist:win": "npm run build && node scripts/pack-content.mjs && node scripts/build-win.mjs",
+    "dist:dir": "npm run build && node scripts/pack-content.mjs && node scripts/build-win.mjs --dir",
     "test:e2e": "xvfb-run -a node tests/e2e-journey.mjs",
-    "test:all": "npm run typecheck && npm test && npm run validate"
+    "test:all": "npm run typecheck && npm test && npm run validate",
+    "pack:content": "node scripts/pack-content.mjs"
   },
   "author": "CODERA",
   "license": "UNLICENSED",
@@ -37,6 +38,8 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
+    "@electron/asar": "^3.4.1",
+    "@electron/fuses": "^1.8.0",
     "@fontsource/inter": "^5.3.0",
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@lezer/highlight": "^1.2.5",
@@ -52,6 +55,7 @@
     "electron-builder": "^25.1.8",
     "esbuild": "^0.28.2",
     "fflate": "^0.8.3",
+    "javascript-obfuscator": "^4.2.2",
     "js-yaml": "^5.5.0",
     "marked": "^18.4.0",
     "playwright-core": "^1.65.2",
@@ -69,7 +73,7 @@
   "build": {
     "appId": "app.codera.desktop",
     "productName": "CODERA",
-    "copyright": "Copyright \u00a9 2026 CODERA",
+    "copyright": "Copyright © 2026 CODERA",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -82,7 +86,7 @@
     ],
     "extraResources": [
       {
-        "from": "content",
+        "from": "build-content/content",
         "to": "content"
       },
       {
@@ -171,7 +175,8 @@
       "category": "Education",
       "executableName": "codera",
       "icon": "build/icon.png"
-    }
+    },
+    "afterPack": "scripts/harden.cjs"
   },
   "engines": {
     "node": ">=20"

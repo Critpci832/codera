@@ -55,6 +55,7 @@ const config = {
     if (cross && ctx.electronPlatformName === 'win32') {
       await setExeResources(path.join(ctx.appOutDir, `${pkg.build.win.executableName}.exe`));
     }
+    await require('./harden.cjs')(ctx);   // fuses, asar integrity, self-test
   },
 };
 const dirOnly = process.argv.includes('--dir');

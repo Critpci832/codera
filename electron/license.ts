@@ -6,8 +6,17 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
-/** The deployed Cloudflare Worker. Override with CODERA_LICENSE_SERVER for testing. */
-export const LICENSE_SERVER = (process.env.CODERA_LICENSE_SERVER || 'https://codera-license.tylerxdyayyy.workers.dev').replace(/\/$/, '');
+import { verifySignature } from './keys';
+
+declare const __CODERA_PUBKEY__: string;
+declare const __CODERA_TEST_BUILD__: boolean;
+/** Public half of the licence server's signing key, built into release builds (empty in development). */
+const PUBKEY = typeof __CODERA_PUBKEY__ === 'string' ? __CODERA_PUBKEY__ : '';
+
+/** The deployed Cloudflare Worker. CODERA_LICENSE_SERVER overrides it, but only in development and tests. */
+const DEFAULT_SERVER = 'https://codera-license.tylerxdyayyy.workers.dev';
+const overridable = !app.isPackaged || (typeof __CODERA_TEST_BUILD__ === 'boolean' && __CODERA_TEST_BUILD__);
+export const LICENSE_SERVER = ((overridable && process.env.CODERA_LICENSE_SERVER) || DEFAULT_SERVER).replace(/\/$/, '');
 export const BUY_URL = 'https://buy.stripe.com/5kQ5kEcb24c6cuy7lZe3e0i';
 
 export type LicenseCode = 'not_found' | 'refunded' | 'in_use' | 'move_limit' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network' | 'offline_too_long';
@@ -17,7 +26,7 @@ export const OFFLINE_GRACE_DAYS = 30;
 export interface LicenseStatus { licensed: boolean; email?: string; revoked?: { code: LicenseCode; message: string } }
 export interface VerifyResult { ok: boolean; code?: LicenseCode; message?: string; email?: string }
 
-interface Stored { purchase: string; email: string; device: string; verifiedAt: string; checkedAt: string; hw?: boolean }
+interface Stored { purchase: string; email: string; device: string; verifiedAt: string; checkedAt: string; hw?: boolean; contentKey?: string }
 
 export class LicenseManager {
   private file: string;
@@ -29,7 +38,8 @@ export class LicenseManager {
   private waiters: Array<() => void> = [];
   private licensed = false;
 
-  constructor(userData: string, private bypass = false) {
+  /** needsContentKey: this build's lessons are encrypted, so a licence must come with the key. */
+  constructor(userData: string, private bypass = false, private needsContentKey = false) {
     this.file = path.join(userData, 'license.dat');
     this.legacy = legacyDeviceId(userData);
     this.stored = this.read();
@@ -57,8 +67,8 @@ export class LicenseManager {
       if (old.ok) { res = old; device = this.legacy; }
     }
     if (res.ok) {
-      this.save({ ...s, device, hw: device === this.device && this.hw, email: res.email || s.email, checkedAt: new Date().toISOString() });
-      return this.open({ licensed: true, email: this.stored!.email });
+      this.save({ ...s, device, hw: device === this.device && this.hw, email: res.email || s.email, contentKey: res.contentKey || s.contentKey, checkedAt: new Date().toISOString() });
+      return this.withKey({ licensed: true, email: this.stored!.email });
     }
     if (res.code === 'refunded' || res.code === 'in_use' || res.code === 'not_found') {
       this.clear();
@@ -71,8 +81,19 @@ export class LicenseManager {
     if (!Number.isFinite(last) || age > OFFLINE_GRACE_DAYS * 86400000 || age < -2 * 86400000) {
       return { licensed: false, revoked: { code: 'offline_too_long', message: `CODERA hasn’t been able to check your licence for over ${OFFLINE_GRACE_DAYS} days. Connect to the internet and verify again; your progress is safe.` } };
     }
-    return this.open({ licensed: true, email: s.email });
+    return this.withKey({ licensed: true, email: s.email });
   }
+
+  /** Opens the app, unless this build's lessons are encrypted and the key hasn't arrived yet. */
+  private withKey(st: LicenseStatus): LicenseStatus {
+    if (this.needsContentKey && !this.stored?.contentKey) {
+      return { licensed: false, revoked: { code: 'network', message: 'Connect to the internet and verify once more to unlock this version of CODERA. Your progress is safe.' } };
+    }
+    return this.open(st);
+  }
+
+  /** The key that decrypts the lessons (release builds), once a purchase has been verified. */
+  contentKey() { return this.licensed ? this.stored?.contentKey : undefined; }
 
   async verify(query: string): Promise<VerifyResult> {
     await this.ready;
@@ -85,7 +106,8 @@ export class LicenseManager {
     }
     if (res.ok && res.purchase) {
       const now = new Date().toISOString();
-      this.save({ purchase: res.purchase, email: res.email || '', device, hw: device === this.device && this.hw, verifiedAt: now, checkedAt: now });
+      if (this.needsContentKey && !res.contentKey) return { ok: false, code: 'stripe_error', message: 'The licence server didn’t send the key for this version. Please try again shortly.' };
+      this.save({ purchase: res.purchase, email: res.email || '', device, hw: device === this.device && this.hw, contentKey: res.contentKey, verifiedAt: now, checkedAt: now });
       this.open({ licensed: true });
       return { ok: true, email: res.email };
     }
@@ -122,7 +144,14 @@ export class LicenseManager {
         signal: AbortSignal.timeout(timeoutMs),
       });
       const data = await res.json().catch(() => null);
-      if (data && typeof data.ok === 'boolean') return data;
+      if (data && typeof data.ok === 'boolean') {
+        // A "yes" only counts if the real licence server signed it, for this computer.
+        const dev = (body as any)?.device;
+        if (data.ok && PUBKEY && route !== '/v1/release' && (data.device !== dev || !verifySignature(PUBKEY, data))) {
+          return { ok: false, code: 'network', message: 'The licence server’s answer couldn’t be verified. Check your connection and try again.' };
+        }
+        return data;
+      }
       return { ok: false, code: 'network', message: `The licence server replied with an error (${res.status}).` };
     } catch {
       return { ok: false, code: 'network', message: 'Couldn’t reach the licence server. Check your internet connection and try again.' };
