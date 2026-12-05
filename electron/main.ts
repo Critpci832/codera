@@ -13,6 +13,7 @@ import { RuntimeManager, setBundledToolsDir, type Fetcher } from './runtimes/man
 import { UpdateGate } from './updater';
 import { LicenseManager, BUY_URL } from './license';
 import { admin, progressSnapshot } from './admin';
+import { DiscordPresence } from './discord';
 import type { AppState, CheckRequest, RunRequest } from '../src/shared/types';
 
 const isDev = !app.isPackaged;
@@ -20,6 +21,10 @@ const resources = isDev ? path.resolve(__dirname, '..') : process.resourcesPath;
 const contentDir = (isDev && process.env.CODERA_CONTENT_DIR) || path.join(resources, 'content');
 const contentPack = path.join(contentDir, 'content.pack');
 const packMode = fs.existsSync(contentPack);
+
+declare const __CODERA_DISCORD_APP_ID__: string;
+const BUILT_DISCORD_ID = typeof __CODERA_DISCORD_APP_ID__ === 'string' ? __CODERA_DISCORD_APP_ID__ : '';
+const discord = new DiscordPresence(BUILT_DISCORD_ID || (isDev ? process.env.CODERA_DISCORD_APP_ID || '' : ''));
 
 // Release builds refuse to start with debugging switches, so the running app can't be inspected or scripted.
 // (NODE_OPTIONS and --inspect are also switched off in the Electron binary itself; see scripts/harden.cjs.)
@@ -131,6 +136,14 @@ function registerIpc() {
   ipcMain.handle('course:get', async (_e, id: string) => { await ready(); return content.getCourse(id); });
   ipcMain.handle('state:get', async () => { await ready(); return store.get(); });
   ipcMain.on('state:set', (_e, s: AppState) => { if (gateIsOpen && license.isLicensed()) { store.set(s); scheduleSync(); } });
+  ipcMain.handle('lesson:rate', (_e, p: any) => license.rateLesson({ course: String(p?.course || ''), lesson: String(p?.lesson || ''), rating: Number(p?.rating) || 0, comment: String(p?.comment || '').slice(0, 500), name: String(store.get().profile.name || '').slice(0, 40) }));
+  ipcMain.handle('admin:giftCreate', (_e, name: string, days: number) => admin.giftCreate(String(name || ''), Number(days) || 0));
+  ipcMain.handle('admin:ratings', () => admin.ratings());
+  ipcMain.on('presence:set', (_e, p: any) => {
+    if (!p || typeof p !== 'object') return;
+    discord.setEnabled(p.enabled !== false);
+    if (p.enabled !== false) discord.update({ details: p.details, state: p.state, smallImage: typeof p.smallImage === 'string' && /^[a-z0-9_-]{1,32}$/.test(p.smallImage) ? p.smallImage : undefined, smallText: p.smallText });
+  });
   ipcMain.handle('admin:status', () => admin.status());
   ipcMain.handle('admin:login', (_e, u: string, p: string) => admin.login(u, p));
   let discordCancel = false;
@@ -139,7 +152,7 @@ function registerIpc() {
   ipcMain.handle('admin:logout', () => admin.logout());
   ipcMain.handle('admin:users', () => admin.users());
   ipcMain.handle('admin:user', (_e, id: string) => admin.user(String(id)));
-  ipcMain.handle('admin:action', (_e, id: string, action: string, reason?: string) => admin.action(String(id), String(action), reason ? String(reason) : undefined));
+  ipcMain.handle('admin:action', (_e, id: string, action: string, reason?: string, days?: number) => admin.action(String(id), String(action), reason ? String(reason) : undefined, days === undefined ? undefined : Number(days)));
 
   ipcMain.handle('license:status', async () => { await gate.whenOpen(); return license.status(); });
   ipcMain.handle('license:verify', (_e, query: string) => license.verify(String(query || '').slice(0, 200)));
@@ -154,7 +167,7 @@ function registerIpc() {
   ipcMain.handle('update:status', () => ({ ...gate.current, open: gateIsOpen }));
   ipcMain.on('update:retry', () => gate.retry());
   ipcMain.on('update:continue', () => gate.continueOffline());
-  ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, userData, contentDir: packMode ? 'built-in (encrypted)' : contentDir, electron: process.versions.electron }));
+  ipcMain.handle('app:info', () => ({ discord: discord.available, version: app.getVersion(), platform: process.platform, arch: process.arch, userData, contentDir: packMode ? 'built-in (encrypted)' : contentDir, electron: process.versions.electron }));
   ipcMain.handle('app:openData', () => shell.openPath(userData));
   ipcMain.on('theme:set', (_e, t: 'dark' | 'light') => { nativeTheme.themeSource = t; win?.setBackgroundColor(t === 'light' ? '#F6F8FC' : '#0A0F1C'); });
   ipcMain.handle('app:openExternal', (_e, url: string) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
@@ -288,7 +301,8 @@ else {
     store = new StateStore(userData);
     // Development builds skip the purchase check unless CODERA_LICENSE_TEST=1.
     license = new LicenseManager(userData, isDev && process.env.CODERA_LICENSE_TEST !== '1', packMode);
-    license.whenLicensed().then(() => scheduleSync(15000));
+    license.whenLicensed().then(() => { scheduleSync(15000); discord.start(); });
+    app.on('before-quit', () => discord.stop());
     // Check in every few hours while open: a refunded order or switched-off gift code locks the app.
     setInterval(async () => {
       if (await license.recheck().catch(() => false)) { store.flush(); app.relaunch(); app.exit(0); }

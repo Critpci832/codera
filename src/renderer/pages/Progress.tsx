@@ -1,3 +1,4 @@
+import { levelTitle } from '../lib/xp';
 import React from 'react';
 import { useApp } from '../lib/store';
 import { ACHIEVEMENTS, courseStats, dayKey, streak } from '../lib/progress';
@@ -18,6 +19,19 @@ export function Progress() {
   return (
     <div className="page"><div className="page-inner stagger">
       <div className="page-head"><div><div className="eyebrow">Your learning</div><h1>Progress</h1><p className="sub">Completion is earned by passing checks, quizzes and projects — not by clicking Next.</p></div></div>
+      <div className="card level-card">
+        <Ring value={app.level.pct} size={108}><div className="level-ring"><b>{app.level.level}</b><span>level</span></div></Ring>
+        <div style={{ flex: 1, minWidth: 220 }}>
+          <div className="eyebrow" style={{ margin: 0 }}>{app.level.title}</div>
+          <h2 style={{ margin: '2px 0 8px' }}>{app.level.xp.toLocaleString()} XP</h2>
+          <div className="level-track"><i style={{ width: `${Math.round(app.level.pct * 100)}%` }} /></div>
+          <div className="muted small" style={{ marginTop: 6 }}>{(app.level.need - app.level.into).toLocaleString()} XP to level {app.level.level + 1}{levelTitle(app.level.level + 1) !== app.level.title ? ` · ${levelTitle(app.level.level + 1)}` : ''}</div>
+        </div>
+        <div className="level-earn">
+          <b>How you earn XP</b>
+          <span>Lesson or prediction <i>+10</i></span><span>Quiz, fill-in or debug <i>+15–20</i></span><span>Challenge <i>+40</i></span><span>Project step <i>+50</i></span><span>Final assessment <i>+100</i></span><span>Review answer <i>+2</i></span><span>Achievement <i>+25</i></span><span>Certificate <i>+250</i></span>
+        </div>
+      </div>
       <div className="grid cols-3" style={{ marginBottom: 16 }}>
         <div className="card row" style={{ gap: 18 }}><Ring value={Math.min(1, completed / Math.max(1, app.catalog.courses.reduce((a, c) => a + (s.courses[c.id] ? c.lessonCount : 0), 0)))} size={84}><b>{completed}</b></Ring><div className="stat"><b>{completed}</b><span>learning tasks completed</span></div></div>
         <div className="card"><div className="stat"><b>{streak(s.activity)} day{streak(s.activity) === 1 ? '' : 's'}</b><span>current streak · {activeDays} active day{activeDays === 1 ? '' : 's'} in total</span></div></div>

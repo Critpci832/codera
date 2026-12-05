@@ -13,6 +13,8 @@ const pubkey = isMasterKey(master) ? signingPublicKeyB64(master) : '';
 const define = {
   __CODERA_PUBKEY__: JSON.stringify(pubkey),
   __CODERA_TEST_BUILD__: JSON.stringify(process.env.CODERA_TEST_BUILD === '1'),
+  // Public Discord application ID for Rich Presence (a GitHub Actions variable). Empty = off.
+  __CODERA_DISCORD_APP_ID__: JSON.stringify(/^\d{17,20}$/.test(process.env.CODERA_DISCORD_APP_ID || '') ? process.env.CODERA_DISCORD_APP_ID : ''),
 };
 const common = { bundle: true, platform: 'node', target: 'node20', sourcemap: false, logLevel: 'info', external: ['electron', 'typescript', 'electron-updater'], define, legalComments: 'none' };
 await build({ ...common, entryPoints: ['electron/main.ts'], outfile: 'out/main.js', format: 'cjs', minify: process.env.CODERA_OBFUSCATE === '1' });

@@ -1,3 +1,10 @@
+## CODERA 1.7.0
+
+- **XP and levels:** earn XP for every lesson, project, review answer, achievement and certificate, and level up from Newcomer to Legend. Your level shows in the sidebar and on the Progress page.
+- **Rate lessons:** thumbs up or down on any lesson you've finished, with an optional note on what could be better.
+- **Discord status:** your Discord profile can show the language and lesson you're on. Turn it off in Settings → Profile.
+- Admins: create gift codes (with an expiry date) and see lesson feedback in the admin panel.
+
 ## CODERA 1.6.2
 
 - When your output is right except for spacing or capital letters, the check now tells you exactly that, and where.

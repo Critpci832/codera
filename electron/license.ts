@@ -162,6 +162,15 @@ export class LicenseManager {
     await this.post('/v1/sync', { purchase: s.purchase, device: s.device === this.legacy ? this.legacy : this.device, legacy: this.legacy, snapshot }, 10000).catch(() => {});
   }
 
+  /** Sends a lesson rating (1, -1, or 0 to remove it). */
+  async rateLesson(p: { course: string; lesson: string; rating: number; comment?: string; name?: string }) {
+    if (this.bypass || !this.licensed) return { ok: false, message: 'Ratings are only sent from activated copies.' };
+    await this.ready;
+    const s = this.stored;
+    if (!this.mine(s)) return { ok: false };
+    return this.post('/v1/rate', { purchase: s.purchase, device: s.device === this.legacy ? this.legacy : this.device, legacy: this.legacy, ...p }, 10000);
+  }
+
   info() { return this.stored ? { email: this.stored.email, verifiedAt: this.stored.verifiedAt } : null; }
   isLicensed() { return this.licensed; }
   whenLicensed(): Promise<void> { return this.licensed ? Promise.resolve() : new Promise(r => this.waiters.push(r)); }

@@ -47,7 +47,9 @@ export const admin = {
   async logout() { if (token) await call('/admin/logout'); token = null; who = null; return { ok: true }; },
   users: () => call('/admin/users'),
   user: (purchase: string) => call('/admin/user', { purchase }),
-  action: (purchase: string, action: string, reason?: string) => call('/admin/action', { purchase, action, reason }),
+  action: (purchase: string, action: string, reason?: string, days?: number) => call('/admin/action', { purchase, action, reason, days }),
+  giftCreate: (name: string, days: number) => call('/admin/gift/create', { name, days }),
+  ratings: () => call('/admin/ratings'),
 };
 
 /** The progress summary that is shared: what was completed and when, never the code someone wrote. */
@@ -71,5 +73,6 @@ export function progressSnapshot(s: AppState, version: string, platform: string)
     certificates: Object.fromEntries(Object.entries(s.certificates ?? {}).map(([k, c]) => [k, { id: c.id, issuedAt: c.issuedAt, name: c.name }])),
     review: { sessions: s.review?.sessions ?? 0, answered: s.review?.answered ?? 0, correct: s.review?.correct ?? 0, mastered: Object.values(s.review?.cards ?? {}).filter(c => c.box >= 4).length },
     settings: { theme: s.settings.theme, dailyGoal: s.settings.dailyGoal },
+    xp: s.xp,
   };
 }

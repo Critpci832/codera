@@ -5,7 +5,8 @@ import type { Course } from '../../shared/types';
 import { ACHIEVEMENTS } from '../lib/progress';
 import { Bar } from '../components/Ring';
 import { LangBadge } from '../components/LangDropdown';
-import { IconArrowLeft, IconCheck, IconReset, IconX, IconUser, IconAward, IconCards, IconFlame, IconShield, IconChevron } from '../components/Icons';
+import { IconArrowLeft, IconCheck, IconReset, IconX, IconUser, IconAward, IconCards, IconFlame, IconShield, IconChevron, IconThumbUp, IconThumbDown, IconGift, IconCopy } from '../components/Icons';
+import { levelOf } from '../lib/xp';
 
 const ago = (iso?: string) => {
   if (!iso) return '—';
@@ -22,6 +23,7 @@ const DiscordLogo = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="
 export function AdminSection() {
   const [st, setSt] = useState<{ signedIn: boolean; who: string | null } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [tab, setTab] = useState<'users' | 'feedback'>('users');
   useEffect(() => { api().adminStatus().then(setSt); }, []);
   if (!st) return <div className="skeleton" style={{ height: 200, marginTop: 14 }} />;
   if (!st.signedIn) return <AdminLogin onDone={who => setSt({ signedIn: true, who })} />;
@@ -32,8 +34,15 @@ export function AdminSection() {
         <span className="admin-who"><IconShield size={15} /> Signed in as <b>{st.who}</b></span>
         <button className="btn sm ghost" onClick={signOut}>Sign out</button>
       </div>
+      {!selected && (
+        <div className="seg admin-tabs" role="tablist">
+          <button role="tab" className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')}>Users</button>
+          <button role="tab" className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>Lesson feedback</button>
+        </div>
+      )}
       {selected ? <AdminUser purchase={selected} onBack={() => setSelected(null)} onSignedOut={() => setSt({ signedIn: false, who: null })} />
-        : <AdminUsers onOpen={setSelected} onSignedOut={() => setSt({ signedIn: false, who: null })} />}
+        : tab === 'users' ? <AdminUsers onOpen={setSelected} onSignedOut={() => setSt({ signedIn: false, who: null })} />
+        : <AdminFeedback onSignedOut={() => setSt({ signedIn: false, who: null })} />}
     </div>
   );
 }
@@ -86,7 +95,7 @@ function AdminLogin({ onDone }: { onDone: (who: string) => void }) {
   );
 }
 
-type Row = { banned?: boolean; purchase: string; type: 'purchase' | 'gift'; email?: string; name?: string; giftName?: string; giftActive?: boolean; activated?: boolean; activatedAt?: string; lastSeen?: string; version?: string; done?: number; courses?: number; country?: string; synced?: boolean };
+type Row = { banned?: boolean; giftExpires?: string | null; purchase: string; type: 'purchase' | 'gift'; email?: string; name?: string; giftName?: string; giftActive?: boolean; activated?: boolean; activatedAt?: string; lastSeen?: string; version?: string; done?: number; courses?: number; country?: string; synced?: boolean };
 
 function AdminUsers({ onOpen, onSignedOut }: { onOpen: (id: string) => void; onSignedOut: () => void }) {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -120,6 +129,7 @@ function AdminUsers({ onOpen, onSignedOut }: { onOpen: (id: string) => void; onS
         <div><b>{gifts}</b><span>gift codes</span></div>
         <div><b>{lessons}</b><span>tasks completed</span></div>
       </div>
+      <NewGift onCreated={load} />
       <div className="row wrap" style={{ margin: '14px 0 10px' }}>
         <input className="input" style={{ flex: 1, minWidth: 200 }} placeholder="Search name, email or code" value={q} onChange={e => setQ(e.target.value)} />
         <button className="btn" onClick={() => { setRows(null); load(); }}><IconReset size={14} /> Refresh</button>
@@ -140,7 +150,7 @@ function AdminUsers({ onOpen, onSignedOut }: { onOpen: (id: string) => void; onS
                   <span className="admin-avatar">{initials(title)}</span>
                   <span className="admin-row-main">
                     <b>{title}</b>
-                    <span className="muted small">{u.type === 'gift' ? u.purchase.slice(5) : u.email || u.purchase.slice(0, 18) + '…'}</span>
+                    <span className="muted small">{u.type === 'gift' ? u.purchase.slice(5) : u.email || u.purchase.slice(0, 18) + '…'}{u.giftExpires ? ` · ${Date.parse(u.giftExpires) < Date.now() ? 'expired' : 'expires'} ${new Date(u.giftExpires).toLocaleDateString()}` : ''}</span>
                   </span>
                   {u.banned && <span className="chip development">Banned</span>}
                   <span className={`chip ${u.type === 'gift' ? (u.giftActive === false ? 'development' : 'early') : 'full'}`}>{u.type === 'gift' ? (u.giftActive === false ? 'Gift · off' : 'Gift') : 'Paid'}</span>
@@ -171,10 +181,10 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
   useEffect(() => { load(); }, [purchase]);
   useEffect(() => { setCourse(null); if (open) app.getCourse(open).then(setCourse).catch(() => {}); }, [open]);
   const p = d?.progress;
-  const act = async (action: string, confirmText?: string, why?: string) => {
+  const act = async (action: string, confirmText?: string, why?: string, days?: number) => {
     if (confirmText && !window.confirm(confirmText)) return;
     setBusy(action);
-    const r = await api().adminAction(purchase, action, why);
+    const r = await api().adminAction(purchase, action, why, days);
     if (r?.ok && action === 'ban') { setBanOpen(false); setReason(''); }
     setBusy(null);
     if (r?.ok) { app.toast({ title: 'Done', kind: 'success' }); load(); } else app.toast({ title: 'Couldn’t do that', body: r?.message });
@@ -208,6 +218,8 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
         <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
           {d.ban && <span className="chip development">Banned</span>}
           {isGift && <span className={`chip ${d.gift?.active === false ? 'development' : 'full'}`}>{d.gift?.active === false ? 'Switched off' : 'Gift active'}</span>}
+          {isGift && <span className={`chip ${d.gift?.expires && Date.parse(d.gift.expires) < Date.now() ? 'development' : ''}`}>{d.gift?.expires ? `${Date.parse(d.gift.expires) < Date.now() ? 'Expired' : 'Expires'} ${new Date(d.gift.expires).toLocaleDateString()}` : 'Never expires'}</span>}
+          {p?.xp !== undefined && <span className="chip early">Level {levelOf(p.xp).level} · {p.xp.toLocaleString()} XP</span>}
           <span className={`chip ${d.activated ? 'full' : ''}`}>{d.activated ? `Activated ${ago(d.activatedAt)}` : 'Not activated'}</span>
           {p?.server?.lastSeen && <span className="muted small">Last seen {ago(p.server.lastSeen)} · v{p.version}{p.server.country ? ` · ${p.server.country}` : ''}</span>}
         </div>
@@ -217,6 +229,8 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
         {isGift && (d.gift?.active === false
           ? <button className="btn" disabled={!!busy} onClick={() => act('gift_on')}><IconCheck size={14} /> Turn gift back on</button>
           : <button className="btn danger" disabled={!!busy} onClick={() => act('gift_off', 'Switch off this gift code? They’ll be locked out next time CODERA checks in (within a few hours).')}><IconX size={14} /> Revoke access</button>)}
+        {isGift && <button className="btn" disabled={!!busy} onClick={() => act('gift_extend', undefined, undefined, 30)}>+30 days</button>}
+        {isGift && d.gift?.expires && <button className="btn ghost" disabled={!!busy} onClick={() => act('gift_extend', 'Remove the expiry date? The code will work until you revoke it.', undefined, 0)}>Never expire</button>}
         {d.activated && <button className="btn" disabled={!!busy} onClick={() => act('reset_computer', 'Free this licence from its computer? It can then be activated on any computer (for example after a new PC). The current computer will lock at its next check-in.')}>Reset computer</button>}
         {d.moves && <button className="btn ghost" disabled={!!busy} onClick={() => act('reset_moves')}>Reset moves ({d.moves.count} used)</button>}
         <span className="spacer" />
@@ -322,5 +336,119 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
         </>
       )}
     </div>
+  );
+}
+
+/** Makes a new gift code on the server and shows it, ready to copy. */
+function NewGift({ onCreated }: { onCreated: () => void }) {
+  const app = useApp();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [days, setDays] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [made, setMade] = useState<{ code: string; expires?: string } | null>(null);
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const r = await api().adminGiftCreate(name.trim(), days);
+    setBusy(false);
+    if (r?.ok) { setMade({ code: r.code, expires: r.gift?.expires }); onCreated(); }
+    else app.toast({ title: 'Couldn’t create the code', body: r?.message });
+  };
+  const copy = (t: string) => { navigator.clipboard.writeText(t).then(() => app.toast({ title: 'Copied', kind: 'success' })); };
+  if (!open) return <button className="btn primary" style={{ marginTop: 14 }} onClick={() => { setOpen(true); setMade(null); setName(''); }}><IconGift size={15} /> New gift code</button>;
+  return (
+    <div className="admin-gift">
+      {made ? (
+        <>
+          <b>Gift code ready{name ? ` for ${name}` : ''}</b>
+          <div className="gift-code"><span className="mono">{made.code}</span><button className="btn sm" onClick={() => copy(made.code)}><IconCopy size={14} /> Copy</button></div>
+          <div className="muted small">{made.expires ? `Works until ${new Date(made.expires).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Works until you revoke it.'} They enter it on the verification screen instead of an order ID. It works on one computer.</div>
+          <div className="row"><button className="btn sm" onClick={() => { setMade(null); setName(''); }}>Make another</button><button className="btn sm ghost" onClick={() => setOpen(false)}>Done</button></div>
+        </>
+      ) : (
+        <form onSubmit={create} className="stack" style={{ gap: 10 }}>
+          <b>New gift code</b>
+          <label className="field"><span>Who it’s for</span><input className="input" autoFocus maxLength={60} placeholder="e.g. Sam (tester)" value={name} onChange={e => setName(e.target.value)} /></label>
+          <div className="field"><span>Lasts</span>
+            <div className="seg" role="group">{[[7, '7 days'], [30, '30 days'], [90, '90 days'], [0, 'Forever']].map(([d, l]) => <button type="button" key={d} className={days === d ? 'on' : ''} onClick={() => setDays(d as number)}>{l}</button>)}</div>
+          </div>
+          <div className="row"><button className="btn primary" type="submit" disabled={busy}>{busy ? <span className="spinner" /> : <IconGift size={14} />} Create code</button><button className="btn ghost" type="button" onClick={() => setOpen(false)}>Cancel</button></div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** Thumbs up / down per lesson, worst first, with what people wrote. */
+function AdminFeedback({ onSignedOut }: { onSignedOut: () => void }) {
+  const app = useApp();
+  const [rows, setRows] = useState<any[] | null>(null);
+  const [err, setErr] = useState<string>();
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<string | null>(null);
+  const [onlyBad, setOnlyBad] = useState(false);
+  useEffect(() => {
+    api().adminRatings().then(async r => {
+      if (r?.code === 'unauthorized') return onSignedOut();
+      if (!r?.ok) { setErr(r?.message || 'Couldn’t load feedback.'); return; }
+      setRows(r.lessons);
+      const t: Record<string, string> = {};
+      for (const cid of [...new Set<string>(r.lessons.map((l: any) => l.course))]) {
+        try { const c = await app.getCourse(cid); for (const m of c.modules) for (const l of m.lessons) t[`${cid}:${l.id}`] = l.title; } catch { /* course not available */ }
+      }
+      setTitles(t);
+    });
+  }, []);
+  if (err) return <div className="admin-err" style={{ marginTop: 14 }}>{err}</div>;
+  if (!rows) return <div className="skeleton" style={{ height: 220, marginTop: 14 }} />;
+  const sorted = [...rows].filter(l => !onlyBad || l.down > 0).sort((a, b) => (b.down - b.up) - (a.down - a.up) || b.down - a.down);
+  const up = rows.reduce((a, l) => a + l.up, 0), down = rows.reduce((a, l) => a + l.down, 0);
+  return (
+    <>
+      <div className="admin-tiles">
+        <div><b>{rows.length}</b><span>lessons rated</span></div>
+        <div><b>{up}</b><span>thumbs up</span></div>
+        <div><b>{down}</b><span>thumbs down</span></div>
+        <div><b>{rows.reduce((a, l) => a + l.comments.length, 0)}</b><span>comments</span></div>
+      </div>
+      <div className="row" style={{ margin: '12px 0' }}>
+        <button className={`pill-btn ${!onlyBad ? 'on' : ''}`} onClick={() => setOnlyBad(false)}>All rated lessons</button>
+        <button className={`pill-btn ${onlyBad ? 'on' : ''}`} onClick={() => setOnlyBad(true)}>Has thumbs down</button>
+      </div>
+      {sorted.length === 0 ? <div className="muted" style={{ padding: 20, textAlign: 'center' }}>No ratings yet. They appear when learners rate a lesson they’ve finished.</div> : (
+        <div className="stack" style={{ gap: 6 }}>
+          {sorted.map(l => {
+            const id = `${l.course}:${l.lesson}`;
+            const sum = app.catalog.courses.find(c => c.id === l.course);
+            const lang = sum ? app.language(sum.language) : undefined;
+            const total = l.up + l.down;
+            return (
+              <div key={id} className="admin-course">
+                <button className="admin-course-head" onClick={() => setOpen(open === id ? null : id)}>
+                  {lang && <LangBadge l={lang} sm />}
+                  <span style={{ flex: 1, minWidth: 0, textAlign: 'left' }}><b>{titles[id] ?? l.lesson}</b><div className="muted small">{sum?.title ?? l.course}{l.last ? ` · last rated ${ago(l.last)}` : ''}</div></span>
+                  <span className="rate-count up"><IconThumbUp size={14} /> {l.up}</span>
+                  <span className="rate-count down"><IconThumbDown size={14} /> {l.down}</span>
+                  <span className="rate-bar" title={`${Math.round((l.up / Math.max(1, total)) * 100)}% positive`}><i style={{ width: `${(l.up / Math.max(1, total)) * 100}%` }} /></span>
+                  {l.comments.length > 0 && <span className={`chev ${open === id ? 'open' : ''}`}><IconChevron size={16} /></span>}
+                </button>
+                {open === id && (
+                  <div className="admin-course-body">
+                    {l.comments.length === 0 ? <div className="muted small">No comments.</div> : l.comments.map((c: any, i: number) => (
+                      <div key={i} className="admin-comment">
+                        <span className={`rate-count ${c.r === 1 ? 'up' : 'down'}`}>{c.r === 1 ? <IconThumbUp size={13} /> : <IconThumbDown size={13} />}</span>
+                        <div style={{ flex: 1 }}><div>{c.c}</div><div className="muted small">{c.n || 'Someone'} · {ago(c.at)}</div></div>
+                      </div>
+                    ))}
+                    <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => app.go({ name: 'lesson', courseId: l.course, lessonId: l.lesson })}>Open this lesson</button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }

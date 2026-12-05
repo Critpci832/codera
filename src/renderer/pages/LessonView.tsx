@@ -9,6 +9,8 @@ import { api } from '../api';
 import { normalize } from '../lib/text';
 import { IconArrowLeft, IconArrowRight, IconBulb, IconCheck, IconTarget, IconX, IconFlask, IconPlay } from '../components/Icons';
 import { ExplainButton } from '../components/ExplainError';
+import { xpForKind } from '../lib/xp';
+import { RateLesson } from '../components/RateLesson';
 
 const KIND_LABEL: Record<string, string> = {
   lesson: 'Lesson', predict: 'Predict the output', debug: 'Debugging', complete: 'Code completion', challenge: 'Challenge',
@@ -89,7 +91,8 @@ function TopBar({ course, module, lesson, nav }: InnerProps) {
       <span className="lesson-top-progress" style={{ width: `${((nav.index + 1) / nav.total) * 100}%` }} aria-hidden />
       <button className="btn sm ghost" onClick={() => app.go({ name: 'course', courseId: course.id })} title="Back to course roadmap"><IconArrowLeft size={15} /> {course.title}</button>
       <div className="spacer" />
-      <span className="muted small">{nav.index + 1} / {nav.total}</span>
+      <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{nav.index + 1} / {nav.total}</span>
+      {done && <RateLesson courseId={course.id} lessonId={lesson.id} />}
       {done && <span className="chip full"><IconCheck size={12} /> Done</span>}
       <button className="btn sm ghost" disabled={!nav.prev} onClick={() => nav.prev && app.go({ name: 'lesson', courseId: course.id, lessonId: nav.prev.id })} aria-label="Previous lesson"><IconArrowLeft size={15} /></button>
       <button className="btn sm ghost" disabled={!nav.next} onClick={() => nav.next && app.go({ name: 'lesson', courseId: course.id, lessonId: nav.next.id })} aria-label="Next lesson"><IconArrowRight size={15} /></button>
@@ -301,7 +304,7 @@ function ExerciseLesson(p: InnerProps) {
             {(justPassed || (done && !(e.report && !e.report.passed))) && (
               <div className="success-banner" style={{ marginTop: 14 }}>
                 {justPassed ? <Celebrate /> : <span className="success-check"><IconCheck size={18} /></span>}
-                <div style={{ flex: 1 }}><b>{justPassed ? 'All checks passed — nicely done!' : 'You have completed this lesson.'}</b><div className="muted small">{justPassed ? 'Your solution is saved. You can keep experimenting or move on.' : 'Feel free to retry: edit your code and check again any time.'}</div></div>
+                <div style={{ flex: 1 }}><b>{justPassed ? 'All checks passed — nicely done!' : 'You have completed this lesson.'}</b>{justPassed && <span className="xp-gain">+{xpForKind(p.lesson.kind)} XP</span>}<div className="muted small">{justPassed ? 'Your solution is saved. You can keep experimenting or move on.' : 'Feel free to retry: edit your code and check again any time.'}</div></div>
                 <NextButton course={p.course} nav={p.nav} />
               </div>
             )}

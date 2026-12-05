@@ -51,6 +51,7 @@ export function merge(raw: any): AppState {
     achievements: raw?.achievements ?? {},
     playground: raw?.playground ?? {},
     certificates: raw?.certificates ?? {},
+    xp: typeof raw?.xp === 'number' ? raw.xp : undefined,
     review: { ...d.review, ...(raw?.review ?? {}), cards: raw?.review?.cards ?? {} },
     version: 1,
   };

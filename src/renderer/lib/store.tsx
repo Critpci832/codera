@@ -3,6 +3,7 @@ import { api } from '../api';
 import type { AppState, Catalog, Course, Language, LessonProgress } from '../../shared/types';
 import { ACHIEVEMENTS, newAchievements, setKindLookup, today } from './progress';
 import { issueCertificates } from './certificate';
+import { levelOf, totalXp } from './xp';
 
 export type Route =
   | { name: 'home' } | { name: 'catalog' } | { name: 'progress' } | { name: 'settings' }
@@ -29,6 +30,7 @@ interface Ctx {
   completeLesson: (courseId: string, lessonId: string, patch?: Partial<LessonProgress>) => void;
   toast: (t: Omit<Toast, 'id'>) => void;
   toasts: Toast[];
+  level: ReturnType<typeof levelOf>;
   runtimeRequest: { id: string; resolve: (ok: boolean) => void } | null;
   ensureRuntime: (runtimeId: string) => Promise<boolean>;
   closeRuntimeRequest: (ok: boolean) => void;
@@ -83,7 +85,7 @@ export function AppProvider({ initial, catalog, children }: { initial: AppState;
       const c = courses.current.get(cid);
       return c?.modules.flatMap(m => m.lessons).find(l => l.id === lid)?.kind;
     });
-    for (const id of Object.keys(initial.courses)) getCourse(id).catch(() => {});
+    Promise.all(Object.keys(initial.courses).map(id => getCourse(id).catch(() => {}))).then(() => setKindsReady(true));
     // Courses finished before certificates existed get theirs now.
     setState(s => {
       const next = issueCertificates(s, catalog).state;
@@ -93,6 +95,19 @@ export function AppProvider({ initial, catalog, children }: { initial: AppState;
   }, []);
 
   const update = useCallback((fn: (s: AppState) => AppState) => setState(s => fn(s)), []);
+
+  // XP needs every started course's lesson kinds, so it's only trusted once those have loaded.
+  const [kindsReady, setKindsReady] = useState(false);
+  const level = useMemo(() => levelOf(totalXp(state)), [state, kindsReady]);
+  const lastLevel = useRef<number | null>(null);
+  useEffect(() => {
+    if (!kindsReady) return;
+    if (lastLevel.current !== null && level.level > lastLevel.current) {
+      toast({ title: `Level up! You’re now level ${level.level}`, body: `${level.title} · ${level.xp.toLocaleString()} XP`, kind: 'achievement' });
+    }
+    lastLevel.current = level.level;
+  }, [level.level, kindsReady]);
+  useEffect(() => { if (kindsReady && state.xp !== level.xp) setState(s => ({ ...s, xp: level.xp })); }, [level.xp, kindsReady]);
 
   const go = useCallback((r: Route) => {
     setRoute(cur => { history.current.push(cur); if (history.current.length > 50) history.current.shift(); return r; });
@@ -159,8 +174,8 @@ export function AppProvider({ initial, catalog, children }: { initial: AppState;
     state, catalog, update, route, go, back, getCourse,
     language: (id) => catalog.languages.find(l => l.id === id),
     lessonProgress: (c, l) => state.courses[c]?.lessons[l],
-    patchLesson, completeLesson, toast, toasts, runtimeRequest, ensureRuntime, closeRuntimeRequest,
-  }), [state, catalog, update, route, go, back, getCourse, patchLesson, completeLesson, toast, toasts, runtimeRequest, ensureRuntime, closeRuntimeRequest]);
+    patchLesson, completeLesson, toast, toasts, runtimeRequest, ensureRuntime, closeRuntimeRequest, level,
+  }), [state, catalog, update, route, go, back, getCourse, patchLesson, completeLesson, toast, toasts, runtimeRequest, ensureRuntime, closeRuntimeRequest, level]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

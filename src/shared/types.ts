@@ -205,6 +205,8 @@ export interface LessonProgress {
   score?: number;
   prediction?: string;
   lastOpened?: string;
+  rating?: 1 | -1;        // the learner's thumbs up / down for this lesson
+  ratingComment?: string;
 }
 export interface CourseProgress {
   startedAt: string;
@@ -220,6 +222,7 @@ export interface Settings {
   autocomplete: boolean;
   reviewLength: number;     // questions per review session
   explainAuto: boolean;     // open "Explain my error" automatically after a failed run
+  discordPresence?: boolean; // show what you're learning on Discord (default on)
 }
 export interface Profile {
   onboarded: boolean;
@@ -240,6 +243,7 @@ export interface AppState {
   lastCourseId?: string;
   playground: Record<string, FileMap>;
   certificates: Record<string, Certificate>;  // courseId -> certificate
+  xp?: number;              // last worked-out XP total (for the admin dashboard; the app recalculates it)
   review: ReviewState;
 }
 

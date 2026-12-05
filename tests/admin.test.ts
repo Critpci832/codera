@@ -98,3 +98,38 @@ describe('bans', () => {
     expect(await post(e, '/v1/check', { purchase: a.purchase, device: DEV_A })).toMatchObject({ ok: true });
   });
 });
+
+describe('ratings and gift codes made by admins', () => {
+  it('stores one rating per user per lesson and aggregates them for admins', async () => {
+    const e: any = env();
+    await e.LICENSES.put('gift:CODERA-AB12-CD34', JSON.stringify({ name: 'GOAT', active: true }));
+    const a = await post(e, '/v1/activate', { query: 'CODERA-AB12-CD34', device: DEV_A });
+    expect(await post(e, '/v1/rate', { purchase: a.purchase, device: DEV_B, course: 'python', lesson: 'l1', rating: 1 })).toMatchObject({ code: 'in_use' });
+    expect(await post(e, '/v1/rate', { purchase: a.purchase, device: DEV_A, course: 'python', lesson: 'l1', rating: 1 })).toMatchObject({ ok: true });
+    expect(await post(e, '/v1/rate', { purchase: a.purchase, device: DEV_A, course: 'python', lesson: 'l1', rating: -1, comment: 'Confusing example', name: 'GOAT' })).toMatchObject({ ok: true });
+    expect(await post(e, '/v1/rate', { purchase: a.purchase, device: DEV_A, course: '../x', lesson: 'l1', rating: 1 })).toMatchObject({ code: 'bad_request' });
+    const { token } = await post(e, '/admin/login', { user: 'Felon', password: 'correct horse' });
+    const r = await post(e, '/admin/ratings', {}, token);
+    expect(r.lessons).toEqual([expect.objectContaining({ course: 'python', lesson: 'l1', up: 0, down: 1, comments: [expect.objectContaining({ c: 'Confusing example', n: 'GOAT' })] })]);
+    expect(await post(e, '/v1/rate', { purchase: a.purchase, device: DEV_A, course: 'python', lesson: 'l1', rating: 0 })).toMatchObject({ ok: true });
+    expect((await post(e, '/admin/ratings', {}, token)).lessons).toEqual([]);
+  });
+
+  it('creates gift codes that expire, and can extend them', async () => {
+    const e: any = env();
+    const { token } = await post(e, '/admin/login', { user: 'Felon', password: 'correct horse' });
+    expect(await post(e, '/admin/gift/create', { name: 'x', days: 5000 }, token)).toMatchObject({ ok: false });
+    const g = await post(e, '/admin/gift/create', { name: 'Sam', days: 7 }, token);
+    expect(g.code).toMatch(/^CODERA-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    const a = await post(e, '/v1/activate', { query: g.code, device: DEV_A });
+    expect(a).toMatchObject({ ok: true, email: 'Sam (gift)' });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 8 * 86400000);
+    const c = await post(e, '/v1/check', { purchase: a.purchase, device: DEV_A });
+    expect(c).toMatchObject({ ok: false, code: 'revoked' });
+    expect(c.message).toMatch(/expired on/);
+    expect(await post(e, '/admin/action', { purchase: a.purchase, action: 'gift_extend', days: 30 }, token)).toMatchObject({ ok: true });
+    expect(await post(e, '/v1/check', { purchase: a.purchase, device: DEV_A })).toMatchObject({ ok: true });
+    vi.restoreAllMocks();
+    expect(await post(e, '/admin/gift/create', { name: 'x' })).toMatchObject({ code: 'unauthorized' });
+  });
+});

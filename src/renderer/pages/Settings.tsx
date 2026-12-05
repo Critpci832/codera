@@ -122,6 +122,8 @@ function ProfileSection() {
         })}
       </div>
 
+      <DiscordRow />
+
       <div className="settings-callout" style={{ marginTop: 22 }}>
         <IconBulb size={18} />
         <div style={{ flex: 1 }}><b>Want a new recommendation?</b><div className="muted small">Answer the welcome questions again to get a course suggested for you.</div></div>
@@ -365,6 +367,22 @@ function AboutSection() {
         {SHORTCUTS.map(([keys, what]) => <div key={what}><span>{what}</span><span>{keys.map(k => <kbd key={k}>{k}</kbd>)}</span></div>)}
       </div>
       <div className="muted small" style={{ marginTop: 14 }}>Course content: <span className="mono">{info?.contentDir}</span></div>
+    </>
+  );
+}
+
+function DiscordRow() {
+  const app = useApp();
+  const [available, setAvailable] = useState<boolean | null>(null);
+  useEffect(() => { api().info().then((i: any) => setAvailable(!!i?.discord)); }, []);
+  if (!available) return null;
+  const on = app.state.settings.discordPresence !== false;
+  return (
+    <>
+      <h3 className="settings-sub">Discord</h3>
+      <Row title="Show what I’m learning on Discord" desc="Your Discord profile shows the language and lesson you’re on, while the Discord app is open on this computer.">
+        <Switch on={on} onChange={v => app.update(st => ({ ...st, settings: { ...st.settings, discordPresence: v } }))} label="Discord status" />
+      </Row>
     </>
   );
 }

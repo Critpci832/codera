@@ -56,7 +56,11 @@ export interface CoderaApi {
   adminLogout(): Promise<{ ok: boolean }>;
   adminUsers(): Promise<any>;
   adminUser(id: string): Promise<any>;
-  adminAction(id: string, action: string, reason?: string): Promise<any>;
+  adminAction(id: string, action: string, reason?: string, days?: number): Promise<any>;
+  adminGiftCreate(name: string, days: number): Promise<any>;
+  adminRatings(): Promise<any>;
+  setPresence(p: { enabled: boolean; details?: string; state?: string; smallImage?: string; smallText?: string }): void;
+  rateLesson(p: { course: string; lesson: string; rating: 1 | -1 | 0; comment?: string }): Promise<{ ok: boolean; message?: string }>;
   importState(): Promise<{ ok: boolean; state?: AppState; error?: string }>;
 }
 

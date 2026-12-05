@@ -51,7 +51,7 @@ export default {
       catch (e) { console.error(e); return json(fail('server_error', 'Something went wrong on the server.'), 500); }
     }
 
-    if (path !== '/v1/sync' && await rateLimited(env, ip)) {
+    if (path !== '/v1/sync' && path !== '/v1/rate' && await rateLimited(env, ip)) {
       return json(fail('rate_limited', 'Too many attempts. Please wait a minute and try again.'), 429);
     }
     const hex64 = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v) ? v : null;
@@ -61,6 +61,7 @@ export default {
 
     try {
       if (path === '/v1/sync') return json(await sync(env, String(body.purchase || ''), device, legacy, body.snapshot, request));
+      if (path === '/v1/rate') return json(await rate(env, String(body.purchase || ''), device, legacy, body));
       if (path === '/v1/activate') return json(await signed(env, await activate(env, String(body.query || '').trim(), device, legacy), device));
       if (path === '/v1/check') return json(await signed(env, await check(env, String(body.purchase || ''), device, legacy), device));
       if (path === '/v1/release') return json(await release(env, String(body.purchase || ''), device, legacy));
@@ -96,7 +97,7 @@ async function activate(env, query, device, legacy) {
   let sawRefund = false, sawInUse = false, sawRevoked = false;
   for (const id of sessions) {
     const p = await purchaseState(env, id);
-    if (!p.valid) { if (p.refunded) sawRefund = true; if (p.revoked && !p.missing) sawRevoked = true; continue; }
+    if (!p.valid) { if (p.expired) return expiredFail(env, p.expired); if (p.refunded) sawRefund = true; if (p.revoked && !p.missing) sawRevoked = true; continue; }
     const ban = await banOf(env, id);
     if (ban) return bannedFail(env, ban);
     if (!(await claim(env, id, device, legacy, p.email))) { sawInUse = true; continue; }
@@ -113,6 +114,7 @@ const validPurchase = id => id.startsWith('cs_') || /^gift_CODERA-[A-Z0-9]{4}-[A
 async function check(env, purchase, device, legacy) {
   if (!validPurchase(purchase)) return fail('bad_request', 'Invalid purchase.');
   const p = await purchaseState(env, purchase);
+  if (!p.valid && p.expired) return expiredFail(env, p.expired);
   if (!p.valid && p.revoked) return fail('revoked', 'This licence has been switched off.' + support(env));
   const ban = await banOf(env, purchase);
   if (ban) return bannedFail(env, ban);
@@ -137,6 +139,29 @@ async function release(env, purchase, device, legacy) {
   await env.LICENSES.put(`moves:${purchase}`, JSON.stringify({ count: moves.count + 1, last: new Date().toISOString() }));
   await env.LICENSES.delete(`bind:${purchase}`);
   return { ok: true, purchase, movesLeft: max - moves.count - 1 };
+}
+
+const expiredFail = (env, when) => fail('revoked', `This gift code expired on ${new Date(when).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.` + support(env));
+
+// ---------------------------------------------------------------- lesson ratings
+
+/** Thumbs up/down (and an optional comment) on a lesson, one per user per lesson. */
+async function rate(env, purchase, device, legacy, body) {
+  if (!validPurchase(purchase)) return fail('bad_request', 'Invalid purchase.');
+  const bound = await env.LICENSES.get(`bind:${purchase}`);
+  if (!bound || (bound !== device && bound !== legacy)) return inUse(env);
+  const course = String(body.course || ''), lesson = String(body.lesson || '');
+  if (!/^[a-z0-9_-]{1,40}$/i.test(course) || !/^[a-z0-9_.-]{1,80}$/i.test(lesson)) return fail('bad_request', 'Invalid lesson.');
+  const key = `rating:${course}:${lesson}:${purchase}`;
+  if (body.rating === 0) { await env.LICENSES.delete(key); return { ok: true }; }
+  const value = body.rating === 1 ? 1 : body.rating === -1 ? -1 : null;
+  if (value === null) return fail('bad_request', 'Invalid rating.');
+  const comment = String(body.comment || '').trim().slice(0, 500);
+  const name = String(body.name || '').trim().slice(0, 40);
+  const at = new Date().toISOString();
+  // Everything the dashboard needs fits in the key's metadata (KV allows 1 KB), so listing is one call.
+  await env.LICENSES.put(key, '1', { metadata: { r: value, c: comment.slice(0, 400), n: name, at } });
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------- bans
@@ -263,9 +288,42 @@ async function admin(env, request, path, body, ip) {
     for (const k of moves) get(k.name.slice(6)).moved = true;
     for (const k of bans) get(k.name.slice(4)).banned = true;
     const giftVals = await Promise.all(gifts.map(async k => [k.name.slice(5), JSON.parse((await env.LICENSES.get(k.name)) || '{}')]));
-    for (const [code, g] of giftVals) Object.assign(get(`gift_${code}`), { giftName: g.name, giftActive: g.active !== false });
+    for (const [code, g] of giftVals) Object.assign(get(`gift_${code}`), { giftName: g.name, giftActive: g.active !== false, giftExpires: g.expires || null, giftCreatedAt: g.created || null });
     const list = [...map.values()].sort((a, b) => String(b.lastSeen || b.activatedAt || '').localeCompare(String(a.lastSeen || a.activatedAt || '')));
     return json({ ok: true, users: list });
+  }
+
+  if (path === '/admin/gift/create') {
+    const name = String(body.name || '').trim().slice(0, 60) || 'Gift';
+    const days = Number(body.days || 0);
+    if (!(days === 0 || (Number.isInteger(days) && days >= 1 && days <= 3650))) return json(fail('bad_request', 'Choose how long the code lasts.'));
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code;
+    for (let i = 0; i < 5 && !code; i++) {
+      const b = crypto.getRandomValues(new Uint8Array(8));
+      const c = `CODERA-${[...b.slice(0, 4)].map(x => A[x % 32]).join('')}-${[...b.slice(4)].map(x => A[x % 32]).join('')}`;
+      if (!(await env.LICENSES.get(`gift:${c}`))) code = c;
+    }
+    if (!code) return json(fail('server_error', 'Couldn’t make a unique code. Try again.'));
+    const g = { name, active: true, created: new Date().toISOString(), by: session.who, ...(days ? { expires: new Date(Date.now() + days * 86400000).toISOString() } : {}) };
+    await env.LICENSES.put(`gift:${code}`, JSON.stringify(g));
+    return json({ ok: true, code, gift: g });
+  }
+
+  if (path === '/admin/ratings') {
+    const keys = await listAll(env, 'rating:');
+    const lessons = new Map();
+    for (const k of keys) {
+      const [, course, lesson, purchase] = k.name.split(':');
+      const id = `${course}:${lesson}`;
+      if (!lessons.has(id)) lessons.set(id, { course, lesson, up: 0, down: 0, comments: [] });
+      const L = lessons.get(id), m = k.metadata || {};
+      if (m.r === 1) L.up++; else if (m.r === -1) L.down++;
+      if (m.c) L.comments.push({ r: m.r, c: m.c, n: m.n || '', at: m.at, purchase });
+      L.last = !L.last || (m.at && m.at > L.last) ? m.at : L.last;
+    }
+    for (const L of lessons.values()) L.comments.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    return json({ ok: true, lessons: [...lessons.values()] });
   }
 
   const purchase = String(body.purchase || '');
@@ -281,6 +339,16 @@ async function admin(env, request, path, body, ip) {
 
   if (path === '/admin/action') {
     const action = String(body.action || '');
+    if (action === 'gift_extend') {
+      if (!purchase.startsWith('gift_')) return json(fail('bad_request', 'Not a gift code.'));
+      const days = Number(body.days || 30);
+      const k = `gift:${purchase.slice(5)}`;
+      const g = JSON.parse((await env.LICENSES.get(k)) || '{}');
+      if (days === 0) delete g.expires;
+      else g.expires = new Date(Math.max(Date.now(), Date.parse(g.expires || 0) || 0) + days * 86400000).toISOString();
+      await env.LICENSES.put(k, JSON.stringify(g));
+      return json({ ok: true, expires: g.expires || null });
+    }
     if (action === 'gift_off' || action === 'gift_on') {
       if (!purchase.startsWith('gift_')) return json(fail('bad_request', 'Not a gift code.'));
       const k = `gift:${purchase.slice(5)}`;
@@ -399,6 +467,7 @@ async function purchaseState(env, sessionId) {
     try { g = JSON.parse((await env.LICENSES.get(`gift:${sessionId.slice(5)}`)) || 'null'); } catch { /* bad entry = no licence */ }
     if (!g) return { valid: false, revoked: true, missing: true };   // deleted: switched off (a typo when activating)
     if (g.active === false) return { valid: false, revoked: true, email: g.name || '' };
+    if (g.expires && Date.now() > Date.parse(g.expires)) return { valid: false, revoked: true, expired: g.expires, email: g.name || '' };
     return { valid: true, email: g.name ? `${g.name} (gift)` : 'Gift licence' };
   }
   const s = await stripe(env, `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, { 'expand[]': 'line_items' }, true);

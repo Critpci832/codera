@@ -28,6 +28,7 @@ function routeKey(r: Route) { if (r.name === 'certificates') return `certs:${r.c
 function Shell() {
   const app = useApp();
   const r = app.route;
+  usePresence();
   const [collapsed, setCollapsed] = useState(false);
   const lessonOpen = r.name === 'lesson' || r.name === 'playground';
   useEffect(() => { setCollapsed(lessonOpen); }, [lessonOpen]);
@@ -57,6 +58,10 @@ function Shell() {
           return <button key={c.id} className={`nav-btn ${active ? 'active' : ''}`} onClick={() => app.go({ name: 'course', courseId: c.id })} title={c.title}><LangBadge l={l} sm /><span className="label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.name}</span></button>;
         })}
         <div className="side-foot">
+          <button className="level-chip" onClick={() => app.go({ name: 'progress' })} title={`Level ${app.level.level} · ${app.level.title} · ${app.level.into}/${app.level.need} XP to the next level`}>
+            <span className="level-num">{app.level.level}</span>
+            <span className="label level-info"><b>{app.level.title}</b><span className="level-bar"><i style={{ width: `${Math.round(app.level.pct * 100)}%` }} /></span><span className="level-xp">{app.level.xp.toLocaleString()} XP</span></span>
+          </button>
           <button className={`nav-btn ${r.name === 'settings' ? 'active' : ''}`} onClick={() => app.go({ name: 'settings' })} title="Settings"><IconSettings /><span className="label">Settings</span></button>
           <button className="nav-btn" onClick={() => setCollapsed(c => !c)} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-label="Toggle sidebar"><IconMenu /><span className="label">{collapsed ? 'Expand' : 'Collapse'}</span></button>
           <div className="side-version">CODERA v{appVersion}</div>
@@ -160,4 +165,37 @@ function UpdatedNotice({ from }: { from?: string }) {
     if (from) setTimeout(() => app.toast({ title: `Updated to CODERA v${appVersion}`, body: `Your progress, code and settings were kept (previous version: v${from}).`, kind: 'success' }), 600);
   }, []);
   return null;
+}
+
+/** Tells Discord what the learner is doing (Settings → Profile can turn this off). */
+function usePresence() {
+  const app = useApp();
+  const r = app.route;
+  const enabled = app.state.settings.discordPresence !== false;
+  useEffect(() => {
+    if (!enabled) { api().setPresence({ enabled: false }); return; }
+    let cancelled = false;
+    (async () => {
+      const lvl = `Level ${app.level.level} · ${app.level.title}`;
+      let details = 'Learning to code', state = lvl, smallImage: string | undefined, smallText: string | undefined;
+      const courseId = (r as any).courseId as string | undefined;
+      const sum = courseId ? app.catalog.courses.find(c => c.id === courseId) : undefined;
+      const lang = sum ? app.language(sum.language) : undefined;
+      if (lang) { smallImage = lang.id.replace(/[^a-z0-9_-]/g, ''); smallText = lang.name; }
+      if (r.name === 'lesson' && sum) {
+        details = `Learning ${lang?.name ?? sum.title}`;
+        const c = await app.getCourse(sum.id).catch(() => null);
+        const all = c?.modules.flatMap(m => m.lessons) ?? [];
+        const i = all.findIndex(l => l.id === (r as any).lessonId);
+        if (i >= 0) state = `${all[i].title} (${i + 1}/${all.length})`;
+      } else if (r.name === 'course' && sum) { details = `Learning ${lang?.name ?? sum.title}`; state = `Planning the next lesson · ${lvl}`; }
+      else if (r.name === 'playground') { details = 'Experimenting in the Playground'; }
+      else if (r.name === 'review') { details = 'Reviewing what they’ve learned'; }
+      else if (r.name === 'certificates') { details = `${Object.keys(app.state.certificates).length} certificate${Object.keys(app.state.certificates).length === 1 ? '' : 's'} earned`; }
+      else if (r.name === 'progress') { details = 'Checking their progress'; }
+      else if (r.name === 'catalog' || r.name === 'language') { details = 'Choosing a course'; }
+      if (!cancelled) api().setPresence({ enabled: true, details, state, smallImage, smallText });
+    })();
+    return () => { cancelled = true; };
+  }, [r, enabled, app.level.level]);
 }

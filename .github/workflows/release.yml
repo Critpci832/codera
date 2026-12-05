@@ -66,6 +66,7 @@ jobs:
         env:
           CODERA_MASTER_KEY: ${{ secrets.CODERA_MASTER_KEY }}
           CODERA_OBFUSCATE: '1'
+          CODERA_DISCORD_APP_ID: ${{ vars.CODERA_DISCORD_APP_ID }}
         run: npm run build
       - name: Prepare course content
         env:
