@@ -28,7 +28,8 @@ describe('XP and levels', () => {
 describe('Discord Rich Presence', () => {
   it('handshakes with the Discord app and sets the activity', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dipc-'));
-    const sock = path.join(dir, 'discord-ipc-0');
+    // Like the real Discord: a named pipe on Windows, a socket file elsewhere.
+    const sock = process.platform === 'win32' ? `\\\\?\\pipe\\codera-test-${process.pid}-${Date.now()}` : path.join(dir, 'discord-ipc-0');
     const frames: any[] = [];
     let ready!: () => void;
     const gotActivity = new Promise<void>(r => (ready = r));
