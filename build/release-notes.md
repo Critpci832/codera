@@ -1,3 +1,9 @@
+## CODERA 1.6.2
+
+- When your output is right except for spacing or capital letters, the check now tells you exactly that, and where.
+- Fixed: "All checks passed" could stay on screen after a later check failed.
+- Python "egg boxes" lesson: the "works when the number changes" check no longer blames spacing on hard-coded numbers.
+
 ## CODERA 1.6.1
 
 - Admins can ban an account with a reason; the person sees the reason when CODERA locks.

@@ -316,7 +316,9 @@ lessons:
             with contextlib.redirect_stdout(buf):
                 exec(changed, ns)
             out = buf.getvalue().strip()
-            assert out == "Full boxes: 16\nEggs left over: 4", f"With 100 eggs your program printed:\n{out}\nIt should calculate the answers from the variables rather than typing the numbers."
+            # Spacing is checked by the output check above; this one is only about using the variables.
+            squash = lambda t: "\n".join(" ".join(l.split()) for l in t.strip().splitlines())
+            assert squash(out) == "Full boxes: 16\nEggs left over: 4", f"With 100 eggs your program printed:\n{out}\nIt should calculate the answers from the variables rather than typing the numbers."
       hints:
         - "`eggs // box_size` gives the number of full boxes; `eggs % box_size` gives the remainder."
         - "Store each result in a variable, then print with an f-string: `print(f\"Full boxes: {full}\")`."

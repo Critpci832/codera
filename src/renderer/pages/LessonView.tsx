@@ -277,7 +277,7 @@ function ExerciseLesson(p: InnerProps) {
     if (ok) {
       app.completeLesson(p.course.id, p.lesson.id, { files: e.files });
       setJustPassed(true);
-    }
+    } else setJustPassed(false);   // a later failing check must not keep showing "All checks passed"
   };
   useEffect(() => {
     const h = (ev: KeyboardEvent) => { if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key === 'Enter') { ev.preventDefault(); doCheck(); } };
@@ -298,7 +298,7 @@ function ExerciseLesson(p: InnerProps) {
               <button className="btn ok" onClick={doCheck} disabled={e.checking}>{e.checking ? <span className="spinner" /> : <IconCheck size={15} />} {e.checking ? 'Checking…' : 'Check my code'} <kbd>Ctrl+⇧+↵</kbd></button>
               {mode === 'example' && <button className="btn sm ghost" onClick={() => setMode('exercise')}>Back to the exercise code</button>}
             </div>
-            {(justPassed || done) && (
+            {(justPassed || (done && !(e.report && !e.report.passed))) && (
               <div className="success-banner" style={{ marginTop: 14 }}>
                 {justPassed ? <Celebrate /> : <span className="success-check"><IconCheck size={18} /></span>}
                 <div style={{ flex: 1 }}><b>{justPassed ? 'All checks passed — nicely done!' : 'You have completed this lesson.'}</b><div className="muted small">{justPassed ? 'Your solution is saved. You can keep experimenting or move on.' : 'Feel free to retry: edit your code and check again any time.'}</div></div>

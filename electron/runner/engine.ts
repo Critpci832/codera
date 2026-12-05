@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runProcess, baseEnv, makeWorkspace, removeWorkspace, Handle } from './process';
-import { explainError } from './errors';
+import { explainError, outputMismatchMessage } from './errors';
 import { compileTypeScript } from './tsc';
 import { isToolchainLanguage, startToolchainRun, runToolchainChecks, ToolMissingError } from './toolchain';
 import type { Check, CheckReport, CheckResult, FileMap, RunExit } from '../../src/shared/types';
@@ -217,7 +217,7 @@ function interpret(language: string, check: Check, r: Awaited<Handle['promise']>
     const passed = compareOutput(actual, check);
     return passed ? { name, passed } : {
       name, passed, expected: normalizeOutput(check.expect), actual: normalizeOutput(actual),
-      message: check.stdin ? `With input ${JSON.stringify(check.stdin.trim().split('\n'))}, the output didn't match.` : "The output didn't match what was expected.",
+      message: outputMismatchMessage(normalizeOutput(check.expect), normalizeOutput(actual), check.stdin, language),
     };
   }
   const t = data.test || { passed: false, message: 'The check did not run.' };

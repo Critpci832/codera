@@ -9,6 +9,8 @@ import { execSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { runProcess, baseEnv, makeWorkspace, sanitizeRelPath } from '../electron/runner/process';
 import { runChecks, startRun, type EngineConfig } from '../electron/runner/engine';
+import { outputMismatchMessage } from '../electron/runner/errors';
+import { loadCourse } from '../electron/content';
 import { explainError } from '../electron/runner/errors';
 import { RuntimeManager, type Fetcher, type RuntimeDef } from '../electron/runtimes/manager';
 import { runSqlChecks } from '../src/shared/sqlcheck';
@@ -251,5 +253,28 @@ describe.skipIf(process.platform === 'win32')('runtime manager', () => {
     await expect(m.install('python')).rejects.toThrow(/404/);
     s.close();
     expect(n).toBe(1);
+  });
+});
+
+describe('output mismatch hints', () => {
+  it('explains a spacing-only difference (the egg boxes lesson, with an extra space)', async () => {
+    const course = loadCourse('content', 'python');
+    const lesson = course.modules.flatMap(m => m.lessons).find(l => (l.exercise?.checks ?? []).some(c => c.name === 'Correct output for 53 eggs'))!;
+    const code = 'eggs = 53\nbox_size = 6\n\nboxes = eggs // box_size\nremaining = eggs % box_size\n\nprint("Full boxes: ", boxes)\nprint("Eggs left over: ", remaining)\n';
+    const r = await runChecks(cfg, 'python', { 'main.py': code }, undefined, lesson.exercise!.checks);
+    expect(r.passed).toBe(false);
+    const [out, vars] = r.results;
+    expect(out.passed).toBe(false);
+    expect(out.message).toMatch(/except for the spacing/);
+    expect(out.message).toMatch(/two spaces in a row/);
+    expect(out.message).toMatch(/print\(\) already puts a space/);
+    expect(vars.passed).toBe(true);   // the variables ARE used correctly
+    const fixed = code.replace('"Full boxes: ", boxes', '"Full boxes:", boxes').replace('"Eggs left over: ", remaining', '"Eggs left over:", remaining');
+    expect((await runChecks(cfg, 'python', { 'main.py': fixed }, undefined, lesson.exercise!.checks)).passed).toBe(true);
+  });
+  it('keeps the plain message for real differences, and spots case-only ones', () => {
+    expect(outputMismatchMessage('Hello', 'Goodbye', undefined, 'python')).toBe("The output didn't match what was expected.");
+    expect(outputMismatchMessage('Hello World', 'hello world', undefined, 'java')).toMatch(/capital letters/);
+    expect(outputMismatchMessage('a: 1', 'a:  1', '5', 'c')).toMatch(/^So close! With input \["5"\], your output/);
   });
 });

@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runProcess, baseEnv, makeWorkspace, removeWorkspace, type Handle } from './process';
-import { explainToolchainError } from './errors';
+import { explainToolchainError, outputMismatchMessage } from './errors';
 import type { Check, CheckReport, CheckResult, FileMap, RunExit, ToolchainLanguage } from '../../src/shared/types';
 
 export const TOOLCHAIN_LANGUAGES: ToolchainLanguage[] = ['c', 'cpp', 'csharp', 'dart', 'go', 'java', 'kotlin', 'lua', 'php', 'powershell', 'r', 'ruby', 'rust'];
@@ -379,7 +379,7 @@ export async function runToolchainChecks(cfg: ToolchainConfig, language: Toolcha
           const passed = compareOutput(actual, ch);
           outputRes.set(i, passed ? { name: ch.name, passed } : {
             name: ch.name, passed, expected: normalize(ch.expect), actual: normalize(actual),
-            message: ch.stdin ? `With input ${JSON.stringify(ch.stdin.trim().split('\n'))}, the output didn't match.` : "The output didn't match what was expected.",
+            message: outputMismatchMessage(normalize(ch.expect), normalize(actual), ch.stdin, language),
           });
         }
       }

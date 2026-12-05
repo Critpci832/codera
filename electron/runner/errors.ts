@@ -189,3 +189,31 @@ export function explainToolchainError(language: string, text: string, compile: b
   }
   return fe;
 }
+
+/**
+ * The message for an output check that didn't match. When the only difference is spacing or
+ * capital letters, it says so (and where), instead of a plain "didn't match".
+ */
+export function outputMismatchMessage(expected: string, actual: string, stdin: string | undefined, language: string): string {
+  const given = stdin ? `With input ${JSON.stringify(stdin.trim().split('\n'))}, ` : '';
+  const prefix = given ? `${given}the` : 'The';
+  const yours = given ? `${given}your` : 'Your';
+  const lines = (s: string) => s.replace(/\r\n/g, '\n').trim().split('\n');
+  const squash = (s: string) => lines(s).map(l => l.trim().replace(/\s+/g, ' ')).join('\n');
+  const e = lines(expected), a = lines(actual);
+  if (squash(expected) === squash(actual)) {
+    const i = a.findIndex((l, k) => l !== (e[k] ?? ''));
+    const line = a[i] ?? '';
+    let where = i >= 0 ? ` Look at line ${i + 1} of your output` : '';
+    if (/\S {2,}\S/.test(line) && !/\S {2,}\S/.test(e[i] ?? '')) where += `: it has two spaces in a row ("${line.trim()}")`;
+    else if (/^\s/.test(line) !== /^\s/.test(e[i] ?? '')) where += ': the spaces at the start are different';
+    let tip = '';
+    if (language === 'python' && /\S {2,}\S/.test(line)) tip = ' Tip: print() already puts a space between the things you give it, so "Full boxes:", 8 prints "Full boxes: 8". Don’t end the text with a space as well, or use an f-string.';
+    else if (/\S {2,}\S/.test(line)) tip = ' Check for an extra space at the end of a piece of text you join to a value.';
+    return `So close! ${yours} output is right except for the spacing.${where}.${tip}`;
+  }
+  if (squash(expected).toLowerCase() === squash(actual).toLowerCase()) {
+    return `So close! ${yours} output is right except for capital letters. Output has to match exactly, including upper and lower case.`;
+  }
+  return `${prefix} output didn't match${stdin ? '' : ' what was expected'}.`;
+}
