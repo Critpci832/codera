@@ -77,3 +77,24 @@ describe('admin', () => {
     }
   });
 });
+
+describe('bans', () => {
+  it('bans a paid or gift user with a reason they see, and can be lifted', async () => {
+    const e: any = env();
+    await e.LICENSES.put('gift:CODERA-AB12-CD34', JSON.stringify({ name: 'GOAT', active: true }));
+    const a = await post(e, '/v1/activate', { query: 'CODERA-AB12-CD34', device: DEV_A });
+    expect(a.ok).toBe(true);
+    const { token } = await post(e, '/admin/login', { user: 'Felon', password: 'correct horse' });
+    expect(await post(e, '/admin/action', { purchase: a.purchase, action: 'ban', reason: '  ' }, token)).toMatchObject({ ok: false });
+    expect(await post(e, '/admin/action', { purchase: a.purchase, action: 'ban', reason: 'Sharing your licence' }, token)).toMatchObject({ ok: true });
+    const c = await post(e, '/v1/check', { purchase: a.purchase, device: DEV_A });
+    expect(c).toMatchObject({ ok: false, code: 'banned' });
+    expect(c.message).toContain('Reason: Sharing your licence');
+    expect(await post(e, '/v1/activate', { query: 'CODERA-AB12-CD34', device: DEV_A })).toMatchObject({ ok: false, code: 'banned' });
+    const list = await post(e, '/admin/users', {}, token);
+    expect(list.users[0].banned).toBe(true);
+    expect((await post(e, '/admin/user', { purchase: a.purchase }, token)).ban).toMatchObject({ reason: 'Sharing your licence', by: 'password:Felon' });
+    expect(await post(e, '/admin/action', { purchase: a.purchase, action: 'unban' }, token)).toMatchObject({ ok: true });
+    expect(await post(e, '/v1/check', { purchase: a.purchase, device: DEV_A })).toMatchObject({ ok: true });
+  });
+});

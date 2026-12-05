@@ -86,7 +86,7 @@ function AdminLogin({ onDone }: { onDone: (who: string) => void }) {
   );
 }
 
-type Row = { purchase: string; type: 'purchase' | 'gift'; email?: string; name?: string; giftName?: string; giftActive?: boolean; activated?: boolean; activatedAt?: string; lastSeen?: string; version?: string; done?: number; courses?: number; country?: string; synced?: boolean };
+type Row = { banned?: boolean; purchase: string; type: 'purchase' | 'gift'; email?: string; name?: string; giftName?: string; giftActive?: boolean; activated?: boolean; activatedAt?: string; lastSeen?: string; version?: string; done?: number; courses?: number; country?: string; synced?: boolean };
 
 function AdminUsers({ onOpen, onSignedOut }: { onOpen: (id: string) => void; onSignedOut: () => void }) {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -134,7 +134,7 @@ function AdminUsers({ onOpen, onSignedOut }: { onOpen: (id: string) => void; onS
           <div className="admin-list">
             {shown.map(u => {
               const title = u.name || u.giftName || u.email || u.purchase;
-              const off = u.type === 'gift' && u.giftActive === false;
+              const off = (u.type === 'gift' && u.giftActive === false) || !!u.banned;
               return (
                 <button key={u.purchase} className={`admin-row ${off ? 'off' : ''}`} onClick={() => onOpen(u.purchase)}>
                   <span className="admin-avatar">{initials(title)}</span>
@@ -142,7 +142,8 @@ function AdminUsers({ onOpen, onSignedOut }: { onOpen: (id: string) => void; onS
                     <b>{title}</b>
                     <span className="muted small">{u.type === 'gift' ? u.purchase.slice(5) : u.email || u.purchase.slice(0, 18) + '…'}</span>
                   </span>
-                  <span className={`chip ${u.type === 'gift' ? (off ? 'development' : 'early') : 'full'}`}>{u.type === 'gift' ? (off ? 'Gift · off' : 'Gift') : 'Paid'}</span>
+                  {u.banned && <span className="chip development">Banned</span>}
+                  <span className={`chip ${u.type === 'gift' ? (u.giftActive === false ? 'development' : 'early') : 'full'}`}>{u.type === 'gift' ? (u.giftActive === false ? 'Gift · off' : 'Gift') : 'Paid'}</span>
                   <span className="admin-row-stat"><b>{u.done ?? 0}</b><span>tasks</span></span>
                   <span className="admin-row-stat"><b>{u.lastSeen ? ago(u.lastSeen) : u.activated ? 'activated' : 'not used'}</b><span>{u.lastSeen ? `v${u.version || '?'}${u.country ? ' · ' + u.country : ''}` : u.activatedAt ? ago(u.activatedAt) : ''}</span></span>
                 </button>
@@ -160,6 +161,8 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [course, setCourse] = useState<Course | null>(null);
+  const [banOpen, setBanOpen] = useState(false);
+  const [reason, setReason] = useState('');
   const load = async () => {
     const r = await api().adminUser(purchase);
     if (r?.code === 'unauthorized') return onSignedOut();
@@ -168,10 +171,11 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
   useEffect(() => { load(); }, [purchase]);
   useEffect(() => { setCourse(null); if (open) app.getCourse(open).then(setCourse).catch(() => {}); }, [open]);
   const p = d?.progress;
-  const act = async (action: string, confirmText?: string) => {
+  const act = async (action: string, confirmText?: string, why?: string) => {
     if (confirmText && !window.confirm(confirmText)) return;
     setBusy(action);
-    const r = await api().adminAction(purchase, action);
+    const r = await api().adminAction(purchase, action, why);
+    if (r?.ok && action === 'ban') { setBanOpen(false); setReason(''); }
     setBusy(null);
     if (r?.ok) { app.toast({ title: 'Done', kind: 'success' }); load(); } else app.toast({ title: 'Couldn’t do that', body: r?.message });
   };
@@ -202,6 +206,7 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
           <div className="mono small muted" style={{ marginTop: 4, wordBreak: 'break-all' }}>{isGift ? purchase.slice(5) : purchase}</div>
         </div>
         <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
+          {d.ban && <span className="chip development">Banned</span>}
           {isGift && <span className={`chip ${d.gift?.active === false ? 'development' : 'full'}`}>{d.gift?.active === false ? 'Switched off' : 'Gift active'}</span>}
           <span className={`chip ${d.activated ? 'full' : ''}`}>{d.activated ? `Activated ${ago(d.activatedAt)}` : 'Not activated'}</span>
           {p?.server?.lastSeen && <span className="muted small">Last seen {ago(p.server.lastSeen)} · v{p.version}{p.server.country ? ` · ${p.server.country}` : ''}</span>}
@@ -214,7 +219,33 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
           : <button className="btn danger" disabled={!!busy} onClick={() => act('gift_off', 'Switch off this gift code? They’ll be locked out next time CODERA checks in (within a few hours).')}><IconX size={14} /> Revoke access</button>)}
         {d.activated && <button className="btn" disabled={!!busy} onClick={() => act('reset_computer', 'Free this licence from its computer? It can then be activated on any computer (for example after a new PC). The current computer will lock at its next check-in.')}>Reset computer</button>}
         {d.moves && <button className="btn ghost" disabled={!!busy} onClick={() => act('reset_moves')}>Reset moves ({d.moves.count} used)</button>}
+        <span className="spacer" />
+        {d.ban ? <button className="btn" disabled={!!busy} onClick={() => act('unban', 'Lift this ban? They can use CODERA again straight away.')}><IconCheck size={14} /> Lift ban</button>
+          : !banOpen && <button className="btn danger" disabled={!!busy} onClick={() => setBanOpen(true)}>Ban…</button>}
       </div>
+
+      {d.ban && (
+        <div className="admin-ban-note">
+          <b>Banned {ago(d.ban.at)}{d.ban.by ? ` by ${d.ban.by.replace(/^\w+:/, '')}` : ''}</b>
+          <div>They see: “Your CODERA access has been suspended. Reason: {d.ban.reason}”</div>
+        </div>
+      )}
+
+      {banOpen && (
+        <form className="admin-ban" onSubmit={e => { e.preventDefault(); if (reason.trim()) act('ban', undefined, reason.trim()); }}>
+          <b>Ban {title}</b>
+          <label className="field">
+            <span>Reason (they’ll see this)</span>
+            <textarea className="input" rows={3} maxLength={300} autoFocus value={reason} placeholder="e.g. Sharing your licence with other people" onChange={e => setReason(e.target.value)} />
+          </label>
+          <div className="muted small">Locks them out within a few hours (straight away when they next open CODERA). {isGift ? '' : 'This is a paid purchase: consider refunding it in Stripe, since banning doesn’t give their money back.'}</div>
+          <div className="row">
+            <button className="btn danger solid" type="submit" disabled={!reason.trim() || !!busy}>{busy === 'ban' ? <span className="spinner" /> : null} Ban</button>
+            <button className="btn ghost" type="button" onClick={() => { setBanOpen(false); setReason(''); }}>Cancel</button>
+            <span className="muted small" style={{ marginLeft: 'auto' }}>{reason.length}/300</span>
+          </div>
+        </form>
+      )}
 
       {!p ? (
         <div className="settings-callout" style={{ marginTop: 14 }}><IconUser size={18} /><div><b>No progress received yet</b><div className="muted small">Progress appears once they open CODERA 1.6.0 or later while online.</div></div></div>

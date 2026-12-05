@@ -19,7 +19,7 @@ const overridable = !app.isPackaged || (typeof __CODERA_TEST_BUILD__ === 'boolea
 export const LICENSE_SERVER = ((overridable && process.env.CODERA_LICENSE_SERVER) || DEFAULT_SERVER).replace(/\/$/, '');
 export const BUY_URL = 'https://buy.stripe.com/5kQ5kEcb24c6cuy7lZe3e0i';
 
-export type LicenseCode = 'not_found' | 'refunded' | 'revoked' | 'in_use' | 'move_limit' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network' | 'offline_too_long';
+export type LicenseCode = 'not_found' | 'refunded' | 'revoked' | 'banned' | 'in_use' | 'move_limit' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network' | 'offline_too_long';
 
 /** How long CODERA keeps working without reaching the licence server (gift licences: 3 days). */
 export const OFFLINE_GRACE_DAYS = 30;
@@ -76,7 +76,7 @@ export class LicenseManager {
       this.save({ ...s, device, hw: device === this.device && this.hw, email: res.email || s.email, contentKey: res.contentKey || s.contentKey, checkedAt: new Date().toISOString() });
       return this.withKey({ licensed: true, email: this.stored!.email });
     }
-    if (res.code === 'refunded' || res.code === 'revoked' || res.code === 'in_use' || res.code === 'not_found') {
+    if (res.code === 'refunded' || res.code === 'revoked' || res.code === 'banned' || res.code === 'in_use' || res.code === 'not_found') {
       this.clear();
       return { licensed: false, revoked: { code: res.code, message: res.message || 'Your licence is no longer valid.' } };
     }
@@ -144,7 +144,7 @@ export class LicenseManager {
     if (!this.mine(s)) return false;
     const res = await this.post('/v1/check', { purchase: s.purchase, device: s.device === this.legacy ? this.legacy : this.device, legacy: this.legacy }, 10000);
     if (res.ok) { this.save({ ...s, email: res.email || s.email, contentKey: res.contentKey || s.contentKey, checkedAt: new Date().toISOString() }); return false; }
-    if (res.code === 'refunded' || res.code === 'revoked' || res.code === 'in_use' || res.code === 'not_found') {
+    if (res.code === 'refunded' || res.code === 'revoked' || res.code === 'banned' || res.code === 'in_use' || res.code === 'not_found') {
       // Remember why, so the verification screen can say so after the app restarts.
       try { fs.writeFileSync(this.file + '.reason', JSON.stringify({ code: res.code, message: res.message })); } catch { /* ignore */ }
       this.clear();

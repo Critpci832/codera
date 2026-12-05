@@ -1,3 +1,7 @@
+## CODERA 1.6.1
+
+- Admins can ban an account with a reason; the person sees the reason when CODERA locks.
+
 ## CODERA 1.6.0
 
 - New Admin tab in Settings for the CODERA team: sign in with a username and password or with Discord to see users and their progress.

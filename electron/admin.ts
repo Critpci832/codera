@@ -47,7 +47,7 @@ export const admin = {
   async logout() { if (token) await call('/admin/logout'); token = null; who = null; return { ok: true }; },
   users: () => call('/admin/users'),
   user: (purchase: string) => call('/admin/user', { purchase }),
-  action: (purchase: string, action: string) => call('/admin/action', { purchase, action }),
+  action: (purchase: string, action: string, reason?: string) => call('/admin/action', { purchase, action, reason }),
 };
 
 /** The progress summary that is shared: what was completed and when, never the code someone wrote. */

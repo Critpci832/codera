@@ -12,6 +12,7 @@ const DENY: Record<string, string> = {
   not_found: 'No paid order matches that order ID or email.',
   refunded: 'This order was refunded, so it can no longer unlock CODERA.',
   revoked: 'This licence has been switched off.',
+  banned: 'Your CODERA access has been suspended.',
   in_use: 'This purchase is already activated on another computer. Each purchase works on one computer.',
   move_limit: 'This purchase can’t be moved to another computer right now.',
   offline_too_long: 'CODERA needs to check your licence online. Connect to the internet and verify again.',
@@ -30,7 +31,7 @@ export function VerifyScreen({ initial, onGranted }: { initial: LicenseStatus; o
   const [phase, setPhase] = useState<Phase>('form');
   const [steps, setSteps] = useState<Step[]>([]);
   const [denial, setDenial] = useState<{ title: string; body: string } | null>(
-    initial.revoked ? { title: initial.revoked.code === 'offline_too_long' ? 'Time to check in' : 'Licence no longer valid', body: initial.revoked.message || DENY[initial.revoked.code] } : null,
+    initial.revoked ? { title: initial.revoked.code === 'offline_too_long' ? 'Time to check in' : initial.revoked.code === 'banned' ? 'Access suspended' : 'Licence no longer valid', body: initial.revoked.message || DENY[initial.revoked.code] } : null,
   );
   const [email, setEmail] = useState<string>();
   const [leaving, setLeaving] = useState(false);
@@ -76,7 +77,7 @@ export function VerifyScreen({ initial, onGranted }: { initial: LicenseStatus; o
       settle('bad');
     }
     await wait(300);
-    setDenial({ title: res.code === 'network' ? 'Connection failed' : 'Access denied', body: res.message || DENY[res.code || 'not_found'] });
+    setDenial({ title: res.code === 'network' ? 'Connection failed' : res.code === 'banned' ? 'Access suspended' : 'Access denied', body: res.message || DENY[res.code || 'not_found'] });
     setPhase('denied');
   }
 

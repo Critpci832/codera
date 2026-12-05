@@ -26,7 +26,7 @@
 // launch and every few hours while open. Gift licences work offline for 3 days at most.
 //
 // Responses: { ok: true, purchase, email, device, issued, contentKey?, sig? } or { ok: false, code, message }
-// codes: not_found | refunded | revoked | in_use | move_limit | bad_request | rate_limited | stripe_error
+// codes: not_found | refunded | revoked | banned | in_use | move_limit | bad_request | rate_limited | stripe_error
 
 const STRIPE_VERSION = '2024-06-20';
 const RATE_LIMIT_PER_MINUTE = 10;
@@ -97,6 +97,8 @@ async function activate(env, query, device, legacy) {
   for (const id of sessions) {
     const p = await purchaseState(env, id);
     if (!p.valid) { if (p.refunded) sawRefund = true; if (p.revoked && !p.missing) sawRevoked = true; continue; }
+    const ban = await banOf(env, id);
+    if (ban) return bannedFail(env, ban);
     if (!(await claim(env, id, device, legacy, p.email))) { sawInUse = true; continue; }
     return { ok: true, purchase: id, email: p.email };
   }
@@ -112,6 +114,8 @@ async function check(env, purchase, device, legacy) {
   if (!validPurchase(purchase)) return fail('bad_request', 'Invalid purchase.');
   const p = await purchaseState(env, purchase);
   if (!p.valid && p.revoked) return fail('revoked', 'This licence has been switched off.' + support(env));
+  const ban = await banOf(env, purchase);
+  if (ban) return bannedFail(env, ban);
   if (!p.valid) return p.refunded ? fail('refunded', 'This order was refunded.') : fail('not_found', 'This purchase is no longer valid.');
   if (!(await claim(env, purchase, device, legacy, p.email))) return inUse(env);
   return { ok: true, purchase, email: p.email };
@@ -134,6 +138,14 @@ async function release(env, purchase, device, legacy) {
   await env.LICENSES.delete(`bind:${purchase}`);
   return { ok: true, purchase, movesLeft: max - moves.count - 1 };
 }
+
+// ---------------------------------------------------------------- bans
+
+/** A ban (set from the admin dashboard) locks a purchase or gift code and tells the person why. */
+async function banOf(env, purchase) {
+  try { return JSON.parse((await env.LICENSES.get(`ban:${purchase}`)) || 'null'); } catch { return null; }
+}
+const bannedFail = (env, ban) => fail('banned', `Your CODERA access has been suspended. Reason: ${ban.reason}${/[.!?]$/.test(ban.reason) ? '' : '.'}` + support(env));
 
 // ---------------------------------------------------------------- progress sync
 
@@ -243,12 +255,13 @@ async function admin(env, request, path, body, ip) {
   }
 
   if (path === '/admin/users') {
-    const [binds, users, gifts, moves] = await Promise.all(['bind:', 'user:', 'gift:', 'moves:'].map(p => listAll(env, p)));
+    const [binds, users, gifts, moves, bans] = await Promise.all(['bind:', 'user:', 'gift:', 'moves:', 'ban:'].map(p => listAll(env, p)));
     const map = new Map();
     const get = id => { if (!map.has(id)) map.set(id, { purchase: id, type: id.startsWith('gift_') ? 'gift' : 'purchase' }); return map.get(id); };
     for (const k of binds) Object.assign(get(k.name.slice(5)), { activated: true, activatedAt: k.metadata?.at, email: k.metadata?.email });
     for (const k of users) Object.assign(get(k.name.slice(5)), { ...k.metadata, synced: true });
     for (const k of moves) get(k.name.slice(6)).moved = true;
+    for (const k of bans) get(k.name.slice(4)).banned = true;
     const giftVals = await Promise.all(gifts.map(async k => [k.name.slice(5), JSON.parse((await env.LICENSES.get(k.name)) || '{}')]));
     for (const [code, g] of giftVals) Object.assign(get(`gift_${code}`), { giftName: g.name, giftActive: g.active !== false });
     const list = [...map.values()].sort((a, b) => String(b.lastSeen || b.activatedAt || '').localeCompare(String(a.lastSeen || a.activatedAt || '')));
@@ -259,11 +272,11 @@ async function admin(env, request, path, body, ip) {
   if (!validPurchase(purchase)) return json(fail('bad_request', 'Invalid user.'));
 
   if (path === '/admin/user') {
-    const [bind, user, mv] = await Promise.all([
-      env.LICENSES.getWithMetadata(`bind:${purchase}`), env.LICENSES.get(`user:${purchase}`), env.LICENSES.get(`moves:${purchase}`),
+    const [bind, user, mv, ban] = await Promise.all([
+      env.LICENSES.getWithMetadata(`bind:${purchase}`), env.LICENSES.get(`user:${purchase}`), env.LICENSES.get(`moves:${purchase}`), banOf(env, purchase),
     ]);
     const gift = purchase.startsWith('gift_') ? JSON.parse((await env.LICENSES.get(`gift:${purchase.slice(5)}`)) || 'null') : null;
-    return json({ ok: true, purchase, activated: !!bind?.value, activatedAt: bind?.metadata?.at, email: bind?.metadata?.email, moves: JSON.parse(mv || 'null'), gift, progress: JSON.parse(user || 'null') });
+    return json({ ok: true, purchase, ban, activated: !!bind?.value, activatedAt: bind?.metadata?.at, email: bind?.metadata?.email, moves: JSON.parse(mv || 'null'), gift, progress: JSON.parse(user || 'null') });
   }
 
   if (path === '/admin/action') {
@@ -275,6 +288,13 @@ async function admin(env, request, path, body, ip) {
       await env.LICENSES.put(k, JSON.stringify({ ...g, active: action === 'gift_on' }));
       return json({ ok: true });
     }
+    if (action === 'ban') {
+      const reason = String(body.reason || '').trim().slice(0, 300);
+      if (!reason) return json(fail('bad_request', 'Give a reason for the ban. The person will see it.'));
+      await env.LICENSES.put(`ban:${purchase}`, JSON.stringify({ reason, at: new Date().toISOString(), by: session.who }));
+      return json({ ok: true });
+    }
+    if (action === 'unban') { await env.LICENSES.delete(`ban:${purchase}`); return json({ ok: true }); }
     if (action === 'reset_computer') { await env.LICENSES.delete(`bind:${purchase}`); return json({ ok: true }); }
     if (action === 'reset_moves') { await env.LICENSES.delete(`moves:${purchase}`); return json({ ok: true }); }
     return json(fail('bad_request', 'Unknown action.'));

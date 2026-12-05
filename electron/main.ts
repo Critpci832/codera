@@ -139,7 +139,7 @@ function registerIpc() {
   ipcMain.handle('admin:logout', () => admin.logout());
   ipcMain.handle('admin:users', () => admin.users());
   ipcMain.handle('admin:user', (_e, id: string) => admin.user(String(id)));
-  ipcMain.handle('admin:action', (_e, id: string, action: string) => admin.action(String(id), String(action)));
+  ipcMain.handle('admin:action', (_e, id: string, action: string, reason?: string) => admin.action(String(id), String(action), reason ? String(reason) : undefined));
 
   ipcMain.handle('license:status', async () => { await gate.whenOpen(); return license.status(); });
   ipcMain.handle('license:verify', (_e, query: string) => license.verify(String(query || '').slice(0, 200)));

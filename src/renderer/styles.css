@@ -891,3 +891,7 @@ h3 { font-size: 15px; font-weight: 650; margin: 0 0 8px; }
 .admin-lesson.done { color: var(--text); }
 .admin-lesson.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
 .admin-lesson.started .dot { border-color: var(--accent); background: var(--accent-soft); }
+.admin-ban, .admin-ban-note { margin-top: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(248,113,113,.35); background: var(--err-soft); display: flex; flex-direction: column; gap: 10px; animation: rise var(--t) var(--ease) both; }
+.admin-ban textarea { resize: vertical; min-height: 70px; font: inherit; }
+.admin-ban-note { gap: 4px; font-size: 13.5px; color: var(--text-2); }
+.admin-ban-note b { color: var(--err); }

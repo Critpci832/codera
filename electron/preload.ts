@@ -38,7 +38,7 @@ contextBridge.exposeInMainWorld('codera', {
   adminLogout: () => ipcRenderer.invoke('admin:logout'),
   adminUsers: () => ipcRenderer.invoke('admin:users'),
   adminUser: (id: string) => ipcRenderer.invoke('admin:user', id),
-  adminAction: (id: string, action: string) => ipcRenderer.invoke('admin:action', id, action),
+  adminAction: (id: string, action: string, reason?: string) => ipcRenderer.invoke('admin:action', id, action, reason),
   importState: () => ipcRenderer.invoke('state:import'),
   updateStatus: () => ipcRenderer.invoke('update:status'),
   onUpdateStatus: on('update:status'),
