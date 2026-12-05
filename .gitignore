@@ -5,3 +5,4 @@ release/
 release-linux/
 tests/screens/
 *.log
+build-content

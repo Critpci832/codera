@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { zipSync, strToU8 } from 'fflate';
 import { ContentStore } from './content';
+import { decryptPack, packReader } from './contentpack';
 import { StateStore, merge as mergeState } from './store';
 import { startRun, runChecks, RuntimeMissingError, type EngineConfig } from './runner/engine';
 import { killAll, sweepOldWorkspaces } from './runner/process';
@@ -15,7 +16,16 @@ import type { AppState, CheckRequest, RunRequest } from '../src/shared/types';
 
 const isDev = !app.isPackaged;
 const resources = isDev ? path.resolve(__dirname, '..') : process.resourcesPath;
-const contentDir = process.env.CODERA_CONTENT_DIR || path.join(resources, 'content');
+const contentDir = (isDev && process.env.CODERA_CONTENT_DIR) || path.join(resources, 'content');
+const contentPack = path.join(contentDir, 'content.pack');
+const packMode = fs.existsSync(contentPack);
+
+// Release builds refuse to start with debugging switches, so the running app can't be inspected or scripted.
+// (NODE_OPTIONS and --inspect are also switched off in the Electron binary itself; see scripts/harden.cjs.)
+const DEBUG_SWITCHES = /^--(inspect|inspect-brk|inspect-port|debug|debug-brk|remote-debugging-port|remote-debugging-pipe|remote-allow-origins|js-flags)\b/;
+if (!isDev && (process.argv.some(a => DEBUG_SWITCHES.test(a)) || app.commandLine.hasSwitch('remote-debugging-port') || app.commandLine.hasSwitch('remote-debugging-pipe'))) {
+  app.exit(1);
+}
 const harnessDir = path.join(resources, isDev ? 'resources/harness' : 'harness');
 const toolsDir = path.join(resources, isDev ? 'resources/tools' : 'tools');
 setBundledToolsDir(toolsDir);
@@ -25,7 +35,7 @@ const userData = app.getPath('userData');
 const sandboxRoot = path.join(userData, 'sandbox');
 
 let win: BrowserWindow | null = null;
-const content = new ContentStore(contentDir);
+const content = new ContentStore(packMode ? packReader(contentPack, () => license?.contentKey()) : contentDir);
 let store: StateStore;
 let runtimes: RuntimeManager;
 let gate: UpdateGate;
@@ -87,6 +97,7 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: false,
+      devTools: isDev,
     },
   });
   win.once('ready-to-show', () => win?.show());
@@ -133,7 +144,7 @@ function registerIpc() {
   ipcMain.handle('update:status', () => ({ ...gate.current, open: gateIsOpen }));
   ipcMain.on('update:retry', () => gate.retry());
   ipcMain.on('update:continue', () => gate.continueOffline());
-  ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, userData, contentDir, electron: process.versions.electron }));
+  ipcMain.handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, arch: process.arch, userData, contentDir: packMode ? 'built-in (encrypted)' : contentDir, electron: process.versions.electron }));
   ipcMain.handle('app:openData', () => shell.openPath(userData));
   ipcMain.on('theme:set', (_e, t: 'dark' | 'light') => { nativeTheme.themeSource = t; win?.setBackgroundColor(t === 'light' ? '#F6F8FC' : '#0A0F1C'); });
   ipcMain.handle('app:openExternal', (_e, url: string) => { if (/^https:\/\//.test(url)) shell.openExternal(url); });
@@ -242,9 +253,21 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
+    // Build check: proves a packaged build starts (and, given the key, that its lessons decrypt).
+    if (process.argv.includes('--codera-selftest')) {
+      let out = `CODERA_SELFTEST_OK pack=${packMode}`;
+      try {
+        if (packMode && process.env.CODERA_SELFTEST_KEY) out += ` files=${Object.keys(decryptPack(fs.readFileSync(contentPack), process.env.CODERA_SELFTEST_KEY)).length}`;
+      } catch (e) { out = `CODERA_SELFTEST_FAIL ${(e as Error).message}`; }
+      fs.writeFileSync(path.join(app.getPath('temp'), 'codera-selftest.txt'), out);
+      console.log(out);
+      app.exit(out.startsWith('CODERA_SELFTEST_OK') ? 0 : 2);
+      return;
+    }
+    if (!isDev) app.on('web-contents-created', (_e, wc) => wc.on('devtools-opened', () => wc.closeDevTools()));
     store = new StateStore(userData);
     // Development builds skip the purchase check unless CODERA_LICENSE_TEST=1.
-    license = new LicenseManager(userData, isDev && process.env.CODERA_LICENSE_TEST !== '1');
+    license = new LicenseManager(userData, isDev && process.env.CODERA_LICENSE_TEST !== '1', packMode);
     nativeTheme.themeSource = store.get().settings.theme;
     runtimes = new RuntimeManager(path.join(userData, 'runtimes'), electronFetcher, (p) => send('runtime:progress', p));
     if (process.env.HTTPS_PROXY && process.env.CODERA_USE_ENV_PROXY) {

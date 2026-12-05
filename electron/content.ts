@@ -5,19 +5,34 @@ import path from 'node:path';
 import * as yaml from 'js-yaml';
 import type { Catalog, Course, CourseSummary, Language } from '../src/shared/types';
 
-export function loadLanguages(contentDir: string): Language[] {
-  return yaml.load(fs.readFileSync(path.join(contentDir, 'languages.yaml'), 'utf8')) as Language[];
+/** Reads a content file by its path relative to the content root, e.g. "courses/python/course.yaml". */
+export type ContentReader = (rel: string) => string;
+
+/** Content as plain files in a folder (development, tests and the validator). */
+export function dirReader(contentDir: string): ContentReader {
+  return (rel) => {
+    const clean = path.posix.normalize(rel);
+    if (clean.startsWith('..') || path.isAbsolute(clean)) throw new Error('Invalid content path');
+    return fs.readFileSync(path.join(contentDir, clean), 'utf8');
+  };
 }
 
-export function loadCourse(contentDir: string, courseId: string): Course {
-  const dir = path.join(contentDir, 'courses', courseId);
-  const meta = yaml.load(fs.readFileSync(path.join(dir, 'course.yaml'), 'utf8')) as any;
+const asReader = (src: string | ContentReader): ContentReader => typeof src === 'string' ? dirReader(src) : src;
+
+export function loadLanguages(src: string | ContentReader): Language[] {
+  return yaml.load(asReader(src)('languages.yaml')) as Language[];
+}
+
+export function loadCourse(src: string | ContentReader, courseId: string): Course {
+  const read = asReader(src);
+  const dir = `courses/${courseId}`;
+  const meta = yaml.load(read(`${dir}/course.yaml`)) as any;
   const modules = (meta.modules as string[]).map((file) => {
-    const m = yaml.load(fs.readFileSync(path.join(dir, file), 'utf8')) as any;
+    const m = yaml.load(read(`${dir}/${file}`)) as any;
     return { ...m, lessons: m.lessons ?? [] };
   }).filter((m: any) => m.lessons.length > 0);
   // `setup: "@file:name.sql"` pulls shared sample data from a file in the course folder.
-  const resolve = (v: unknown) => (typeof v === 'string' && v.startsWith('@file:')) ? fs.readFileSync(path.join(dir, v.slice(6).trim()), 'utf8') : v;
+  const resolve = (v: unknown) => (typeof v === 'string' && v.startsWith('@file:')) ? read(`${dir}/${v.slice(6).trim()}`) : v;
   for (const m of modules) for (const l of m.lessons) {
     if (l.exercise?.setup) l.exercise.setup = resolve(l.exercise.setup);
     for (const t of l.tasks ?? []) if (t.setup) t.setup = resolve(t.setup);
@@ -41,10 +56,11 @@ export function summarize(c: Course): CourseSummary {
 export class ContentStore {
   private courses = new Map<string, Course>();
   private catalog: Catalog | null = null;
-  constructor(private dir: string) {}
+  private read: ContentReader;
+  constructor(src: string | ContentReader) { this.read = asReader(src); }
   getCatalog(): Catalog {
     if (this.catalog) return this.catalog;
-    const languages = loadLanguages(this.dir);
+    const languages = loadLanguages(this.read);
     const courses: CourseSummary[] = [];
     for (const l of languages) {
       if (!l.courseId || l.status === 'development') continue;
@@ -66,7 +82,7 @@ export class ContentStore {
   getCourse(id: string): Course {
     if (!/^[a-z0-9-]+$/.test(id)) throw new Error('Invalid course id');
     let c = this.courses.get(id);
-    if (!c) { c = loadCourse(this.dir, id); this.courses.set(id, c); }
+    if (!c) { c = loadCourse(this.read, id); this.courses.set(id, c); }
     return c;
   }
 }

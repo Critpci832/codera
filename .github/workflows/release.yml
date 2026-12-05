@@ -55,7 +55,22 @@ jobs:
 
       - run: node scripts/make-icons.mjs
       - run: node scripts/make-installer-art.mjs
-      - run: npm run build
+
+      # Protection. With the CODERA_MASTER_KEY secret set (same value as in Cloudflare), the
+      # lessons are encrypted, the server's answers must be signed, and the code is scrambled.
+      # Without it the build still works, just with plain lessons. pack-content.mjs stops the
+      # release if the live licence server has a different key, so customers never get a build
+      # they can't unlock. The afterPack hook (scripts/harden.cjs) locks the binary and launches
+      # the packaged app once; if it doesn't start, nothing is published.
+      - name: Build app code
+        env:
+          CODERA_MASTER_KEY: ${{ secrets.CODERA_MASTER_KEY }}
+          CODERA_OBFUSCATE: '1'
+        run: npm run build
+      - name: Prepare course content
+        env:
+          CODERA_MASTER_KEY: ${{ secrets.CODERA_MASTER_KEY }}
+        run: node scripts/pack-content.mjs
 
       # Code signing is optional. Add the repository secrets WIN_CSC_LINK (base64 .pfx or URL)
       # and WIN_CSC_KEY_PASSWORD to sign the installer and the app; electron-builder then also
@@ -64,6 +79,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CODERA_MASTER_KEY: ${{ secrets.CODERA_MASTER_KEY }}
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |

@@ -1,0 +1,68 @@
+# TEMPORARY: proves the hardened Windows build starts, decrypts its lessons, and refuses a tampered app.
+name: Harden check
+on:
+  push:
+    branches: [harden-check]
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node scripts/make-icons.mjs
+      - run: node scripts/make-installer-art.mjs
+      - name: Throwaway master key
+        shell: bash
+        run: echo "CODERA_MASTER_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")" >> $GITHUB_ENV
+      - name: Build (obfuscated, signed licence checks)
+        env: { CODERA_OBFUSCATE: '1' }
+        run: npm run build
+      - name: Encrypt content
+        env: { CODERA_SKIP_SERVER_CHECK: '1' }
+        run: node scripts/pack-content.mjs
+      - name: Package installer (afterPack hardens + self-tests)
+        shell: bash
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+        run: npx electron-builder --win --x64 --publish never
+      - name: Self-test the final unpacked app, the installed app, and a tampered copy
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $key = node -e "console.log(require('./scripts/keys.cjs').contentKeyHex(process.env.CODERA_MASTER_KEY))"
+          $env:CODERA_SELFTEST_KEY = $key
+          function SelfTest($exe) {
+            Remove-Item "$env:TEMP\codera-selftest.txt" -ErrorAction SilentlyContinue
+            $p = Start-Process -FilePath $exe -ArgumentList '--codera-selftest' -PassThru -Wait
+            $out = if (Test-Path "$env:TEMP\codera-selftest.txt") { Get-Content "$env:TEMP\codera-selftest.txt" } else { '(no output)' }
+            Write-Host "$exe -> exit $($p.ExitCode): $out"
+            return @{ code = $p.ExitCode; out = "$out" }
+          }
+          $r = SelfTest "release\win-unpacked\CODERA.exe"
+          if ($r.code -ne 0 -or $r.out -notmatch 'CODERA_SELFTEST_OK pack=true files=\d+') { throw 'final unpacked build failed' }
+
+          $setup = Get-ChildItem release\*.exe | Select-Object -First 1
+          Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait
+          $installed = "$env:LOCALAPPDATA\Programs\CODERA\CODERA.exe"
+          if (-not (Test-Path $installed)) { $installed = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter CODERA.exe | Select-Object -First 1).FullName }
+          $r = SelfTest $installed
+          if ($r.code -ne 0 -or $r.out -notmatch 'CODERA_SELFTEST_OK') { throw 'installed build failed' }
+
+          # Tamper: change one byte of the app code inside app.asar (same length) -> must refuse to run.
+          Copy-Item release\win-unpacked tampered -Recurse
+          $asar = 'tampered\resources\app.asar'
+          $bytes = [IO.File]::ReadAllBytes((Resolve-Path $asar))
+          $text = [Text.Encoding]::Latin1.GetString($bytes)
+          $i = $text.IndexOf("'use strict';")
+          if ($i -lt 0) { throw 'marker not found' }
+          $bytes[$i + 1] = [byte][char]'U'
+          [IO.File]::WriteAllBytes((Resolve-Path $asar), $bytes)
+          $r = SelfTest "tampered\CODERA.exe"
+          if ($r.code -eq 0 -and $r.out -match 'CODERA_SELFTEST_OK') { throw 'TAMPERED APP STILL RAN' }
+          Write-Host 'Tampered copy was refused. All good.'
+
+          # Debug switch is refused
+          $p = Start-Process -FilePath "release\win-unpacked\CODERA.exe" -ArgumentList '--remote-debugging-port=9222' -PassThru
+          if (-not $p.WaitForExit(20000)) { $p.Kill(); throw 'debug switch not refused' }
+          Write-Host "Debug switch refused (exit $($p.ExitCode))"
