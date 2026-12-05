@@ -1,3 +1,7 @@
+## CODERA 1.7.1
+
+- Admins: rename or delete gift codes from the admin panel.
+
 ## CODERA 1.7.0
 
 - **XP and levels:** earn XP for every lesson, project, review answer, achievement and certificate, and level up from Newcomer to Legend. Your level shows in the sidebar and on the Progress page.

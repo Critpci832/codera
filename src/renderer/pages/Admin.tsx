@@ -172,6 +172,7 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
   const [open, setOpen] = useState<string | null>(null);
   const [course, setCourse] = useState<Course | null>(null);
   const [banOpen, setBanOpen] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const load = async () => {
     const r = await api().adminUser(purchase);
@@ -186,6 +187,8 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
     setBusy(action);
     const r = await api().adminAction(purchase, action, why, days);
     if (r?.ok && action === 'ban') { setBanOpen(false); setReason(''); }
+    if (r?.ok && action === 'gift_rename') setRenaming(null);
+    if (r?.ok && action === 'gift_delete') { setBusy(null); app.toast({ title: 'Gift code deleted', kind: 'success' }); onBack(); return; }
     setBusy(null);
     if (r?.ok) { app.toast({ title: 'Done', kind: 'success' }); load(); } else app.toast({ title: 'Couldn’t do that', body: r?.message });
   };
@@ -211,7 +214,15 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
       <div className="admin-user-head">
         <span className="admin-avatar lg">{initials(title)}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h3>{title}</h3>
+          {renaming !== null ? (
+            <form className="row" style={{ gap: 6, marginBottom: 4 }} onSubmit={e => { e.preventDefault(); if (renaming.trim()) act('gift_rename', undefined, renaming.trim()); }}>
+              <input className="input" autoFocus maxLength={60} value={renaming} onChange={e => setRenaming(e.target.value)} placeholder="Who it’s for" />
+              <button className="btn sm primary" type="submit" disabled={!renaming.trim() || !!busy}>Save</button>
+              <button className="btn sm ghost" type="button" onClick={() => setRenaming(null)}>Cancel</button>
+            </form>
+          ) : (
+            <h3>{title}{isGift && <button className="btn sm ghost" style={{ marginLeft: 8, verticalAlign: 'middle' }} onClick={() => setRenaming(d.gift?.name || '')}>Rename</button>}</h3>
+          )}
           <div className="muted small">{d.email || (isGift ? 'Gift code' : '')}{p?.experience ? ` · ${p.experience}` : ''}{p?.goals?.length ? ` · wants: ${p.goals.join(', ')}` : ''}</div>
           <div className="mono small muted" style={{ marginTop: 4, wordBreak: 'break-all' }}>{isGift ? purchase.slice(5) : purchase}</div>
         </div>
@@ -234,6 +245,9 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
         {d.activated && <button className="btn" disabled={!!busy} onClick={() => act('reset_computer', 'Free this licence from its computer? It can then be activated on any computer (for example after a new PC). The current computer will lock at its next check-in.')}>Reset computer</button>}
         {d.moves && <button className="btn ghost" disabled={!!busy} onClick={() => act('reset_moves')}>Reset moves ({d.moves.count} used)</button>}
         <span className="spacer" />
+        {isGift && <button className="btn danger" disabled={!!busy} onClick={() => act('gift_delete', d.activated
+          ? 'Delete this gift code? Someone has activated it, so they will be locked out. This can’t be undone (you can make a new code).'
+          : 'Delete this gift code? It hasn’t been used yet. This can’t be undone.')}>Delete code</button>}
         {d.ban ? <button className="btn" disabled={!!busy} onClick={() => act('unban', 'Lift this ban? They can use CODERA again straight away.')}><IconCheck size={14} /> Lift ban</button>
           : !banOpen && <button className="btn danger" disabled={!!busy} onClick={() => setBanOpen(true)}>Ban…</button>}
       </div>

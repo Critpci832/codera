@@ -133,3 +133,21 @@ describe('ratings and gift codes made by admins', () => {
     expect(await post(e, '/admin/gift/create', { name: 'x' })).toMatchObject({ code: 'unauthorized' });
   });
 });
+
+describe('gift rename and delete', () => {
+  it('renames a code and deletes it with everything tied to it', async () => {
+    const e: any = env();
+    const { token } = await post(e, '/admin/login', { user: 'Felon', password: 'correct horse' });
+    const g = await post(e, '/admin/gift/create', { name: 'Wrong person', days: 0 }, token);
+    const a = await post(e, '/v1/activate', { query: g.code, device: DEV_A });
+    expect(await post(e, '/admin/action', { purchase: a.purchase, action: 'gift_rename', reason: 'Sam' }, token)).toMatchObject({ ok: true });
+    expect(JSON.parse(await e.LICENSES.get(`gift:${g.code}`)).name).toBe('Sam');
+    expect(await post(e, '/admin/action', { purchase: a.purchase, action: 'gift_rename', reason: ' ' }, token)).toMatchObject({ ok: false });
+    expect(await post(e, '/admin/action', { purchase: a.purchase, action: 'gift_delete' }, token)).toMatchObject({ ok: true });
+    expect(await e.LICENSES.get(`gift:${g.code}`)).toBeNull();
+    expect(await e.LICENSES.get(`bind:${a.purchase}`)).toBeNull();
+    expect((await post(e, '/admin/users', {}, token)).users).toHaveLength(0);
+    expect(await post(e, '/v1/check', { purchase: a.purchase, device: DEV_A })).toMatchObject({ ok: false, code: 'revoked' });
+    expect(await post(e, '/admin/action', { purchase: 'cs_x', action: 'gift_delete' }, token)).toMatchObject({ ok: false });
+  });
+});

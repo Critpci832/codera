@@ -339,6 +339,22 @@ async function admin(env, request, path, body, ip) {
 
   if (path === '/admin/action') {
     const action = String(body.action || '');
+    if (action === 'gift_rename') {
+      if (!purchase.startsWith('gift_')) return json(fail('bad_request', 'Not a gift code.'));
+      const name = String(body.reason || '').trim().slice(0, 60);
+      if (!name) return json(fail('bad_request', 'Type a name.'));
+      const k = `gift:${purchase.slice(5)}`;
+      const g = JSON.parse((await env.LICENSES.get(k)) || 'null');
+      if (!g) return json(fail('bad_request', 'That gift code no longer exists.'));
+      await env.LICENSES.put(k, JSON.stringify({ ...g, name }));
+      return json({ ok: true });
+    }
+    if (action === 'gift_delete') {
+      // Removes the code and everything tied to it. If someone had activated it, they're locked out.
+      if (!purchase.startsWith('gift_')) return json(fail('bad_request', 'Not a gift code.'));
+      await Promise.all([`gift:${purchase.slice(5)}`, `bind:${purchase}`, `user:${purchase}`, `moves:${purchase}`, `ban:${purchase}`].map(k => env.LICENSES.delete(k)));
+      return json({ ok: true });
+    }
     if (action === 'gift_extend') {
       if (!purchase.startsWith('gift_')) return json(fail('bad_request', 'Not a gift code.'));
       const days = Number(body.days || 30);
