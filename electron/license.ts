@@ -19,10 +19,12 @@ const overridable = !app.isPackaged || (typeof __CODERA_TEST_BUILD__ === 'boolea
 export const LICENSE_SERVER = ((overridable && process.env.CODERA_LICENSE_SERVER) || DEFAULT_SERVER).replace(/\/$/, '');
 export const BUY_URL = 'https://buy.stripe.com/5kQ5kEcb24c6cuy7lZe3e0i';
 
-export type LicenseCode = 'not_found' | 'refunded' | 'in_use' | 'move_limit' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network' | 'offline_too_long';
+export type LicenseCode = 'not_found' | 'refunded' | 'revoked' | 'in_use' | 'move_limit' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network' | 'offline_too_long';
 
-/** How long CODERA keeps working without reaching the licence server. */
+/** How long CODERA keeps working without reaching the licence server (gift licences: 3 days). */
 export const OFFLINE_GRACE_DAYS = 30;
+const GIFT_GRACE_DAYS = 3;
+const isGift = (purchase?: string) => !!purchase?.startsWith('gift_');
 export interface LicenseStatus { licensed: boolean; email?: string; revoked?: { code: LicenseCode; message: string } }
 export interface VerifyResult { ok: boolean; code?: LicenseCode; message?: string; email?: string }
 
@@ -56,7 +58,11 @@ export class LicenseManager {
     if (this.bypass) return this.open({ licensed: true, email: 'developer' });
     await this.ready;
     const s = this.stored;
-    if (!this.mine(s)) return { licensed: false };
+    if (!this.mine(s)) {
+      let reason: any = null;
+      try { reason = JSON.parse(fs.readFileSync(this.file + '.reason', 'utf8')); fs.rmSync(this.file + '.reason', { force: true }); } catch { /* none */ }
+      return reason?.code ? { licensed: false, revoked: { code: reason.code, message: reason.message || 'Your licence is no longer valid.' } } : { licensed: false };
+    }
     // The hardware ID couldn't be read this time (but was when activated): don't let a hiccup
     // look like a different computer. Fall through to the offline rules instead.
     let res = s.hw && !this.hw ? { ok: false, code: 'network' } : await this.post('/v1/check', { purchase: s.purchase, device: this.device, legacy: this.legacy }, 6000);
@@ -70,7 +76,7 @@ export class LicenseManager {
       this.save({ ...s, device, hw: device === this.device && this.hw, email: res.email || s.email, contentKey: res.contentKey || s.contentKey, checkedAt: new Date().toISOString() });
       return this.withKey({ licensed: true, email: this.stored!.email });
     }
-    if (res.code === 'refunded' || res.code === 'in_use' || res.code === 'not_found') {
+    if (res.code === 'refunded' || res.code === 'revoked' || res.code === 'in_use' || res.code === 'not_found') {
       this.clear();
       return { licensed: false, revoked: { code: res.code, message: res.message || 'Your licence is no longer valid.' } };
     }
@@ -78,8 +84,9 @@ export class LicenseManager {
     // but not forever (otherwise a computer kept offline could keep a licence that has moved elsewhere).
     const last = Date.parse(s.checkedAt || s.verifiedAt);
     const age = Date.now() - last;
-    if (!Number.isFinite(last) || age > OFFLINE_GRACE_DAYS * 86400000 || age < -2 * 86400000) {
-      return { licensed: false, revoked: { code: 'offline_too_long', message: `CODERA hasn’t been able to check your licence for over ${OFFLINE_GRACE_DAYS} days. Connect to the internet and verify again; your progress is safe.` } };
+    const grace = isGift(s.purchase) ? GIFT_GRACE_DAYS : OFFLINE_GRACE_DAYS;
+    if (!Number.isFinite(last) || age > grace * 86400000 || age < -2 * 86400000) {
+      return { licensed: false, revoked: { code: 'offline_too_long', message: `CODERA hasn’t been able to check your licence for over ${grace} days. Connect to the internet and verify again; your progress is safe.` } };
     }
     return this.withKey({ licensed: true, email: s.email });
   }
@@ -123,6 +130,27 @@ export class LicenseManager {
     if (!res.ok) return { ok: false, code: res.code || 'network', message: res.message || 'Couldn’t reach the licence server.' };
     this.clear();
     return { ok: true };
+  }
+
+  /**
+   * Re-checks while the app is open (so a refund or a switched-off gift code takes effect without a
+   * restart). Returns true only when the server definitely says the licence is gone; network
+   * trouble never locks anyone out here.
+   */
+  async recheck(): Promise<boolean> {
+    if (this.bypass || !this.licensed) return false;
+    await this.ready;
+    const s = this.stored;
+    if (!this.mine(s)) return false;
+    const res = await this.post('/v1/check', { purchase: s.purchase, device: s.device === this.legacy ? this.legacy : this.device, legacy: this.legacy }, 10000);
+    if (res.ok) { this.save({ ...s, email: res.email || s.email, contentKey: res.contentKey || s.contentKey, checkedAt: new Date().toISOString() }); return false; }
+    if (res.code === 'refunded' || res.code === 'revoked' || res.code === 'in_use' || res.code === 'not_found') {
+      // Remember why, so the verification screen can say so after the app restarts.
+      try { fs.writeFileSync(this.file + '.reason', JSON.stringify({ code: res.code, message: res.message })); } catch { /* ignore */ }
+      this.clear();
+      return true;
+    }
+    return false;
   }
 
   info() { return this.stored ? { email: this.stored.email, verifiedAt: this.stored.verifiedAt } : null; }

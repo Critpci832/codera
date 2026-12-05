@@ -128,3 +128,24 @@ describe('licence worker: sharing protection', () => {
     expect(await e.LICENSES.get('moves:cs_paid')).toBeNull();
   });
 });
+
+describe('licence worker: gift codes', () => {
+  it('activates a gift code, binds one computer, and locks out once switched off or deleted', async () => {
+    vi.stubGlobal('fetch', fakeStripe());
+    const e: any = env();
+    await e.LICENSES.put('gift:CODERA-AB12-CD34', JSON.stringify({ name: 'Sam', active: true }));
+    const a = await call(e, '/v1/activate', { query: 'codera-ab12-cd34', device: DEV_A });
+    expect(a).toMatchObject({ ok: true, purchase: 'gift_CODERA-AB12-CD34', email: 'Sam (gift)' });
+    expect(await call(e, '/v1/activate', { query: 'CODERA-AB12-CD34', device: DEV_B })).toMatchObject({ ok: false, code: 'in_use' });
+    expect(await call(e, '/v1/check', { purchase: a.purchase, device: DEV_A })).toMatchObject({ ok: true });
+    await e.LICENSES.put('gift:CODERA-AB12-CD34', JSON.stringify({ name: 'Sam', active: false }));
+    expect(await call(e, '/v1/check', { purchase: a.purchase, device: DEV_A })).toMatchObject({ ok: false, code: 'revoked' });
+    expect(await call(e, '/v1/activate', { query: 'CODERA-AB12-CD34', device: DEV_A })).toMatchObject({ ok: false, code: 'revoked' });
+    await e.LICENSES.put('gift:CODERA-AB12-CD34', JSON.stringify({ name: 'Sam', active: true }));
+    expect(await call(e, '/v1/check', { purchase: a.purchase, device: DEV_A })).toMatchObject({ ok: true });
+    await e.LICENSES.delete('gift:CODERA-AB12-CD34');
+    expect(await call(e, '/v1/check', { purchase: a.purchase, device: DEV_A })).toMatchObject({ ok: false, code: 'revoked' });
+    expect(await call(e, '/v1/activate', { query: 'CODERA-ZZZZ-9999', device: DEV_A })).toMatchObject({ ok: false, code: 'not_found' });
+    expect(await call(e, '/v1/check', { purchase: 'gift_../../x', device: DEV_A })).toMatchObject({ ok: false, code: 'bad_request' });
+  });
+});

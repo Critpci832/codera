@@ -11,6 +11,7 @@ const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const DENY: Record<string, string> = {
   not_found: 'No paid order matches that order ID or email.',
   refunded: 'This order was refunded, so it can no longer unlock CODERA.',
+  revoked: 'This licence has been switched off.',
   in_use: 'This purchase is already activated on another computer. Each purchase works on one computer.',
   move_limit: 'This purchase can’t be moved to another computer right now.',
   offline_too_long: 'CODERA needs to check your licence online. Connect to the internet and verify again.',
@@ -150,7 +151,7 @@ export function VerifyScreen({ initial, onGranted }: { initial: LicenseStatus; o
             )}
 
             <div className="verify-foot">
-              <span>Your order ID is on the receipt Stripe emailed you.</span>
+              <span>Your order ID is on the receipt Stripe emailed you. Got a gift code? Enter it here.</span>
               <button type="button" className="linkish" onClick={() => api().buyLicense()}>Don’t have CODERA yet? Buy it here</button>
             </div>
           </>

@@ -1,3 +1,8 @@
+## CODERA 1.5.1
+
+- Gift codes: enter a code like CODERA-ABCD-2345 on the verification screen instead of an order ID.
+- CODERA now re-checks your licence every few hours while it's open.
+
 ## CODERA 1.5.0
 
 - Stronger protection for your purchase and for the course content. Nothing changes for you: your progress, licence and settings carry over.

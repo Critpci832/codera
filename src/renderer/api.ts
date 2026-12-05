@@ -7,7 +7,7 @@ export interface UpdateStatus {
   canContinue: boolean; canRetry: boolean; updatedFrom?: string; open?: boolean;
 }
 
-export type LicenseCode = 'not_found' | 'refunded' | 'in_use' | 'move_limit' | 'offline_too_long' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network';
+export type LicenseCode = 'not_found' | 'refunded' | 'revoked' | 'in_use' | 'move_limit' | 'offline_too_long' | 'bad_request' | 'rate_limited' | 'stripe_error' | 'network';
 export interface LicenseStatus { licensed: boolean; email?: string; revoked?: { code: LicenseCode; message: string } }
 export interface VerifyResult { ok: boolean; code?: LicenseCode; message?: string; email?: string }
 

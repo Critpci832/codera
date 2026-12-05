@@ -268,6 +268,10 @@ else {
     store = new StateStore(userData);
     // Development builds skip the purchase check unless CODERA_LICENSE_TEST=1.
     license = new LicenseManager(userData, isDev && process.env.CODERA_LICENSE_TEST !== '1', packMode);
+    // Check in every few hours while open: a refunded order or switched-off gift code locks the app.
+    setInterval(async () => {
+      if (await license.recheck().catch(() => false)) { store.flush(); app.relaunch(); app.exit(0); }
+    }, (isDev && Number(process.env.CODERA_RECHECK_MS)) || 4 * 3600 * 1000);
     nativeTheme.themeSource = store.get().settings.theme;
     runtimes = new RuntimeManager(path.join(userData, 'runtimes'), electronFetcher, (p) => send('runtime:progress', p));
     if (process.env.HTTPS_PROXY && process.env.CODERA_USE_ENV_PROXY) {

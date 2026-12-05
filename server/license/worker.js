@@ -18,8 +18,15 @@
 // (sent only to verified purchases) and an Ed25519 key it signs every successful answer with.
 // GET / reports a short key ID so release builds can check they match before publishing.
 //
+// Gift codes (free licences you can switch off): add a KV entry in LICENSES
+//   key   gift:CODERA-ABCD-2345
+//   value {"name":"Sam","active":true}
+// The person enters CODERA-ABCD-2345 instead of an order ID. To revoke it, change "active" to
+// false (or delete the entry): the app locks the next time it checks in, which it does at every
+// launch and every few hours while open. Gift licences work offline for 3 days at most.
+//
 // Responses: { ok: true, purchase, email, device, issued, contentKey?, sig? } or { ok: false, code, message }
-// codes: not_found | refunded | in_use | move_limit | bad_request | rate_limited | stripe_error
+// codes: not_found | refunded | revoked | in_use | move_limit | bad_request | rate_limited | stripe_error
 
 const STRIPE_VERSION = '2024-06-20';
 const RATE_LIMIT_PER_MINUTE = 10;
@@ -77,28 +84,32 @@ async function claim(env, id, device, legacy, email) {
 async function activate(env, query, device, legacy) {
   if (!query || query.length > 200) return fail('not_found', 'Enter your order ID or the email you paid with.');
   const sessions = await findSessions(env, query);
-  let sawRefund = false, sawInUse = false;
+  let sawRefund = false, sawInUse = false, sawRevoked = false;
   for (const id of sessions) {
     const p = await purchaseState(env, id);
-    if (!p.valid) { if (p.refunded) sawRefund = true; continue; }
+    if (!p.valid) { if (p.refunded) sawRefund = true; if (p.revoked && !p.missing) sawRevoked = true; continue; }
     if (!(await claim(env, id, device, legacy, p.email))) { sawInUse = true; continue; }
     return { ok: true, purchase: id, email: p.email };
   }
   if (sawInUse) return inUse(env);
+  if (sawRevoked) return fail('revoked', 'This licence has been switched off.' + support(env));
   if (sawRefund) return fail('refunded', 'This order was refunded, so it can no longer be used.');
   return fail('not_found', 'No paid order matches that order ID or email.');
 }
 
+const validPurchase = id => id.startsWith('cs_') || /^gift_CODERA-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(id);
+
 async function check(env, purchase, device, legacy) {
-  if (!purchase.startsWith('cs_')) return fail('bad_request', 'Invalid purchase.');
+  if (!validPurchase(purchase)) return fail('bad_request', 'Invalid purchase.');
   const p = await purchaseState(env, purchase);
+  if (!p.valid && p.revoked) return fail('revoked', 'This licence has been switched off.' + support(env));
   if (!p.valid) return p.refunded ? fail('refunded', 'This order was refunded.') : fail('not_found', 'This purchase is no longer valid.');
   if (!(await claim(env, purchase, device, legacy, p.email))) return inUse(env);
   return { ok: true, purchase, email: p.email };
 }
 
 async function release(env, purchase, device, legacy) {
-  if (!purchase.startsWith('cs_')) return fail('bad_request', 'Invalid purchase.');
+  if (!validPurchase(purchase)) return fail('bad_request', 'Invalid purchase.');
   const bound = await env.LICENSES.get(`bind:${purchase}`);
   if (!bound || (bound !== device && bound !== legacy)) return { ok: true, purchase };   // not bound to this computer: nothing to free
   const cooldown = Number(env.MOVE_COOLDOWN_DAYS ?? 30), max = Number(env.MAX_MOVES ?? 3);
@@ -120,6 +131,8 @@ async function release(env, purchase, device, legacy) {
 /** Checkout Session IDs that might belong to what the customer typed. */
 async function findSessions(env, raw) {
   const q = raw.replace(/^#/, '').trim();
+  const gift = /^CODERA-?([A-Z0-9]{4})-?([A-Z0-9]{4})$/i.exec(q);
+  if (gift) return [`gift_CODERA-${gift[1].toUpperCase()}-${gift[2].toUpperCase()}`];
 
   if (q.startsWith('cs_')) return [q];
   if (q.startsWith('pi_')) return sessionsForPaymentIntent(env, q);
@@ -168,6 +181,13 @@ async function paymentIntentForReceipt(env, receipt) {
 
 /** Is this Checkout Session a paid, unrefunded purchase of CODERA? */
 async function purchaseState(env, sessionId) {
+  if (sessionId.startsWith('gift_')) {
+    let g = null;
+    try { g = JSON.parse((await env.LICENSES.get(`gift:${sessionId.slice(5)}`)) || 'null'); } catch { /* bad entry = no licence */ }
+    if (!g) return { valid: false, revoked: true, missing: true };   // deleted: switched off (a typo when activating)
+    if (g.active === false) return { valid: false, revoked: true, email: g.name || '' };
+    return { valid: true, email: g.name ? `${g.name} (gift)` : 'Gift licence' };
+  }
   const s = await stripe(env, `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, { 'expand[]': 'line_items' }, true);
   if (!s) return { valid: false };
   const email = s.customer_details?.email || '';
