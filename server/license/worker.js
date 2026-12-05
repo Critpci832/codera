@@ -33,25 +33,34 @@ const RATE_LIMIT_PER_MINUTE = 10;
 
 export default {
   async fetch(request, env) {
-    if (request.method === 'GET' && new URL(request.url).pathname === '/') {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (request.method === 'GET' && path === '/') {
       return json({ ok: true, service: 'codera-license', keyId: (await keys(env))?.keyId ?? null });
     }
+    if (request.method === 'GET' && path === '/admin/discord/start') return discordStart(env, url);
+    if (request.method === 'GET' && path === '/admin/discord/callback') return discordCallback(env, url);
     if (request.method !== 'POST') return json({ ok: false, code: 'bad_request', message: 'POST only' }, 405);
 
     const ip = request.headers.get('cf-connecting-ip') || 'unknown';
-    if (await rateLimited(env, ip)) {
-      return json(fail('rate_limited', 'Too many attempts. Please wait a minute and try again.'), 429);
-    }
-
     let body;
     try { body = await request.json(); } catch { return json(fail('bad_request', 'Invalid request.'), 400); }
+
+    if (path.startsWith('/admin/')) {
+      try { return await admin(env, request, path, body, ip); }
+      catch (e) { console.error(e); return json(fail('server_error', 'Something went wrong on the server.'), 500); }
+    }
+
+    if (path !== '/v1/sync' && await rateLimited(env, ip)) {
+      return json(fail('rate_limited', 'Too many attempts. Please wait a minute and try again.'), 429);
+    }
     const hex64 = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v) ? v : null;
     const device = hex64(body.device);
     if (!device) return json(fail('bad_request', 'Invalid device.'), 400);
     const legacy = hex64(body.legacy);
 
-    const path = new URL(request.url).pathname;
     try {
+      if (path === '/v1/sync') return json(await sync(env, String(body.purchase || ''), device, legacy, body.snapshot, request));
       if (path === '/v1/activate') return json(await signed(env, await activate(env, String(body.query || '').trim(), device, legacy), device));
       if (path === '/v1/check') return json(await signed(env, await check(env, String(body.purchase || ''), device, legacy), device));
       if (path === '/v1/release') return json(await release(env, String(body.purchase || ''), device, legacy));
@@ -124,6 +133,190 @@ async function release(env, purchase, device, legacy) {
   await env.LICENSES.put(`moves:${purchase}`, JSON.stringify({ count: moves.count + 1, last: new Date().toISOString() }));
   await env.LICENSES.delete(`bind:${purchase}`);
   return { ok: true, purchase, movesLeft: max - moves.count - 1 };
+}
+
+// ---------------------------------------------------------------- progress sync
+
+/**
+ * Stores a summary of a user's progress (no code they wrote) so the admin dashboard can show it.
+ * Only the computer the purchase is activated on can send it. Writes are throttled to one every
+ * few minutes per purchase to stay well inside Cloudflare KV's free limits.
+ */
+async function sync(env, purchase, device, legacy, snapshot, request) {
+  if (!validPurchase(purchase)) return fail('bad_request', 'Invalid purchase.');
+  if (!snapshot || typeof snapshot !== 'object') return fail('bad_request', 'Invalid progress.');
+  const bound = await env.LICENSES.get(`bind:${purchase}`);
+  if (!bound || (bound !== device && bound !== legacy)) return inUse(env);
+  const text = JSON.stringify(snapshot);
+  if (text.length > 300000) return fail('bad_request', 'Progress too large.');
+  const prev = await env.LICENSES.getWithMetadata(`user:${purchase}`);
+  const last = Date.parse(prev?.metadata?.lastSeen || 0);
+  if (Date.now() - last < 4 * 60000) return { ok: true, skipped: true };
+  const lastSeen = new Date().toISOString();
+  const country = request.cf?.country || '';
+  const value = { ...snapshot, server: { lastSeen, country, device: device.slice(0, 12) } };
+  const done = Object.values(snapshot.courses || {}).reduce((a, c) => a + (Array.isArray(c?.done) ? c.done.length : 0), 0);
+  await env.LICENSES.put(`user:${purchase}`, JSON.stringify(value), {
+    metadata: { lastSeen, name: String(snapshot.name || '').slice(0, 60), version: String(snapshot.version || '').slice(0, 20), done, courses: Object.keys(snapshot.courses || {}).length, country },
+  });
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- admin
+
+// Admin sign-in uses Worker secrets, never anything in the app:
+//   ADMIN_USER, ADMIN_PASSWORD                    username + password sign-in
+//   DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET      "Sign in with Discord" (an app at discord.com/developers)
+//   ADMIN_DISCORD_IDS                             Discord user IDs allowed in, comma-separated
+// Sessions last 12 hours and are stored only as a hash.
+
+const ADMIN_TTL = 12 * 3600;
+const sha256hex = async t => hex(await crypto.subtle.digest('SHA-256', enc.encode(t)));
+const randomHex = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+
+async function safeEqual(a, b) {
+  // Compare hashes so timing doesn't leak the length or contents of the secret.
+  const [x, y] = await Promise.all([sha256hex(String(a)), sha256hex(String(b))]);
+  let d = 0;
+  for (let i = 0; i < x.length; i++) d |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return d === 0 && String(a).length === String(b).length;
+}
+
+async function newSession(env, who) {
+  const token = randomHex(32);
+  await env.LICENSES.put(`adminsess:${await sha256hex(token)}`, JSON.stringify({ who, at: new Date().toISOString() }), { expirationTtl: ADMIN_TTL });
+  return token;
+}
+
+async function adminSession(env, request) {
+  const t = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!/^[0-9a-f]{64}$/.test(t)) return null;
+  return JSON.parse((await env.LICENSES.get(`adminsess:${await sha256hex(t)}`)) || 'null');
+}
+
+async function limit(env, key, max, windowSec) {
+  const k = `rla:${key}:${Math.floor(Date.now() / (windowSec * 1000))}`;
+  const n = Number((await env.LICENSES.get(k)) || 0) + 1;
+  await env.LICENSES.put(k, String(n), { expirationTtl: Math.max(60, windowSec * 2) });
+  return n > max;
+}
+
+async function listAll(env, prefix) {
+  const out = [];
+  let cursor;
+  do {
+    const page = await env.LICENSES.list({ prefix, cursor, limit: 1000 });
+    out.push(...page.keys);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return out;
+}
+
+async function admin(env, request, path, body, ip) {
+  if (path === '/admin/login') {
+    if (!env.ADMIN_USER || !env.ADMIN_PASSWORD) return json(fail('not_configured', 'Admin sign-in isn’t set up on the server yet.'));
+    if (await limit(env, `login:${ip}`, 5, 900)) return json(fail('rate_limited', 'Too many sign-in attempts. Try again in 15 minutes.'), 429);
+    const okUser = await safeEqual(String(body.user || '').trim().toLowerCase(), String(env.ADMIN_USER).trim().toLowerCase());
+    const okPass = await safeEqual(String(body.password || ''), String(env.ADMIN_PASSWORD));
+    if (!okUser || !okPass) return json(fail('denied', 'Wrong username or password.'));
+    return json({ ok: true, token: await newSession(env, `password:${env.ADMIN_USER}`), who: env.ADMIN_USER });
+  }
+  if (path === '/admin/discord/poll') {
+    if (await limit(env, `poll:${ip}`, 40, 60)) return json(fail('rate_limited', 'Slow down.'), 429);
+    const state = String(body.state || '');
+    if (!/^[0-9a-f]{64}$/.test(state)) return json(fail('bad_request', 'Invalid request.'));
+    const v = JSON.parse((await env.LICENSES.get(`discstate:${state}`)) || 'null');
+    if (!v) return json(fail('expired', 'The Discord sign-in expired. Try again.'));
+    if (v.status === 'pending') return json(fail('pending', 'Waiting for Discord…'));
+    await env.LICENSES.delete(`discstate:${state}`);
+    if (v.status === 'denied') return json(fail('denied', v.message || 'That Discord account isn’t an admin.'));
+    return json({ ok: true, token: v.token, who: v.who });
+  }
+
+  const session = await adminSession(env, request);
+  if (!session) return json(fail('unauthorized', 'Please sign in again.'), 401);
+  if (path === '/admin/me') return json({ ok: true, who: session.who });
+  if (path === '/admin/logout') {
+    const t = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    await env.LICENSES.delete(`adminsess:${await sha256hex(t)}`);
+    return json({ ok: true });
+  }
+
+  if (path === '/admin/users') {
+    const [binds, users, gifts, moves] = await Promise.all(['bind:', 'user:', 'gift:', 'moves:'].map(p => listAll(env, p)));
+    const map = new Map();
+    const get = id => { if (!map.has(id)) map.set(id, { purchase: id, type: id.startsWith('gift_') ? 'gift' : 'purchase' }); return map.get(id); };
+    for (const k of binds) Object.assign(get(k.name.slice(5)), { activated: true, activatedAt: k.metadata?.at, email: k.metadata?.email });
+    for (const k of users) Object.assign(get(k.name.slice(5)), { ...k.metadata, synced: true });
+    for (const k of moves) get(k.name.slice(6)).moved = true;
+    const giftVals = await Promise.all(gifts.map(async k => [k.name.slice(5), JSON.parse((await env.LICENSES.get(k.name)) || '{}')]));
+    for (const [code, g] of giftVals) Object.assign(get(`gift_${code}`), { giftName: g.name, giftActive: g.active !== false });
+    const list = [...map.values()].sort((a, b) => String(b.lastSeen || b.activatedAt || '').localeCompare(String(a.lastSeen || a.activatedAt || '')));
+    return json({ ok: true, users: list });
+  }
+
+  const purchase = String(body.purchase || '');
+  if (!validPurchase(purchase)) return json(fail('bad_request', 'Invalid user.'));
+
+  if (path === '/admin/user') {
+    const [bind, user, mv] = await Promise.all([
+      env.LICENSES.getWithMetadata(`bind:${purchase}`), env.LICENSES.get(`user:${purchase}`), env.LICENSES.get(`moves:${purchase}`),
+    ]);
+    const gift = purchase.startsWith('gift_') ? JSON.parse((await env.LICENSES.get(`gift:${purchase.slice(5)}`)) || 'null') : null;
+    return json({ ok: true, purchase, activated: !!bind?.value, activatedAt: bind?.metadata?.at, email: bind?.metadata?.email, moves: JSON.parse(mv || 'null'), gift, progress: JSON.parse(user || 'null') });
+  }
+
+  if (path === '/admin/action') {
+    const action = String(body.action || '');
+    if (action === 'gift_off' || action === 'gift_on') {
+      if (!purchase.startsWith('gift_')) return json(fail('bad_request', 'Not a gift code.'));
+      const k = `gift:${purchase.slice(5)}`;
+      const g = JSON.parse((await env.LICENSES.get(k)) || '{}');
+      await env.LICENSES.put(k, JSON.stringify({ ...g, active: action === 'gift_on' }));
+      return json({ ok: true });
+    }
+    if (action === 'reset_computer') { await env.LICENSES.delete(`bind:${purchase}`); return json({ ok: true }); }
+    if (action === 'reset_moves') { await env.LICENSES.delete(`moves:${purchase}`); return json({ ok: true }); }
+    return json(fail('bad_request', 'Unknown action.'));
+  }
+  return json(fail('bad_request', 'Unknown endpoint.'), 404);
+}
+
+// "Sign in with Discord": the app opens /admin/discord/start in the browser with a random state,
+// then polls /admin/discord/poll with the same state until this callback has finished.
+async function discordStart(env, url) {
+  const state = url.searchParams.get('state') || '';
+  if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET) return page('Discord sign-in isn’t set up on the server yet.');
+  if (!/^[0-9a-f]{64}$/.test(state)) return page('Invalid sign-in link.');
+  await env.LICENSES.put(`discstate:${state}`, JSON.stringify({ status: 'pending' }), { expirationTtl: 600 });
+  const q = new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, response_type: 'code', scope: 'identify', state, prompt: 'consent', redirect_uri: `${url.origin}/admin/discord/callback` });
+  return Response.redirect(`https://discord.com/oauth2/authorize?${q}`, 302);
+}
+
+async function discordCallback(env, url) {
+  const state = url.searchParams.get('state') || '', code = url.searchParams.get('code') || '';
+  if (!/^[0-9a-f]{64}$/.test(state)) return page('Invalid sign-in link.');
+  const cur = JSON.parse((await env.LICENSES.get(`discstate:${state}`)) || 'null');
+  if (!cur || cur.status !== 'pending') return page('This sign-in link has expired. Start again from CODERA.');
+  const deny = async message => { await env.LICENSES.put(`discstate:${state}`, JSON.stringify({ status: 'denied', message }), { expirationTtl: 300 }); return page(message); };
+  if (!code) return deny('Discord sign-in was cancelled.');
+  const tok = await fetch('https://discord.com/api/oauth2/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: env.DISCORD_CLIENT_ID, client_secret: env.DISCORD_CLIENT_SECRET, grant_type: 'authorization_code', code, redirect_uri: `${url.origin}/admin/discord/callback` }),
+  }).then(r => r.json()).catch(() => null);
+  if (!tok?.access_token) return deny('Discord didn’t accept the sign-in. Try again.');
+  const me = await fetch('https://discord.com/api/users/@me', { headers: { authorization: `Bearer ${tok.access_token}` } }).then(r => r.json()).catch(() => null);
+  const allowed = String(env.ADMIN_DISCORD_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
+  if (!me?.id || !allowed.includes(String(me.id))) return deny('That Discord account isn’t a CODERA admin.');
+  const who = `discord:${me.username || me.id}`;
+  await env.LICENSES.put(`discstate:${state}`, JSON.stringify({ status: 'ok', token: await newSession(env, who), who }), { expirationTtl: 300 });
+  return page('Signed in as a CODERA admin. You can close this tab and go back to CODERA.', true);
+}
+
+function page(message, ok = false) {
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  return new Response(`<!doctype html><meta charset="utf-8"><title>CODERA admin</title><body style="margin:0;height:100vh;display:grid;place-items:center;background:#070B16;color:#E8EDF8;font:16px system-ui"><div style="text-align:center;max-width:420px;padding:32px;border:1px solid #23314F;border-radius:18px;background:#0F172A"><div style="font-size:40px">${ok ? '✅' : '⚠️'}</div><p>${esc(message)}</p></div></body>`,
+    { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY' } });
 }
 
 // ---------------------------------------------------------------- Stripe lookups

@@ -1,3 +1,8 @@
+## CODERA 1.6.0
+
+- New Admin tab in Settings for the CODERA team: sign in with a username and password or with Discord to see users and their progress.
+- CODERA now shares a summary of your progress (courses, lessons finished, achievements, never your code) with the CODERA server while you're online. Details are under Settings → Your data.
+
 ## CODERA 1.5.1
 
 - Gift codes: enter a code like CODERA-ABCD-2345 on the verification screen instead of an order ID.

@@ -1,0 +1,79 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+// @ts-ignore plain JS worker
+import worker from '../server/license/worker.js';
+
+const DEV_A = 'a'.repeat(64), DEV_B = 'b'.repeat(64);
+function kv() {
+  const m = new Map<string, { v: string; meta?: any }>();
+  return {
+    m,
+    get: async (k: string) => m.get(k)?.v ?? null,
+    getWithMetadata: async (k: string) => ({ value: m.get(k)?.v ?? null, metadata: m.get(k)?.meta ?? null }),
+    put: async (k: string, v: string, o?: any) => { m.set(k, { v, meta: o?.metadata }); },
+    delete: async (k: string) => { m.delete(k); },
+    list: async ({ prefix }: any) => ({ keys: [...m].filter(([k]) => k.startsWith(prefix)).map(([name, x]) => ({ name, metadata: x.meta })), list_complete: true }),
+  };
+}
+const env = (extra: any = {}) => ({ STRIPE_KEY: 'x', PRICE_ID: 'p', LICENSES: kv(), ADMIN_USER: 'Felon', ADMIN_PASSWORD: 'correct horse', ...extra });
+const post = async (e: any, path: string, body: unknown, token?: string, ip = '1.2.3.4') =>
+  (await worker.fetch(new Request('https://w.example' + path, { method: 'POST', body: JSON.stringify(body), headers: { 'cf-connecting-ip': ip, ...(token ? { authorization: `Bearer ${token}` } : {}) } }), e)).json();
+afterEach(() => vi.unstubAllGlobals());
+
+describe('admin', () => {
+  it('signs in with the right username and password only, and rate-limits guessing', async () => {
+    const e = env();
+    expect(await post(e, '/admin/login', { user: 'felon', password: 'wrong' })).toMatchObject({ ok: false, code: 'denied' });
+    const ok = await post(e, '/admin/login', { user: 'Felon', password: 'correct horse' });
+    expect(ok).toMatchObject({ ok: true });
+    expect(ok.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(await post(e, '/admin/me', {}, ok.token)).toMatchObject({ ok: true });
+    expect(await post(e, '/admin/users', {})).toMatchObject({ ok: false, code: 'unauthorized' });
+    expect(await post(e, '/admin/users', {}, 'f'.repeat(64))).toMatchObject({ ok: false, code: 'unauthorized' });
+    for (let i = 0; i < 4; i++) await post(e, '/admin/login', { user: 'x', password: 'y' }, undefined, '9.9.9.9');
+    expect(await post(e, '/admin/login', { user: 'x', password: 'y' }, undefined, '9.9.9.9')).toMatchObject({ ok: false });
+    expect(await post(e, '/admin/login', { user: 'Felon', password: 'correct horse' }, undefined, '9.9.9.9')).toMatchObject({ code: 'rate_limited' });
+    await post(e, '/admin/logout', {}, ok.token);
+    expect(await post(e, '/admin/me', {}, ok.token)).toMatchObject({ code: 'unauthorized' });
+  });
+
+  it('is off when no admin secrets are set', async () => {
+    expect(await post(env({ ADMIN_USER: '', ADMIN_PASSWORD: '' }), '/admin/login', { user: '', password: '' })).toMatchObject({ code: 'not_configured' });
+  });
+
+  it('only the activated computer can sync progress; admins can list, view and revoke', async () => {
+    const e: any = env();
+    await e.LICENSES.put('gift:CODERA-AB12-CD34', JSON.stringify({ name: 'GOAT', active: true }));
+    await e.LICENSES.put('bind:gift_CODERA-AB12-CD34', DEV_A, { metadata: { at: '2026-12-05T10:00:00Z', email: 'GOAT (gift)' } });
+    const snap = { name: 'GOAT', version: '1.6.0', courses: { python: { done: [['hello', '2026-12-05', 1, 0, 0]] } } };
+    expect(await post(e, '/v1/sync', { purchase: 'gift_CODERA-AB12-CD34', device: DEV_B, snapshot: snap })).toMatchObject({ ok: false, code: 'in_use' });
+    expect(await post(e, '/v1/sync', { purchase: 'gift_CODERA-AB12-CD34', device: DEV_A, snapshot: snap })).toMatchObject({ ok: true });
+    expect(await post(e, '/v1/sync', { purchase: 'gift_CODERA-AB12-CD34', device: DEV_A, snapshot: snap })).toMatchObject({ ok: true, skipped: true });
+    const { token } = await post(e, '/admin/login', { user: 'Felon', password: 'correct horse' });
+    const users = await post(e, '/admin/users', {}, token);
+    expect(users.users).toHaveLength(1);
+    expect(users.users[0]).toMatchObject({ purchase: 'gift_CODERA-AB12-CD34', type: 'gift', name: 'GOAT', done: 1, giftActive: true, activated: true });
+    const u = await post(e, '/admin/user', { purchase: 'gift_CODERA-AB12-CD34' }, token);
+    expect(u.progress.courses.python.done[0][0]).toBe('hello');
+    expect(await post(e, '/admin/action', { purchase: 'gift_CODERA-AB12-CD34', action: 'gift_off' }, token)).toMatchObject({ ok: true });
+    expect(JSON.parse(await e.LICENSES.get('gift:CODERA-AB12-CD34')).active).toBe(false);
+    expect(await post(e, '/admin/action', { purchase: 'gift_CODERA-AB12-CD34', action: 'reset_computer' }, token)).toMatchObject({ ok: true });
+    expect(await e.LICENSES.get('bind:gift_CODERA-AB12-CD34')).toBeNull();
+  });
+
+  it('Discord sign-in lets only the listed Discord IDs in', async () => {
+    const e: any = env({ DISCORD_CLIENT_ID: 'cid', DISCORD_CLIENT_SECRET: 'csec', ADMIN_DISCORD_IDS: '551364970344873985' });
+    for (const [id, expectOk] of [['551364970344873985', true], ['123', false]] as const) {
+      const state = (expectOk ? 'a' : 'b').repeat(64);
+      const start = await worker.fetch(new Request(`https://w.example/admin/discord/start?state=${state}`), e);
+      expect(start.status).toBe(302);
+      expect(start.headers.get('location')).toContain('discord.com/oauth2/authorize');
+      expect(await post(e, '/admin/discord/poll', { state })).toMatchObject({ code: 'pending' });
+      vi.stubGlobal('fetch', vi.fn(async (u: any) => new Response(JSON.stringify(String(u).includes('/token') ? { access_token: 't' } : { id, username: 'tyler' }))));
+      const cb = await worker.fetch(new Request(`https://w.example/admin/discord/callback?state=${state}&code=c`), e);
+      expect(await cb.text()).toContain(expectOk ? 'Signed in' : 'isn’t a CODERA admin');
+      const r = await post(e, '/admin/discord/poll', { state });
+      if (expectOk) { expect(r.ok).toBe(true); expect(await post(e, '/admin/me', {}, r.token)).toMatchObject({ ok: true, who: 'discord:tyler' }); }
+      else expect(r).toMatchObject({ ok: false, code: 'denied' });
+    }
+  });
+});

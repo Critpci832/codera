@@ -153,6 +153,15 @@ export class LicenseManager {
     return false;
   }
 
+  /** Sends a progress summary to the licence server (for the admin dashboard). Never throws. */
+  async sendProgress(snapshot: unknown): Promise<void> {
+    if (this.bypass || !this.licensed) return;
+    await this.ready;
+    const s = this.stored;
+    if (!this.mine(s)) return;
+    await this.post('/v1/sync', { purchase: s.purchase, device: s.device === this.legacy ? this.legacy : this.device, legacy: this.legacy, snapshot }, 10000).catch(() => {});
+  }
+
   info() { return this.stored ? { email: this.stored.email, verifiedAt: this.stored.verifiedAt } : null; }
   isLicensed() { return this.licensed; }
   whenLicensed(): Promise<void> { return this.licensed ? Promise.resolve() : new Promise(r => this.waiters.push(r)); }

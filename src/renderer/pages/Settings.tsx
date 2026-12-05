@@ -7,13 +7,14 @@ import { RuntimeProgressView, useRuntimeInstall } from '../components/RuntimeMod
 import { Editor } from '../components/Editor';
 import { LogoMark } from '../components/Logo';
 import { GOALS, LEVELS } from './Onboarding';
+import { AdminSection } from './Admin';
 import { completedCount, today } from '../lib/progress';
 import {
   IconUser, IconPalette, IconCode, IconTarget, IconBox, IconShield, IconFolder, IconInfo, IconCheck,
-  IconDownload, IconUpload, IconReset, IconKeyboard, IconAward, IconCards, IconBulb, IconFlame,
+  IconDownload, IconUpload, IconReset, IconKeyboard, IconAward, IconCards, IconBulb, IconFlame, IconLock,
 } from '../components/Icons';
 
-type SectionId = 'profile' | 'appearance' | 'editor' | 'learning' | 'runtimes' | 'licence' | 'data' | 'about';
+type SectionId = 'profile' | 'appearance' | 'editor' | 'learning' | 'runtimes' | 'licence' | 'data' | 'about' | 'admin';
 const SECTIONS: { id: SectionId; label: string; icon: React.ReactNode; desc: string }[] = [
   { id: 'profile', label: 'Profile', icon: <IconUser size={17} />, desc: 'Your name, experience and goals' },
   { id: 'appearance', label: 'Appearance', icon: <IconPalette size={17} />, desc: 'Theme and motion' },
@@ -23,6 +24,7 @@ const SECTIONS: { id: SectionId; label: string; icon: React.ReactNode; desc: str
   { id: 'licence', label: 'Licence', icon: <IconShield size={17} />, desc: 'Your purchase on this computer' },
   { id: 'data', label: 'Your data', icon: <IconFolder size={17} />, desc: 'Backups and reset' },
   { id: 'about', label: 'About', icon: <IconInfo size={17} />, desc: 'Version, updates and shortcuts' },
+  { id: 'admin', label: 'Admin', icon: <IconLock size={17} />, desc: 'Team sign-in and users' },
 ];
 
 function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
@@ -63,6 +65,7 @@ export function Settings() {
           {section === 'licence' && <LicenseSection />}
           {section === 'data' && <DataSection />}
           {section === 'about' && <AboutSection />}
+          {section === 'admin' && <AdminSection />}
         </div>
       </div>
     </div></div>
@@ -312,6 +315,7 @@ function DataSection() {
       <Row icon={<IconUpload size={17} />} title="Restore from a backup" desc="Loads a backup file made with “Save backup”. It replaces the progress on this computer.">
         <button className="btn" disabled={!!busy} onClick={restore}>{busy === 'import' ? <span className="spinner" /> : null} Restore…</button>
       </Row>
+      <Row icon={<IconShield size={17} />} title="Progress shared with CODERA" desc="While you’re online, CODERA sends a summary of your progress to the CODERA server: courses, which lessons you’ve finished and when, achievements, certificates and review stats, plus your name, app version and country. Code you write is never sent. It’s used to support you and improve the courses." />
       <Row icon={<IconFolder size={17} />} title="Data folder" desc={<span className="mono" style={{ wordBreak: 'break-all' }}>{info?.userData}</span>}>
         <button className="btn" onClick={() => api().openDataFolder()}>Open folder</button>
       </Row>

@@ -49,6 +49,14 @@ export interface CoderaApi {
   exportCourse(p: { courseTitle: string; files: Record<string, string> }): Promise<{ ok: boolean; path?: string }>;
   exportCertificate(p: { svg: string; format: 'pdf' | 'png'; fileName: string }): Promise<{ ok: boolean; path?: string }>;
   exportState(): Promise<{ ok: boolean; path?: string }>;
+  adminStatus(): Promise<{ signedIn: boolean; who: string | null }>;
+  adminLogin(user: string, password: string): Promise<{ ok: boolean; message?: string; who?: string }>;
+  adminDiscord(): Promise<{ ok: boolean; message?: string; who?: string }>;
+  adminDiscordCancel(): void;
+  adminLogout(): Promise<{ ok: boolean }>;
+  adminUsers(): Promise<any>;
+  adminUser(id: string): Promise<any>;
+  adminAction(id: string, action: string): Promise<any>;
   importState(): Promise<{ ok: boolean; state?: AppState; error?: string }>;
 }
 

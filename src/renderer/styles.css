@@ -839,3 +839,55 @@ h3 { font-size: 15px; font-weight: 650; margin: 0 0 8px; }
 .shortcuts kbd { margin-left: 4px; }
 @media (max-width: 980px) { .settings-layout { grid-template-columns: 1fr; } .settings-nav { position: static; flex-direction: row; flex-wrap: wrap; } .settings-tab-text span { display: none; } .choice-cards { grid-template-columns: 1fr; } }
 [data-motion='reduce'] .cert-paper, [data-motion='reduce'] .review-card, [data-motion='reduce'] .explain-step { animation: none; }
+
+/* ---------- Admin ---------- */
+.admin-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 12px; padding: 10px 14px; border-radius: 12px; background: var(--ok-soft); border: 1px solid rgba(52,211,153,.25); }
+.admin-who { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--text-2); }
+.admin-who svg { color: var(--ok); }
+.admin-login { display: grid; place-items: center; padding: 26px 0 10px; }
+.admin-login-card { width: min(400px, 100%); display: flex; flex-direction: column; gap: 12px; padding: 26px; border-radius: 20px; border: 1px solid var(--border); background: radial-gradient(400px 180px at 50% 0%, rgba(37,99,235,.18), transparent 70%), var(--panel-2); box-shadow: var(--shadow); animation: rise var(--t-slow) var(--ease) both; }
+.admin-login-card h3 { margin: 0; font-size: 20px; text-align: center; }
+.admin-login-card > p { margin: -6px 0 6px; text-align: center; }
+.admin-login-ico { width: 56px; height: 56px; margin: 0 auto; border-radius: 18px; display: grid; place-items: center; color: #fff; background: var(--grad-brand); box-shadow: 0 10px 24px -10px var(--accent-glow); }
+.pw-wrap { position: relative; display: flex; }
+.pw-wrap .input { flex: 1; padding-right: 64px; }
+.pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: var(--panel-3); color: var(--text-2); font: 600 12px Inter, sans-serif; padding: 5px 9px; border-radius: 8px; cursor: pointer; }
+.admin-err { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: var(--err-soft); color: var(--err); font-size: 13.5px; }
+.admin-or { display: flex; align-items: center; gap: 10px; color: var(--text-3); font-size: 12px; }
+.admin-or::before, .admin-or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.discord-btn { background: #5865F2 !important; color: #fff !important; border-color: transparent !important; }
+.discord-btn:hover:not(:disabled) { background: #4752C4 !important; }
+.admin-wait { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: var(--text-2); padding: 10px 12px; border-radius: 10px; background: var(--panel); }
+.admin-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.admin-tiles > div { padding: 12px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border-soft); display: flex; flex-direction: column; }
+.admin-tiles b { font-size: 22px; font-weight: 800; }
+.admin-tiles span { font-size: 11.5px; color: var(--text-3); }
+.admin-list { display: flex; flex-direction: column; gap: 6px; }
+.admin-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--panel-2); cursor: pointer; text-align: left; font: inherit; color: inherit; transition: border-color var(--t) var(--ease), transform var(--t) var(--ease); }
+.admin-row:hover { border-color: var(--accent); transform: translateX(2px); }
+.admin-row.off { opacity: .6; }
+.admin-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.admin-row-main b, .admin-row-main span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-row-stat { display: flex; flex-direction: column; align-items: flex-end; min-width: 76px; }
+.admin-row-stat b { font-size: 13px; }
+.admin-row-stat span { font-size: 11px; color: var(--text-3); }
+.admin-avatar { width: 36px; height: 36px; border-radius: 11px; flex: none; display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff; background: var(--grad-brand); }
+.admin-avatar.lg { width: 60px; height: 60px; border-radius: 18px; font-size: 21px; }
+.admin-user-head { display: flex; gap: 16px; align-items: flex-start; padding: 16px; border-radius: 16px; background: radial-gradient(400px 160px at 0% 0%, rgba(37,99,235,.18), transparent 70%), var(--panel-2); border: 1px solid var(--border-soft); }
+.admin-user-head h3 { margin: 0 0 2px; font-size: 20px; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.admin-heat { display: grid; grid-template-columns: repeat(28, 1fr); gap: 3px; }
+.admin-heat i { aspect-ratio: 1; border-radius: 3px; background: var(--panel-3); }
+.admin-heat i.l1 { background: rgba(59,130,246,.35); } .admin-heat i.l2 { background: rgba(59,130,246,.65); } .admin-heat i.l3 { background: var(--accent); }
+.admin-course { border-radius: 12px; border: 1px solid var(--border-soft); background: var(--panel-2); overflow: hidden; }
+.admin-course-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.admin-course-head .chev { transition: transform var(--t) var(--ease); color: var(--text-3); }
+.admin-course-head .chev.open { transform: rotate(180deg); }
+.admin-course-body { padding: 4px 14px 14px; border-top: 1px solid var(--border-soft); animation: rise var(--t) var(--ease) both; }
+.admin-module { margin-top: 10px; }
+.admin-module-title { font-weight: 650; font-size: 13.5px; margin-bottom: 4px; }
+.admin-lesson { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; font-size: 13px; color: var(--text-3); }
+.admin-lesson .dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--border-strong); display: grid; place-items: center; flex: none; }
+.admin-lesson.done { color: var(--text); }
+.admin-lesson.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.admin-lesson.started .dot { border-color: var(--accent); background: var(--accent-soft); }

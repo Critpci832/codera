@@ -12,6 +12,7 @@ import { killAll, sweepOldWorkspaces } from './runner/process';
 import { RuntimeManager, setBundledToolsDir, type Fetcher } from './runtimes/manager';
 import { UpdateGate } from './updater';
 import { LicenseManager, BUY_URL } from './license';
+import { admin, progressSnapshot } from './admin';
 import type { AppState, CheckRequest, RunRequest } from '../src/shared/types';
 
 const isDev = !app.isPackaged;
@@ -129,7 +130,16 @@ function registerIpc() {
   ipcMain.handle('catalog:get', async () => { await ready(); return content.getCatalog(); });
   ipcMain.handle('course:get', async (_e, id: string) => { await ready(); return content.getCourse(id); });
   ipcMain.handle('state:get', async () => { await ready(); return store.get(); });
-  ipcMain.on('state:set', (_e, s: AppState) => { if (gateIsOpen && license.isLicensed()) store.set(s); });
+  ipcMain.on('state:set', (_e, s: AppState) => { if (gateIsOpen && license.isLicensed()) { store.set(s); scheduleSync(); } });
+  ipcMain.handle('admin:status', () => admin.status());
+  ipcMain.handle('admin:login', (_e, u: string, p: string) => admin.login(u, p));
+  let discordCancel = false;
+  ipcMain.handle('admin:discord', () => { discordCancel = false; return admin.discord(() => discordCancel); });
+  ipcMain.on('admin:discord-cancel', () => { discordCancel = true; });
+  ipcMain.handle('admin:logout', () => admin.logout());
+  ipcMain.handle('admin:users', () => admin.users());
+  ipcMain.handle('admin:user', (_e, id: string) => admin.user(String(id)));
+  ipcMain.handle('admin:action', (_e, id: string, action: string) => admin.action(String(id), String(action)));
 
   ipcMain.handle('license:status', async () => { await gate.whenOpen(); return license.status(); });
   ipcMain.handle('license:verify', (_e, query: string) => license.verify(String(query || '').slice(0, 200)));
@@ -247,6 +257,16 @@ function registerIpc() {
   });
 }
 
+// Progress summary for the admin dashboard: sent within a minute of changes, and soon after startup.
+let syncTimer: NodeJS.Timeout | null = null;
+function scheduleSync(delay = 60000) {
+  if (syncTimer) return;   // one send per minute at most, however often progress is saved
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    if (license?.isLicensed()) license.sendProgress(progressSnapshot(store.get(), app.getVersion(), `${process.platform}-${process.arch}`));
+  }, delay);
+}
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 else {
@@ -268,6 +288,7 @@ else {
     store = new StateStore(userData);
     // Development builds skip the purchase check unless CODERA_LICENSE_TEST=1.
     license = new LicenseManager(userData, isDev && process.env.CODERA_LICENSE_TEST !== '1', packMode);
+    license.whenLicensed().then(() => scheduleSync(15000));
     // Check in every few hours while open: a refunded order or switched-off gift code locks the app.
     setInterval(async () => {
       if (await license.recheck().catch(() => false)) { store.flush(); app.relaunch(); app.exit(0); }
