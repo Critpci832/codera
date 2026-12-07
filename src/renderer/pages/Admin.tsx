@@ -1,11 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../lib/store';
 import { api } from '../api';
 import type { Course } from '../../shared/types';
 import { ACHIEVEMENTS } from '../lib/progress';
 import { Bar } from '../components/Ring';
 import { LangBadge } from '../components/LangDropdown';
-import { IconArrowLeft, IconCheck, IconReset, IconX, IconUser, IconAward, IconCards, IconFlame, IconShield, IconChevron, IconThumbUp, IconThumbDown, IconGift, IconCopy } from '../components/Icons';
+import { IconArrowLeft, IconCheck, IconReset, IconX, IconUser, IconAward, IconCards, IconFlame, IconShield, IconChevron, IconThumbUp, IconThumbDown, IconGift, IconCopy, IconSearch } from '../components/Icons';
 import { levelOf } from '../lib/xp';
 
 const ago = (iso?: string) => {
@@ -20,34 +21,106 @@ const ago = (iso?: string) => {
 const initials = (t: string) => (t || '?').replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
 const DiscordLogo = () => <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18.2 18.2 0 0 0-5.6 0L8.6 3a19.5 19.5 0 0 0-4.9 1.4C.6 9 .1 13.6.3 18.1a19.7 19.7 0 0 0 6 3l1.3-2.1a12.8 12.8 0 0 1-2-1l.5-.4a14 14 0 0 0 11.8 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.6 19.6 0 0 0 6-3c.4-5.2-.7-9.7-3.4-13.7zM8.5 15.4c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4zm7 0c-1.2 0-2.1-1.1-2.1-2.4s.9-2.4 2.1-2.4 2.2 1.1 2.1 2.4c0 1.3-.9 2.4-2.1 2.4z" /></svg>;
 
+// Shared signed-in state, so the sidebar can show "Admin" while you're signed in.
+let adminWho: string | null = null;
+const adminListeners = new Set<() => void>();
+const setAdmin = (who: string | null) => { adminWho = who; adminListeners.forEach(f => f()); };
+let adminChecked = false;
+export function useAdminSignedIn() {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const f = () => force(n => n + 1);
+    adminListeners.add(f);
+    if (!adminChecked) { adminChecked = true; api().adminStatus().then(s => setAdmin(s.signedIn ? s.who : null)); }
+    return () => { adminListeners.delete(f); };
+  }, []);
+  return adminWho;
+}
+const signOut = async () => { await api().adminLogout(); setAdmin(null); };
+
+/** Settings → Admin: sign in here, then open the dashboard. */
 export function AdminSection() {
-  const [st, setSt] = useState<{ signedIn: boolean; who: string | null } | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<'users' | 'feedback'>('users');
-  useEffect(() => { api().adminStatus().then(setSt); }, []);
-  if (!st) return <div className="skeleton" style={{ height: 200, marginTop: 14 }} />;
-  if (!st.signedIn) return <AdminLogin onDone={who => setSt({ signedIn: true, who })} />;
-  const signOut = async () => { await api().adminLogout(); setSt({ signedIn: false, who: null }); setSelected(null); };
+  const app = useApp();
+  const who = useAdminSignedIn();
+  if (!who) return <AdminLogin compact onDone={w => { setAdmin(w); app.go({ name: 'admin' } as any); }} />;
   return (
-    <div className="admin">
-      <div className="admin-bar">
-        <span className="admin-who"><IconShield size={15} /> Signed in as <b>{st.who}</b></span>
-        <button className="btn sm ghost" onClick={signOut}>Sign out</button>
-      </div>
-      {!selected && (
-        <div className="seg admin-tabs" role="tablist">
-          <button role="tab" className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')}>Users</button>
-          <button role="tab" className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>Lesson feedback</button>
-        </div>
-      )}
-      {selected ? <AdminUser purchase={selected} onBack={() => setSelected(null)} onSignedOut={() => setSt({ signedIn: false, who: null })} />
-        : tab === 'users' ? <AdminUsers onOpen={setSelected} onSignedOut={() => setSt({ signedIn: false, who: null })} />
-        : <AdminFeedback onSignedOut={() => setSt({ signedIn: false, who: null })} />}
+    <div className="admin-gate">
+      <span className="admin-gate-ico"><IconShield size={22} /></span>
+      <div style={{ flex: 1 }}><b>Signed in as {who}</b><div className="muted small">The admin dashboard shows every user, their progress and lesson feedback.</div></div>
+      <button className="btn ghost" onClick={signOut}>Sign out</button>
+      <button className="btn primary" onClick={() => app.go({ name: 'admin' } as any)}>Open dashboard</button>
     </div>
   );
 }
 
-function AdminLogin({ onDone }: { onDone: (who: string) => void }) {
+/** The full-screen admin dashboard. */
+export function AdminPage() {
+  const app = useApp();
+  const who = useAdminSignedIn();
+  const [tab, setTab] = useState<'users' | 'feedback'>('users');
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [err, setErr] = useState<string>();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [gift, setGift] = useState(false);
+  const load = async () => {
+    setErr(undefined);
+    const r = await api().adminUsers();
+    if (r?.code === 'unauthorized') return setAdmin(null);
+    if (r?.ok) setRows(r.users); else setErr(r?.message || 'Couldn’t load users.');
+  };
+  useEffect(() => { if (who) load(); }, [who]);
+  if (!who) return <div className="page"><div className="admin-login-page"><AdminLogin onDone={w => setAdmin(w)} /></div></div>;
+
+  const week = Date.now() - 7 * 86400000;
+  const all = rows ?? [];
+  const kpis = [
+    { n: all.length, l: 'Users', ico: <IconUser size={16} /> },
+    { n: all.filter(u => u.lastSeen && Date.parse(u.lastSeen) > week).length, l: 'Active this week', ico: <IconFlame size={16} /> },
+    { n: all.filter(u => u.type === 'purchase').length, l: 'Paid', ico: <IconCheck size={16} /> },
+    { n: all.filter(u => u.type === 'gift').length, l: 'Gift codes', ico: <IconGift size={16} /> },
+    { n: all.reduce((a, u) => a + (u.done ?? 0), 0), l: 'Tasks completed', ico: <IconCards size={16} /> },
+  ];
+  return (
+    <div className="page admin-page"><div className="page-inner admin-inner">
+      <header className="admin-header">
+        <div>
+          <div className="eyebrow">CODERA team</div>
+          <h1 className="display">Admin</h1>
+        </div>
+        <div className="admin-header-right">
+          <span className="admin-who"><IconShield size={14} /> {who}</span>
+          <button className="btn ghost" onClick={() => { setRows(null); load(); }}><IconReset size={14} /> Refresh</button>
+          <button className="btn ghost" onClick={signOut}>Sign out</button>
+          <button className="btn primary" onClick={() => setGift(true)}><IconGift size={15} /> New gift code</button>
+        </div>
+      </header>
+
+      <div className="admin-kpis">
+        {kpis.map(k => <div key={k.l} className="admin-kpi"><span className="admin-kpi-ico">{k.ico}</span><b>{rows ? k.n.toLocaleString() : '–'}</b><span>{k.l}</span></div>)}
+      </div>
+
+      <div className="admin-tabbar" role="tablist">
+        <button role="tab" className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')}>Users <span>{rows?.length ?? ''}</span></button>
+        <button role="tab" className={tab === 'feedback' ? 'on' : ''} onClick={() => setTab('feedback')}>Lesson feedback</button>
+      </div>
+
+      {err && <div className="admin-err">{err}</div>}
+      {tab === 'users' ? (
+        <div className="admin-split">
+          <AdminUserList rows={rows} selected={selected} onSelect={setSelected} />
+          <div className="admin-detail">
+            {selected ? <AdminUser key={selected} purchase={selected} onBack={() => { setSelected(null); load(); }} onChanged={load} onSignedOut={() => setAdmin(null)} />
+              : <div className="admin-empty"><span className="admin-empty-ico"><IconUser size={26} /></span><b>Select a user</b><span>Their progress, activity and admin actions appear here.</span></div>}
+          </div>
+        </div>
+      ) : <AdminFeedback onSignedOut={() => setAdmin(null)} />}
+
+      {gift && <GiftModal onClose={() => setGift(false)} onCreated={load} />}
+    </div></div>
+  );
+}
+
+function AdminLogin({ onDone, compact }: { onDone: (who: string) => void; compact?: boolean }) {
   const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
   const [show, setShow] = useState(false);
@@ -68,7 +141,7 @@ function AdminLogin({ onDone }: { onDone: (who: string) => void }) {
     if (r.ok) onDone(r.who || 'Discord'); else if (r.message !== 'Cancelled.') setErr(r.message);
   };
   return (
-    <div className="admin-login">
+    <div className={`admin-login ${compact ? 'compact' : ''}`}>
       <div className="admin-login-card">
         <div className="admin-login-ico"><IconShield size={26} /></div>
         <h3>Admin sign-in</h3>
@@ -97,75 +170,45 @@ function AdminLogin({ onDone }: { onDone: (who: string) => void }) {
 
 type Row = { banned?: boolean; giftExpires?: string | null; purchase: string; type: 'purchase' | 'gift'; email?: string; name?: string; giftName?: string; giftActive?: boolean; activated?: boolean; activatedAt?: string; lastSeen?: string; version?: string; done?: number; courses?: number; country?: string; synced?: boolean };
 
-function AdminUsers({ onOpen, onSignedOut }: { onOpen: (id: string) => void; onSignedOut: () => void }) {
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [err, setErr] = useState<string>();
+function AdminUserList({ rows, selected, onSelect }: { rows: Row[] | null; selected: string | null; onSelect: (id: string) => void }) {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<'all' | 'purchase' | 'gift' | 'active'>('all');
-  const load = async () => {
-    setErr(undefined);
-    const r = await api().adminUsers();
-    if (r?.code === 'unauthorized') return onSignedOut();
-    if (r?.ok) setRows(r.users); else setErr(r?.message || 'Couldn’t load users.');
-  };
-  useEffect(() => { load(); }, []);
   const week = Date.now() - 7 * 86400000;
   const shown = (rows ?? []).filter(u => {
     if (filter === 'purchase' && u.type !== 'purchase') return false;
     if (filter === 'gift' && u.type !== 'gift') return false;
     if (filter === 'active' && !(u.lastSeen && Date.parse(u.lastSeen) > week)) return false;
-    const t = `${u.name ?? ''} ${u.email ?? ''} ${u.giftName ?? ''} ${u.purchase}`.toLowerCase();
-    return t.includes(q.toLowerCase());
+    return `${u.name ?? ''} ${u.email ?? ''} ${u.giftName ?? ''} ${u.purchase}`.toLowerCase().includes(q.toLowerCase());
   });
-  const total = rows?.length ?? 0;
-  const active = rows?.filter(u => u.lastSeen && Date.parse(u.lastSeen) > week).length ?? 0;
-  const gifts = rows?.filter(u => u.type === 'gift').length ?? 0;
-  const lessons = rows?.reduce((a, u) => a + (u.done ?? 0), 0) ?? 0;
   return (
-    <>
-      <div className="admin-tiles">
-        <div><b>{total}</b><span>users</span></div>
-        <div><b>{active}</b><span>active this week</span></div>
-        <div><b>{gifts}</b><span>gift codes</span></div>
-        <div><b>{lessons}</b><span>tasks completed</span></div>
+    <div className="admin-list-panel">
+      <div className="admin-search"><IconSearch size={15} /><input placeholder="Search name, email or code" value={q} onChange={e => setQ(e.target.value)} /></div>
+      <div className="admin-filters">
+        {(['all', 'purchase', 'gift', 'active'] as const).map(f => <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{{ all: 'All', purchase: 'Paid', gift: 'Gifts', active: 'Active' }[f]}</button>)}
       </div>
-      <NewGift onCreated={load} />
-      <div className="row wrap" style={{ margin: '14px 0 10px' }}>
-        <input className="input" style={{ flex: 1, minWidth: 200 }} placeholder="Search name, email or code" value={q} onChange={e => setQ(e.target.value)} />
-        <button className="btn" onClick={() => { setRows(null); load(); }}><IconReset size={14} /> Refresh</button>
+      <div className="admin-list">
+        {rows === null ? [0, 1, 2].map(i => <div key={i} className="skeleton" style={{ height: 58, borderRadius: 12 }} />)
+          : shown.length === 0 ? <div className="muted small" style={{ padding: 20, textAlign: 'center' }}>{rows.length ? 'No users match.' : 'No users yet.'}</div>
+          : shown.map(u => {
+            const title = u.name || u.giftName || u.email || u.purchase;
+            const status = u.banned ? 'banned' : u.type === 'gift' && u.giftActive === false ? 'off' : u.lastSeen && Date.parse(u.lastSeen) > week ? 'active' : u.activated ? 'idle' : 'unused';
+            return (
+              <button key={u.purchase} className={`admin-row ${selected === u.purchase ? 'sel' : ''} ${status === 'off' || status === 'banned' ? 'off' : ''}`} onClick={() => onSelect(u.purchase)}>
+                <span className="admin-avatar">{initials(title)}<i className={`st ${status}`} /></span>
+                <span className="admin-row-main">
+                  <b>{title}</b>
+                  <span>{u.type === 'gift' ? 'Gift' : 'Paid'} · {u.done ?? 0} tasks{u.banned ? ' · banned' : status === 'off' ? ' · off' : ''}</span>
+                </span>
+                <span className="admin-row-when">{u.lastSeen ? ago(u.lastSeen) : u.activated ? 'activated' : 'not used'}</span>
+              </button>
+            );
+          })}
       </div>
-      <div className="row wrap" style={{ marginBottom: 12 }}>
-        {(['all', 'purchase', 'gift', 'active'] as const).map(f => <button key={f} className={`pill-btn ${filter === f ? 'on' : ''}`} onClick={() => setFilter(f)}>{{ all: 'All', purchase: 'Paid', gift: 'Gift codes', active: 'Active this week' }[f]}</button>)}
-      </div>
-      {err && <div className="admin-err">{err}</div>}
-      {rows === null && !err ? <div className="skeleton" style={{ height: 220 }} />
-        : shown.length === 0 ? <div className="muted" style={{ padding: 20, textAlign: 'center' }}>{total ? 'No users match.' : 'No users yet.'}</div>
-        : (
-          <div className="admin-list">
-            {shown.map(u => {
-              const title = u.name || u.giftName || u.email || u.purchase;
-              const off = (u.type === 'gift' && u.giftActive === false) || !!u.banned;
-              return (
-                <button key={u.purchase} className={`admin-row ${off ? 'off' : ''}`} onClick={() => onOpen(u.purchase)}>
-                  <span className="admin-avatar">{initials(title)}</span>
-                  <span className="admin-row-main">
-                    <b>{title}</b>
-                    <span className="muted small">{u.type === 'gift' ? u.purchase.slice(5) : u.email || u.purchase.slice(0, 18) + '…'}{u.giftExpires ? ` · ${Date.parse(u.giftExpires) < Date.now() ? 'expired' : 'expires'} ${new Date(u.giftExpires).toLocaleDateString()}` : ''}</span>
-                  </span>
-                  {u.banned && <span className="chip development">Banned</span>}
-                  <span className={`chip ${u.type === 'gift' ? (u.giftActive === false ? 'development' : 'early') : 'full'}`}>{u.type === 'gift' ? (u.giftActive === false ? 'Gift · off' : 'Gift') : 'Paid'}</span>
-                  <span className="admin-row-stat"><b>{u.done ?? 0}</b><span>tasks</span></span>
-                  <span className="admin-row-stat"><b>{u.lastSeen ? ago(u.lastSeen) : u.activated ? 'activated' : 'not used'}</b><span>{u.lastSeen ? `v${u.version || '?'}${u.country ? ' · ' + u.country : ''}` : u.activatedAt ? ago(u.activatedAt) : ''}</span></span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-    </>
+    </div>
   );
 }
 
-function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack: () => void; onSignedOut: () => void }) {
+function AdminUser({ purchase, onBack, onSignedOut, onChanged }: { purchase: string; onBack: () => void; onSignedOut: () => void; onChanged?: () => void }) {
   const app = useApp();
   const [d, setD] = useState<any>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -190,14 +233,14 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
     if (r?.ok && action === 'gift_rename') setRenaming(null);
     if (r?.ok && action === 'gift_delete') { setBusy(null); app.toast({ title: 'Gift code deleted', kind: 'success' }); onBack(); return; }
     setBusy(null);
-    if (r?.ok) { app.toast({ title: 'Done', kind: 'success' }); load(); } else app.toast({ title: 'Couldn’t do that', body: r?.message });
+    if (r?.ok) { app.toast({ title: 'Done', kind: 'success' }); load(); onChanged?.(); } else app.toast({ title: 'Couldn’t do that', body: r?.message });
   };
   const days = useMemo(() => {
     const out: { d: string; n: number }[] = [];
     for (let i = 83; i >= 0; i--) { const dt = new Date(Date.now() - i * 86400000); const k = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`; out.push({ d: k, n: p?.activity?.[k] ?? 0 }); }
     return out;
   }, [p]);
-  if (!d) return <div className="skeleton" style={{ height: 300 }} />;
+  if (!d) return <div className="stack" style={{ gap: 12 }}><div className="skeleton" style={{ height: 96, borderRadius: 16 }} /><div className="skeleton" style={{ height: 44 }} /><div className="skeleton" style={{ height: 180, borderRadius: 16 }} /></div>;
   if (!d.ok) return <div className="admin-err">{d.message}</div>;
   const isGift = purchase.startsWith('gift_');
   const title = p?.name || d.gift?.name || d.email || 'Unknown user';
@@ -210,7 +253,6 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
 
   return (
     <div className="admin-user">
-      <button className="btn ghost sm" onClick={onBack} style={{ marginBottom: 10 }}><IconArrowLeft size={14} /> All users</button>
       <div className="admin-user-head">
         <span className="admin-avatar lg">{initials(title)}</span>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -225,14 +267,14 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
           )}
           <div className="muted small">{d.email || (isGift ? 'Gift code' : '')}{p?.experience ? ` · ${p.experience}` : ''}{p?.goals?.length ? ` · wants: ${p.goals.join(', ')}` : ''}</div>
           <div className="mono small muted" style={{ marginTop: 4, wordBreak: 'break-all' }}>{isGift ? purchase.slice(5) : purchase}</div>
-        </div>
-        <div className="stack" style={{ gap: 6, alignItems: 'flex-end' }}>
+        <div className="admin-chips">
           {d.ban && <span className="chip development">Banned</span>}
           {isGift && <span className={`chip ${d.gift?.active === false ? 'development' : 'full'}`}>{d.gift?.active === false ? 'Switched off' : 'Gift active'}</span>}
           {isGift && <span className={`chip ${d.gift?.expires && Date.parse(d.gift.expires) < Date.now() ? 'development' : ''}`}>{d.gift?.expires ? `${Date.parse(d.gift.expires) < Date.now() ? 'Expired' : 'Expires'} ${new Date(d.gift.expires).toLocaleDateString()}` : 'Never expires'}</span>}
           {p?.xp !== undefined && <span className="chip early">Level {levelOf(p.xp).level} · {p.xp.toLocaleString()} XP</span>}
           <span className={`chip ${d.activated ? 'full' : ''}`}>{d.activated ? `Activated ${ago(d.activatedAt)}` : 'Not activated'}</span>
-          {p?.server?.lastSeen && <span className="muted small">Last seen {ago(p.server.lastSeen)} · v{p.version}{p.server.country ? ` · ${p.server.country}` : ''}</span>}
+          {p?.server?.lastSeen && <span className="admin-seen">Last seen {ago(p.server.lastSeen)} · v{p.version}{p.server.country ? ` · ${p.server.country}` : ''}</span>}
+        </div>
         </div>
       </div>
 
@@ -288,10 +330,10 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
             <div><b>{acc === null ? '—' : `${acc}%`}</b><span>review accuracy</span></div>
           </div>
 
-          <h4 className="settings-sub"><IconFlame size={14} /> Activity (last 12 weeks)</h4>
+          <h4 className="admin-h"><IconFlame size={14} /> Activity · last 12 weeks</h4>
           <div className="admin-heat">{days.map(x => <i key={x.d} title={`${x.d}: ${x.n}`} className={x.n === 0 ? '' : x.n < 3 ? 'l1' : x.n < 6 ? 'l2' : 'l3'} />)}</div>
 
-          <h4 className="settings-sub">Courses</h4>
+          <h4 className="admin-h">Courses</h4>
           <div className="stack" style={{ gap: 8 }}>
             {courses.length === 0 && <div className="muted small">No courses started.</div>}
             {courses.map(([id, c]) => {
@@ -339,13 +381,13 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
             })}
           </div>
 
-          <h4 className="settings-sub"><IconAward size={14} /> Achievements</h4>
+          <h4 className="admin-h"><IconAward size={14} /> Achievements</h4>
           <div className="row wrap">
             {achievements.length === 0 && <span className="muted small">None yet.</span>}
             {achievements.map(id => <span key={id} className="pill-btn on" title={ACHIEVEMENTS.find(a => a.id === id)?.desc}>{ACHIEVEMENTS.find(a => a.id === id)?.title ?? id}</span>)}
           </div>
 
-          <h4 className="settings-sub"><IconCards size={14} /> Review</h4>
+          <h4 className="admin-h"><IconCards size={14} /> Review</h4>
           <div className="muted small">{p.review?.sessions ?? 0} sessions · {p.review?.answered ?? 0} answers · {p.review?.mastered ?? 0} questions mastered</div>
         </>
       )}
@@ -354,13 +396,14 @@ function AdminUser({ purchase, onBack, onSignedOut }: { purchase: string; onBack
 }
 
 /** Makes a new gift code on the server and shows it, ready to copy. */
-function NewGift({ onCreated }: { onCreated: () => void }) {
+function GiftModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const app = useApp();
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [days, setDays] = useState(0);
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<{ code: string; expires?: string } | null>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { const t = setTimeout(() => nameRef.current?.focus(), 60); const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', h); return () => { clearTimeout(t); window.removeEventListener('keydown', h); }; }, []);
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -370,27 +413,28 @@ function NewGift({ onCreated }: { onCreated: () => void }) {
     else app.toast({ title: 'Couldn’t create the code', body: r?.message });
   };
   const copy = (t: string) => { navigator.clipboard.writeText(t).then(() => app.toast({ title: 'Copied', kind: 'success' })); };
-  if (!open) return <button className="btn primary" style={{ marginTop: 14 }} onClick={() => { setOpen(true); setMade(null); setName(''); }}><IconGift size={15} /> New gift code</button>;
-  return (
-    <div className="admin-gift">
-      {made ? (
-        <>
-          <b>Gift code ready{name ? ` for ${name}` : ''}</b>
-          <div className="gift-code"><span className="mono">{made.code}</span><button className="btn sm" onClick={() => copy(made.code)}><IconCopy size={14} /> Copy</button></div>
-          <div className="muted small">{made.expires ? `Works until ${new Date(made.expires).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Works until you revoke it.'} They enter it on the verification screen instead of an order ID. It works on one computer.</div>
-          <div className="row"><button className="btn sm" onClick={() => { setMade(null); setName(''); }}>Make another</button><button className="btn sm ghost" onClick={() => setOpen(false)}>Done</button></div>
-        </>
-      ) : (
-        <form onSubmit={create} className="stack" style={{ gap: 10 }}>
-          <b>New gift code</b>
-          <label className="field"><span>Who it’s for</span><input className="input" autoFocus maxLength={60} placeholder="e.g. Sam (tester)" value={name} onChange={e => setName(e.target.value)} /></label>
-          <div className="field"><span>Lasts</span>
-            <div className="seg" role="group">{[[7, '7 days'], [30, '30 days'], [90, '90 days'], [0, 'Forever']].map(([d, l]) => <button type="button" key={d} className={days === d ? 'on' : ''} onClick={() => setDays(d as number)}>{l}</button>)}</div>
-          </div>
-          <div className="row"><button className="btn primary" type="submit" disabled={busy}>{busy ? <span className="spinner" /> : <IconGift size={14} />} Create code</button><button className="btn ghost" type="button" onClick={() => setOpen(false)}>Cancel</button></div>
-        </form>
-      )}
-    </div>
+  return createPortal(
+    <div className="backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal gift-modal" role="dialog" aria-modal="true" aria-label="New gift code">
+        <div className="gift-modal-head"><span className="gift-modal-ico"><IconGift size={20} /></span><div><h2>{made ? 'Gift code ready' : 'New gift code'}</h2><div className="muted small">{made ? (name ? `For ${name}` : 'Share it with the person') : 'Free access you can switch off any time.'}</div></div></div>
+        {made ? (
+          <>
+            <div className="gift-code"><span className="mono">{made.code}</span><button className="btn sm" onClick={() => copy(made.code)}><IconCopy size={14} /> Copy</button></div>
+            <p className="muted small" style={{ margin: 0 }}>{made.expires ? `Works until ${new Date(made.expires).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.` : 'Works until you revoke it.'} They enter it on the verification screen instead of an order ID, and it works on one computer.</p>
+            <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={() => { setMade(null); setName(''); setTimeout(() => nameRef.current?.focus(), 50); }}>Make another</button><button className="btn primary" onClick={onClose}>Done</button></div>
+          </>
+        ) : (
+          <form onSubmit={create} className="stack" style={{ gap: 14 }}>
+            <label className="field"><span>Who it’s for</span><input ref={nameRef} className="input" maxLength={60} placeholder="e.g. Sam (tester)" value={name} onChange={e => setName(e.target.value)} /></label>
+            <div className="field"><span>Lasts</span>
+              <div className="gift-days">{[[7, '7 days'], [30, '30 days'], [90, '90 days'], [0, 'Forever']].map(([d, l]) => <button type="button" key={d} className={days === d ? 'on' : ''} onClick={() => setDays(d as number)}>{l}</button>)}</div>
+            </div>
+            <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn ghost" type="button" onClick={onClose}>Cancel</button><button className="btn primary" type="submit" disabled={busy}>{busy ? <span className="spinner" /> : <IconGift size={14} />} Create code</button></div>
+          </form>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -1,3 +1,10 @@
+## CODERA 2.2.0
+
+- **New Settings:** a cleaner side menu and settings grouped into rounded cards. The Code editor page no longer runs off the edge.
+- **New admin dashboard:** Admin now has its own full-screen page in the sidebar while you're signed in. It shows totals at the top (users, active this week, paid, gift codes, tasks completed), with the user list on the left and the selected user's details on the right.
+- Coloured dots on each user show at a glance who is active, idle, switched off or banned.
+- New gift codes are made in a pop-up window.
+
 ## CODERA 2.1.0
 
 - **A new look:** deep graphite instead of navy, fine borders and colour only where it means something, so each language's colour stands out.

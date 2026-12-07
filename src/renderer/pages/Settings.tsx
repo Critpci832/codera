@@ -45,18 +45,19 @@ export function Settings() {
   const current = SECTIONS.find(s => s.id === section)!;
   return (
     <div className="page"><div className="page-inner" style={{ maxWidth: 1120 }}>
-      <div className="page-head"><div><div className="eyebrow">Preferences</div><h1>Settings</h1><p className="sub">Changes save automatically.</p></div></div>
+      <div className="page-head"><div><div className="eyebrow">Preferences</div><h1 className="display">Settings</h1><p className="sub">Changes save automatically.</p></div></div>
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
-          {SECTIONS.map(s => (
-            <button key={s.id} className={`settings-tab ${section === s.id ? 'active' : ''}`} onClick={() => setSection(s.id)} aria-current={section === s.id ? 'page' : undefined}>
+          {SECTIONS.map((s, i) => (<React.Fragment key={s.id}>
+            {(i === 4 || i === 8) && <div className="settings-nav-sep" />}
+            <button className={`settings-tab ${section === s.id ? 'active' : ''}`} onClick={() => setSection(s.id)} aria-current={section === s.id ? 'page' : undefined}>
               <span className="settings-tab-ico">{s.icon}</span>
-              <span className="settings-tab-text"><b>{s.label}</b><span>{s.desc}</span></span>
+              <span className="settings-tab-text"><b>{s.label}</b></span>
             </button>
-          ))}
+          </React.Fragment>))}
         </nav>
-        <div className="settings-panel" key={section}>
-          <div className="settings-panel-head"><span className="settings-panel-ico">{current.icon}</span><div><h2>{current.label}</h2><div className="muted small">{current.desc}</div></div></div>
+        <div className="settings-content" key={section}>
+          <div className="settings-content-head"><h2>{current.label}</h2><p>{current.desc}</p></div>
           {section === 'profile' && <ProfileSection />}
           {section === 'appearance' && <AppearanceSection />}
           {section === 'editor' && <EditorSection />}

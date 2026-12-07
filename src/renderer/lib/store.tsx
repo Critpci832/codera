@@ -12,7 +12,8 @@ export type Route =
   | { name: 'lesson'; courseId: string; lessonId: string }
   | { name: 'playground'; language?: string }
   | { name: 'review'; courseId?: string }
-  | { name: 'certificates'; courseId?: string };
+  | { name: 'certificates'; courseId?: string }
+  | { name: 'admin' };
 
 interface Toast { id: number; title: string; body?: string; kind?: 'achievement' | 'info' | 'success' }
 

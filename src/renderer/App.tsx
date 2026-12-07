@@ -25,6 +25,8 @@ import { CommandPalette, openPalette } from './components/CommandPalette';
 import { streak } from './lib/progress';
 import { Review } from './pages/Review';
 import { Certificates } from './pages/Certificates';
+import { AdminPage, useAdminSignedIn } from './pages/Admin';
+import { IconShield } from './components/Icons';
 
 let appVersion = '';
 function routeKey(r: Route) { if (r.name === 'certificates') return `certs:${r.courseId ?? ''}`; return r.name === 'lesson' ? `lesson:${r.courseId}:${r.lessonId}` : r.name === 'course' ? `course:${r.courseId}` : r.name === 'language' ? `lang:${r.langId}` : r.name; }
@@ -33,6 +35,7 @@ function Shell() {
   const app = useApp();
   const r = app.route;
   usePresence();
+  const adminWho = useAdminSignedIn();
   const [collapsed, setCollapsed] = useState(false);
   const lessonOpen = r.name === 'lesson' || r.name === 'playground';
   useEffect(() => { setCollapsed(lessonOpen); }, [lessonOpen]);
@@ -50,6 +53,7 @@ function Shell() {
   const you: typeof learn = [
     { r: { name: 'progress' }, label: 'Progress', icon: <IconChart />, match: ['progress'] },
     { r: { name: 'certificates' }, label: 'Certificates', icon: <IconAward />, match: ['certificates'] },
+    ...(adminWho ? [{ r: { name: 'admin' } as Route, label: 'Admin', icon: <IconShield />, match: ['admin'] }] : []),
   ];
   const navBtn = (n: typeof learn[number]) => <button key={n.label} className={`nav-btn ${n.match.includes(r.name) ? 'active' : ''}`} onClick={() => app.go(n.r)} title={n.label}>{n.icon}<span className="label">{n.label}</span></button>;
   const myCourses = app.catalog.courses.filter(c => app.state.courses[c.id]);
@@ -87,6 +91,7 @@ function Shell() {
         {r.name === 'settings' && <Settings />}
         {r.name === 'review' && <Review courseId={r.courseId} />}
         {r.name === 'certificates' && <Certificates courseId={r.courseId} />}
+        {r.name === 'admin' && <AdminPage />}
         {r.name === 'playground' && <Playground language={r.language} />}
         </div>
       </main>
@@ -97,7 +102,7 @@ function Shell() {
   );
 }
 
-const PAGE_TITLES: Record<string, string> = { home: 'Home', catalog: 'Courses', language: 'Courses', course: 'Courses', progress: 'Progress', settings: 'Settings', review: 'Review', certificates: 'Certificates', playground: 'Playground' };
+const PAGE_TITLES: Record<string, string> = { admin: 'Admin', home: 'Home', catalog: 'Courses', language: 'Courses', course: 'Courses', progress: 'Progress', settings: 'Settings', review: 'Review', certificates: 'Certificates', playground: 'Playground' };
 
 /** Search, streak, level and profile, above every page except the code screens. */
 function TopBar() {
