@@ -1,3 +1,14 @@
+## CODERA 2.0.0
+
+A completely redesigned CODERA.
+
+- **New Home dashboard:** a big Continue card in your language's colours, plus tiles for your level, streak week, today's goal, review, achievements, your courses, what's up next and 26 weeks of activity.
+- **Search everything with Ctrl+K:** jump to any of the 654 lessons, any course, page or action from anywhere in the app.
+- **New top bar** with search, your streak, XP and profile.
+- **Floating sidebar** with Learn and You sections and quick search.
+- **New Courses page:** a featured course picked for you, plus filters for Web, Apps, Data, Games and Automation.
+- **New fonts** built into the app, so CODERA looks the same on every computer.
+
 ## CODERA 1.8.0
 
 - A richer new look: soft ambient lighting, deeper cards and bolder headings throughout.

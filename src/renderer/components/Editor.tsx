@@ -104,7 +104,7 @@ function themeExt(theme: 'dark' | 'light', fontSize: number): Extension {
   return [
     EditorView.theme({
       '&': { height: '100%', fontSize: `${fontSize}px`, backgroundColor: 'var(--code-bg)', color: 'var(--text)' },
-      '.cm-scroller': { fontFamily: "'JetBrains Mono', Consolas, monospace", lineHeight: '1.6', fontVariantLigatures: 'none', fontFeatureSettings: '"liga" 0, "calt" 0' },
+      '.cm-scroller': { fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', Consolas, monospace", lineHeight: '1.6', fontVariantLigatures: 'none', fontFeatureSettings: '"liga" 0, "calt" 0' },
       '.cm-content': { caretColor: dark ? '#93C5FD' : '#1D4ED8', padding: '10px 0' },
       '.cm-gutters': { backgroundColor: 'var(--code-bg)', color: 'var(--text-3)', border: 'none', paddingLeft: '6px' },
       '.cm-activeLine': { backgroundColor: dark ? 'rgba(59,130,246,0.07)' : 'rgba(37,99,235,0.05)' },

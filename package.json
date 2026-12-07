@@ -1,6 +1,6 @@
 {
   "name": "codera",
-  "version": "1.8.0",
+  "version": "2.0.0",
   "description": "CODERA — learn to code with structured courses, real code execution and projects.",
   "main": "out/main.js",
   "scripts": {
@@ -21,6 +21,9 @@
   "author": "CODERA",
   "license": "UNLICENSED",
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
     "electron-updater": "^6.8.11",
     "typescript": "5.6"
   },
