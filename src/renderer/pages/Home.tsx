@@ -132,43 +132,34 @@ export function Home() {
           </section>
         )}
 
-        <button className="tile tile-level" onClick={() => app.go({ name: 'progress' })}>
-          <div className="tile-label">Level</div>
-          <div className="lvl-row">
-            <Ring value={lvl.pct} size={84} stroke={8}><b className="lvl-num">{lvl.level}</b></Ring>
-            <div><b className="lvl-title">{lvl.title}</b><div className="lvl-xp"><IconBolt size={13} /> {lvl.xp.toLocaleString()} XP</div><div className="muted small">{(lvl.need - lvl.into).toLocaleString()} XP to level {lvl.level + 1}</div></div>
+        <section className="tile tile-today">
+          <div className="tile-head"><div className="tile-label">Today</div><span className="today-date">{new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
+          <div className="today-goal">
+            <Ring value={goalPct} size={112} stroke={9} color={goalPct >= 1 ? '#34D399' : undefined}>
+              <div className="today-ring"><b>{doneToday}</b><span>of {goal || '–'}</span></div>
+            </Ring>
+            <div>
+              <b className="today-headline">{!goal ? 'No daily goal' : doneToday >= goal ? 'Goal smashed' : doneToday === 0 ? 'Ready when you are' : `${goal - doneToday} more to go`}</b>
+              <p>{!goal ? 'Set one in Settings → Learning.' : doneToday >= goal ? 'Anything more today is a bonus.' : doneToday === 0 ? `Finish ${goal} task${goal === 1 ? '' : 's'} to hit today’s goal.` : 'Lessons, quizzes and reviews all count.'}</p>
+            </div>
           </div>
-        </button>
-
-        <section className={`tile tile-streak ${st > 0 ? 'lit' : ''}`}>
-          <div className="tile-label">Streak</div>
-          <div className="streak-row">
-            <span className={`flame big ${st > 0 ? 'on' : ''}`}><IconFlame size={34} /></span>
-            <div><b className="streak-num">{st}</b><span className="streak-unit">day{st === 1 ? '' : 's'}</span></div>
+          <div className="today-sep" />
+          <div className="today-streak">
+            <span className={`flame ${st > 0 ? 'on' : ''}`}><IconFlame size={18} /></span>
+            <b>{st > 0 ? `${st}-day streak` : 'Start a streak today'}</b>
           </div>
           <div className="week">
             {week.map(d => <div key={d.k} className={`wd ${d.n ? 'on' : ''} ${d.today ? 'today' : ''}`} title={`${d.n} task(s)`}><i>{d.n ? <IconCheck size={11} /> : null}</i><span>{d.label}</span></div>)}
           </div>
+          <div className="today-sep" />
+          <button className="today-level" onClick={() => app.go({ name: 'progress' })}>
+            <span className="today-lvl">{lvl.level}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="row" style={{ justifyContent: 'space-between' }}><b>{lvl.title}</b><span className="muted small">{(lvl.need - lvl.into).toLocaleString()} XP to go</span></div>
+              <div className="today-xpbar"><i style={{ width: `${Math.round(lvl.pct * 100)}%` }} /></div>
+            </div>
+          </button>
         </section>
-
-        <section className="tile tile-goal">
-          <div className="tile-label">Today's goal</div>
-          <div className="goal-row">
-            <Ring value={goalPct} size={84} stroke={8} color={goalPct >= 1 ? '#34D399' : undefined}><b className="lvl-num" style={{ fontSize: 22 }}>{doneToday}<small>/{goal || '–'}</small></b></Ring>
-            <div><b>{goal ? (doneToday >= goal ? 'Goal reached 🎉' : `${goal - doneToday} to go`) : 'No goal set'}</b><div className="muted small">{goal ? 'Lessons, quizzes, projects and reviews all count.' : 'Set one in Settings → Learning.'}</div></div>
-          </div>
-        </section>
-
-        <ReviewTile />
-
-        <button className="tile tile-ach" onClick={() => app.go({ name: 'progress' })}>
-          <div className="tile-label">Achievements <span className="tile-count">{achieved}/{ACHIEVEMENTS.length}</span></div>
-          <div className="ach-list">
-            {recentAch.length ? recentAch.map(([id, at]) => { const a = ACHIEVEMENTS.find(x => x.id === id); return a ? <div key={id} className="ach"><span className="ach-ico"><IconTrophy size={15} /></span><div><b>{a.title}</b><span>{a.desc}</span></div></div> : null; })
-              : <div className="muted small">Finish your first lesson to unlock one.</div>}
-          </div>
-          <div className="ach-bar"><i style={{ width: `${(achieved / ACHIEVEMENTS.length) * 100}%` }} /></div>
-        </button>
 
         <section className="tile tile-courses">
           <div className="tile-head"><div className="tile-label">Your courses</div><button className="btn sm ghost" onClick={() => app.go({ name: 'catalog' })}>All courses <IconArrowRight size={13} /></button></div>
@@ -204,6 +195,8 @@ export function Home() {
           ) : <div className="muted small">Start a course to see your path.</div>}
         </section>
 
+        <ReviewTile />
+
         <section className="tile tile-activity">
           <div className="tile-head"><div className="tile-label">Activity</div><span className="muted small">{activeDays} active day{activeDays === 1 ? '' : 's'} · {checks} code checks</span></div>
           <div className="heat-big" aria-label="Activity in the last 26 weeks">{heat.map((n, i) => <i key={i} className={n >= 5 ? 'l3' : n >= 2 ? 'l2' : n >= 1 ? 'l1' : ''} title={`${n} task(s)`} />)}</div>
@@ -222,8 +215,13 @@ function ReviewTile() {
   return (
     <button className="tile tile-review" onClick={() => app.go({ name: 'review' })}>
       <div className="tile-label">Review</div>
-      <div className="rev-row"><b className="rev-num">{ready}</b><div><b>{ready ? 'questions ready' : 'All caught up'}</b><div className="muted small">{pool.length ? `${sum.mastered} of ${sum.total} mastered` : 'Unlocks as you finish lessons'}</div></div></div>
-      <span className="tile-cta">Start review <IconArrowRight size={13} /></span>
+      {pool.length ? (
+        <div className="rev-row"><b className="rev-num">{ready}</b><div><b>{ready ? 'questions ready' : 'All caught up'}</b><div className="muted small">{sum.mastered} of {sum.total} mastered · keeps lessons fresh</div></div></div>
+      ) : (
+        <div className="rev-row"><span className="rev-empty"><IconCheck size={20} /></span><div><b>Unlocks as you learn</b><div className="muted small">Finish a few lessons and quick review quizzes appear here.</div></div></div>
+      )}
+      {pool.length > 0 && <div className="rev-bar"><i style={{ width: `${sum.total ? (sum.mastered / sum.total) * 100 : 0}%` }} /></div>}
+      <span className="tile-cta">{pool.length ? 'Start review' : 'How review works'} <IconArrowRight size={13} /></span>
     </button>
   );
 }

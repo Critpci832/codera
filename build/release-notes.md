@@ -1,3 +1,10 @@
+## CODERA 2.1.0
+
+- **A new look:** deep graphite instead of navy, fine borders and colour only where it means something, so each language's colour stands out.
+- **Calmer Home:** one Today card shows your goal, streak week and level together, with friendly messages instead of rows of zeros.
+- **Redesigned lessons:** a bigger title, an easier-to-read text column, clearer section headings, a highlighted Your turn card and a cleaner editor and console.
+- New code colour scheme, and Progress, Review, Certificates and Settings now match the new style.
+
 ## CODERA 2.0.0
 
 A completely redesigned CODERA.
