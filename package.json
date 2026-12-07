@@ -1,6 +1,6 @@
 {
   "name": "codera",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "description": "CODERA — learn to code with structured courses, real code execution and projects.",
   "main": "out/main.js",
   "scripts": {

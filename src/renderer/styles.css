@@ -939,3 +939,129 @@ h3 { font-size: 15px; font-weight: 650; margin: 0 0 8px; }
 .admin-gift { margin-top: 14px; padding: 16px; border-radius: 14px; border: 1px solid rgba(59,130,246,.35); background: var(--accent-soft); display: flex; flex-direction: column; gap: 10px; animation: rise var(--t) var(--ease) both; }
 .gift-code { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px dashed var(--accent); }
 .gift-code .mono { flex: 1; font-size: 20px; font-weight: 700; letter-spacing: .08em; }
+
+/* =====================================================================
+   1.8 visual refresh: depth, colour from each language, richer surfaces
+   ===================================================================== */
+
+/* Ambient light behind every page: slow-drifting glows and a faint dot grid. */
+.main { position: relative; isolation: isolate; }
+.main::before {
+  content: ''; position: absolute; inset: -20%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38% 32% at 82% 6%, rgba(37, 99, 235, 0.16), transparent 70%),
+    radial-gradient(30% 28% at 12% 92%, rgba(34, 211, 238, 0.08), transparent 70%),
+    radial-gradient(26% 24% at 55% 48%, rgba(124, 58, 237, 0.06), transparent 70%);
+  animation: aurora 38s ease-in-out infinite alternate;
+}
+.main::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.10) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 90% 70% at 70% 0%, #000 0%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 70% at 70% 0%, #000 0%, transparent 75%);
+}
+@keyframes aurora { 0% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(-3%, 2%, 0) scale(1.06); } 100% { transform: translate3d(2%, -2%, 0) scale(1.02); } }
+[data-theme='light'] .main::before { opacity: .55; }
+[data-theme='light'] .main::after { background-image: radial-gradient(rgba(15, 23, 42, 0.07) 1px, transparent 1px); }
+
+/* Stronger hierarchy. */
+h1 { font-size: 32px; letter-spacing: -0.028em; }
+.page-head h1 { background: linear-gradient(180deg, var(--text) 30%, color-mix(in srgb, var(--text) 72%, var(--accent-2))); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.eyebrow { background: var(--grad-brand); -webkit-background-clip: text; background-clip: text; color: transparent; width: fit-content; }
+
+/* Cards: lit top edge, deeper shadow, soft glow on hover. */
+.card { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 30px -18px rgba(0, 0, 0, 0.7); }
+[data-theme='light'] .card { box-shadow: inset 0 1px 0 #fff, 0 8px 24px -16px rgba(15, 23, 42, 0.18); }
+.card.hover:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 40px -16px rgba(0, 0, 0, 0.75), 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent); }
+
+/* Sidebar: glowing active item, progress rings on your courses. */
+.nav-btn.active { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 4%, transparent) 80%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent); }
+.nav-btn.active::before { box-shadow: 0 0 12px var(--accent); }
+.nav-btn.active > svg { filter: drop-shadow(0 0 6px var(--accent-glow)); }
+.course-nav.active { background: linear-gradient(90deg, color-mix(in srgb, var(--lc) 24%, transparent), transparent 85%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lc) 28%, transparent); }
+.course-nav.active::before { background: var(--lc); box-shadow: 0 0 12px var(--lc); }
+.course-nav-ring { flex: none; display: flex; opacity: .9; }
+.course-nav-ring .ring { width: 18px !important; height: 18px !important; }
+
+/* ---------- Home ---------- */
+.continue-card {
+  --lc: #3B82F6;
+  background:
+    radial-gradient(520px 260px at 100% 0%, color-mix(in srgb, var(--lc) 34%, transparent), transparent 65%),
+    radial-gradient(460px 300px at 0% 110%, rgba(37, 99, 235, 0.26), transparent 60%),
+    linear-gradient(135deg, color-mix(in srgb, var(--lc) 16%, #0E1836), #0B1430);
+  border-color: color-mix(in srgb, var(--lc) 40%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 24px 60px -28px color-mix(in srgb, var(--lc) 70%, transparent), var(--shadow);
+}
+.continue-card::after { display: none; }
+.continue-card > :not(.continue-art) { position: relative; z-index: 1; }
+.continue-art { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.continue-abbr { position: absolute; right: -10px; bottom: -46px; font: 900 210px/1 'Inter', sans-serif; letter-spacing: -0.06em; color: transparent; -webkit-text-stroke: 2px color-mix(in srgb, var(--lc) 45%, transparent); opacity: .55; transform: rotate(-8deg); }
+.continue-code { position: absolute; right: 26px; top: 22px; margin: 0; font: 500 12px/1.6 'JetBrains Mono', Consolas, monospace; color: color-mix(in srgb, var(--lc) 55%, #DDE6FF); opacity: .22; text-align: left; white-space: pre; mask-image: linear-gradient(90deg, transparent, #000 30%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%); }
+.continue-card .bar > i, .continue-card .bar > span, .continue-card .bar-fill { background: linear-gradient(90deg, var(--lc), color-mix(in srgb, var(--lc) 50%, #fff)) !important; box-shadow: 0 0 12px color-mix(in srgb, var(--lc) 60%, transparent); }
+.continue-card .btn.primary { background: linear-gradient(135deg, color-mix(in srgb, var(--lc) 80%, #fff 0%), color-mix(in srgb, var(--lc) 70%, #000)); border-color: transparent; box-shadow: 0 10px 26px -10px color-mix(in srgb, var(--lc) 90%, transparent); }
+[data-theme='light'] .continue-card { color: #EEF3FF; }
+
+.stat-card { position: relative; overflow: hidden; transition: transform var(--t) var(--ease), box-shadow var(--t) var(--ease); }
+.stat-card:hover { transform: translateY(-2px); }
+.stat-card::after { content: ''; position: absolute; right: -40px; top: -40px; width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, var(--tint, var(--accent)) 0%, transparent 70%); opacity: .16; pointer-events: none; transition: opacity var(--t) var(--ease); }
+.stat-card:hover::after { opacity: .26; }
+.stat-card .stat b { font-size: 26px; letter-spacing: -0.02em; }
+.tint-ok { --tint: var(--ok); } .tint-warn { --tint: var(--warn); } .tint-accent { --tint: var(--accent); } .tint-cyan { --tint: var(--cyan); }
+.stat-ico { box-shadow: 0 6px 18px -8px currentColor; }
+
+.goal-card.lit { background: radial-gradient(300px 200px at 30% 50%, rgba(251, 146, 60, 0.10), transparent 70%), var(--panel); }
+.flame { display: inline-flex; color: var(--text-3); }
+.flame.on { color: #FB923C; filter: drop-shadow(0 0 6px rgba(251, 146, 60, .7)); animation: flicker 2.6s ease-in-out infinite; }
+@keyframes flicker { 0%, 100% { transform: scale(1) rotate(0); } 30% { transform: scale(1.08) rotate(-4deg); } 60% { transform: scale(.96) rotate(3deg); } }
+
+/* ---------- Courses catalogue ---------- */
+.lang-card { --lc: #3B82F6; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding-top: 84px;
+  background: radial-gradient(420px 160px at 100% 0%, color-mix(in srgb, var(--lc) 14%, transparent), transparent 70%), var(--panel); }
+.lang-card.development { opacity: .8; }
+.lang-card-art { position: absolute; inset: 0 0 auto 0; height: 66px; overflow: hidden; pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent 40%, var(--panel)),
+    radial-gradient(260px 120px at 20% 0%, color-mix(in srgb, var(--lc) 55%, transparent), transparent 70%),
+    linear-gradient(120deg, color-mix(in srgb, var(--lc) 34%, transparent), color-mix(in srgb, var(--lc) 8%, transparent));
+  border-bottom: 1px solid color-mix(in srgb, var(--lc) 18%, transparent); }
+.lang-card-art::after { content: ''; position: absolute; inset: 0; background-image: radial-gradient(color-mix(in srgb, var(--lc) 60%, transparent) 1px, transparent 1px); background-size: 12px 12px; opacity: .25; mask-image: linear-gradient(90deg, transparent, #000); -webkit-mask-image: linear-gradient(90deg, transparent, #000); }
+.lang-card-art span { position: absolute; right: 14px; top: -14px; font: 900 76px/1 'Inter', sans-serif; letter-spacing: -0.05em; color: transparent; -webkit-text-stroke: 1.5px color-mix(in srgb, var(--lc) 70%, transparent); opacity: .5; transition: transform .5s var(--ease), opacity .5s var(--ease); }
+.lang-card:hover .lang-card-art span { transform: translateY(4px) rotate(-4deg) scale(1.05); opacity: .8; }
+.lang-card .lang-badge { box-shadow: 0 6px 16px -6px var(--lc); }
+.lang-card.hover:hover { border-color: color-mix(in srgb, var(--lc) 55%, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 22px 44px -20px color-mix(in srgb, var(--lc) 70%, transparent); }
+.lang-card-pct { font-size: 10px; font-weight: 800; }
+[data-theme='light'] .lang-card-art { background: linear-gradient(180deg, transparent 40%, var(--panel)), linear-gradient(120deg, color-mix(in srgb, var(--lc) 22%, transparent), color-mix(in srgb, var(--lc) 5%, transparent)); }
+
+/* ---------- Course page ---------- */
+.course-hero { --lc: #3B82F6;
+  background:
+    radial-gradient(640px 280px at 100% 0%, color-mix(in srgb, var(--lc) 26%, transparent), transparent 70%),
+    radial-gradient(500px 240px at 0% 100%, color-mix(in srgb, var(--lc) 10%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--panel), var(--bg-2));
+  border-color: color-mix(in srgb, var(--lc) 30%, var(--border-soft));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 30px 70px -40px color-mix(in srgb, var(--lc) 80%, transparent); }
+.course-hero > :not(.course-hero-art) { position: relative; z-index: 1; }
+.course-hero-art { position: absolute; right: -6px; top: -40px; font: 900 220px/1 'Inter', sans-serif; letter-spacing: -0.06em; color: transparent; -webkit-text-stroke: 2px color-mix(in srgb, var(--lc) 40%, transparent); opacity: .35; transform: rotate(-6deg); pointer-events: none; }
+.course-hero .lang-badge { box-shadow: 0 10px 24px -8px var(--lc); }
+
+/* Roadmap as a timeline: a line joins the module numbers through the gaps between cards. */
+.roadmap { position: relative; }
+.roadmap::before { content: ''; position: absolute; left: 38px; top: 30px; bottom: 30px; width: 2px; border-radius: 2px; z-index: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 50%, transparent), var(--border) 60%); }
+.module { position: relative; z-index: 1; }
+.module-num { position: relative; box-shadow: 0 0 0 4px var(--panel); transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease); }
+.module.complete .module-num { background: var(--ok); color: #fff; box-shadow: 0 0 0 4px var(--panel), 0 0 16px -2px rgba(52, 211, 153, .6); }
+.module.current { border-color: color-mix(in srgb, var(--lc) 45%, transparent); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 18px 40px -24px color-mix(in srgb, var(--lc) 80%, transparent); }
+.module.current .module-num { background: var(--lc); color: #fff; box-shadow: 0 0 0 4px var(--panel), 0 0 0 7px color-mix(in srgb, var(--lc) 30%, transparent); animation: pulse-ring 2.4s ease-in-out infinite; }
+@keyframes pulse-ring { 50% { box-shadow: 0 0 0 4px var(--panel), 0 0 0 10px color-mix(in srgb, var(--lc) 12%, transparent); } }
+
+/* Respect reduced motion. */
+[data-motion='reduce'] .main::before, [data-motion='reduce'] .flame.on, [data-motion='reduce'] .module.current .module-num { animation: none; }
+@media (prefers-reduced-motion: reduce) { .main::before, .flame.on, .module.current .module-num { animation: none; } }
+.course-hero .bar > i { background: linear-gradient(90deg, var(--lc), color-mix(in srgb, var(--lc) 50%, #fff)); }
+.home-course { padding: 6px 8px !important; margin: 0 -8px; border-radius: 10px; transition: background var(--t) var(--ease); }
+.home-course:hover { background: var(--panel-2) !important; }
+.home-course .bar > i { background: linear-gradient(90deg, var(--lc), color-mix(in srgb, var(--lc) 55%, #fff)); }
+.continue-abbr { opacity: .4; }

@@ -1,3 +1,11 @@
+## CODERA 1.8.0
+
+- A richer new look: soft ambient lighting, deeper cards and bolder headings throughout.
+- Every language now has its own colour: course cards, the Continue card on Home and each course page pick up that language's colour.
+- Home: the Continue card shows a snippet of the language you're learning, stats are colour-coded, and your streak flame glows when it's alive.
+- Course pages: a progress ring, and the roadmap is now a timeline that highlights the module you're on.
+- The sidebar shows a progress ring next to each of your courses.
+
 ## CODERA 1.7.1
 
 - Admins: rename or delete gift codes from the admin panel.

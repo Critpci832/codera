@@ -3,7 +3,7 @@ import { useApp } from '../lib/store';
 import { LangBadge, STATUS_LABEL } from '../components/LangDropdown';
 import { IconSearch } from '../components/Icons';
 import { courseStats } from '../lib/progress';
-import { Bar } from '../components/Ring';
+import { Bar, Ring } from '../components/Ring';
 import { fmtMinutes } from '../lib/text';
 
 export function Catalog() {
@@ -37,12 +37,12 @@ export function Catalog() {
           const course = app.catalog.courses.find(c => c.language === l.id);
           const st = course ? courseStats(course, app.state.courses[course.id]) : null;
           return (
-            <button key={l.id} className="card hover" style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: 10, opacity: l.status === 'development' ? 0.85 : 1 }}
+            <button key={l.id} className={`card hover lang-card ${l.status}`} style={{ ['--lc' as any]: l.color }}
               onClick={() => course ? app.go({ name: 'course', courseId: course.id }) : app.go({ name: 'language', langId: l.id })}>
-              <div className="row"><LangBadge l={l} /><div style={{ flex: 1 }}><h3 style={{ margin: 0 }}>{l.name}</h3><div className="muted small">{l.tagline}</div></div></div>
+              <div className="lang-card-art" aria-hidden="true"><span>{l.abbr}</span></div>
+              <div className="row"><LangBadge l={l} /><div style={{ flex: 1 }}><h3 style={{ margin: 0 }}>{l.name}</h3><div className="muted small">{l.tagline}</div></div>{st && st.done > 0 && <Ring value={st.pct} size={36} stroke={4} color={l.color}><span className="lang-card-pct">{Math.round(st.pct * 100)}</span></Ring>}</div>
               <div className="row wrap"><span className={`chip ${l.status}`}>{STATUS_LABEL[l.status]}</span>{course && <span className="muted small">{course.lessonCount} lessons · {course.projectCount} project{course.projectCount === 1 ? '' : 's'} · ~{fmtMinutes(course.minutes)}</span>}</div>
               <p className="muted small" style={{ margin: 0, color: 'var(--text-2)' }}>{l.description}</p>
-              {st && st.done > 0 && <div className="row" style={{ width: '100%' }}><div style={{ flex: 1 }}><Bar value={st.pct} /></div><span className="muted small">{Math.round(st.pct * 100)}%</span></div>}
               {l.status === 'development' && <div className="muted small">Curriculum planned · code execution not yet available</div>}
             </button>
           );

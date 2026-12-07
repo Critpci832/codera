@@ -7,6 +7,29 @@ import { LangBadge, LangDropdown } from '../components/LangDropdown';
 import { IconArrowRight, IconFlame, IconTrophy, IconTarget, IconPlay, IconCheck, IconCode, IconBook } from '../components/Icons';
 import type { CourseSummary } from '../../shared/types';
 
+/** A few lines of each language, drawn faintly behind the Continue card. */
+const SNIPPETS: Record<string, string> = {
+  python: 'def greet(name):\n    return f"Hello, {name}!"\n\nfor n in ["Ada", "Linus"]:\n    print(greet(n))',
+  javascript: 'const greet = (name) =>\n  `Hello, ${name}!`;\n\n["Ada", "Linus"]\n  .forEach(n => console.log(greet(n)));',
+  typescript: 'function greet(name: string): string {\n  return `Hello, ${name}!`;\n}\n\nconsole.log(greet("Ada"));',
+  html: '<section class="hero">\n  <h1>Hello, world</h1>\n  <p>Built with CODERA</p>\n</section>',
+  sql: 'SELECT name, COUNT(*) AS orders\nFROM customers\nJOIN orders USING (id)\nGROUP BY name\nORDER BY orders DESC;',
+  java: 'public class Hello {\n  public static void main(String[] a) {\n    System.out.println("Hello!");\n  }\n}',
+  rust: 'fn main() {\n    let names = ["Ada", "Linus"];\n    for n in names {\n        println!("Hello, {n}!");\n    }\n}',
+  c: '#include <stdio.h>\n\nint main(void) {\n    printf("Hello!\\n");\n    return 0;\n}',
+  cpp: '#include <iostream>\n\nint main() {\n    std::cout << "Hello!\\n";\n}',
+  csharp: 'foreach (var n in new[] { "Ada", "Linus" })\n{\n    Console.WriteLine($"Hello, {n}!");\n}',
+  go: 'func main() {\n    for _, n := range []string{"Ada", "Linus"} {\n        fmt.Printf("Hello, %s!\\n", n)\n    }\n}',
+  ruby: '%w[Ada Linus].each do |name|\n  puts "Hello, #{name}!"\nend',
+  php: '<?php\nforeach (["Ada", "Linus"] as $n) {\n    echo "Hello, $n!\\n";\n}',
+  kotlin: 'fun main() {\n    listOf("Ada", "Linus")\n        .forEach { println("Hello, $it!") }\n}',
+  dart: 'void main() {\n  for (final n in ["Ada", "Linus"]) {\n    print("Hello, $n!");\n  }\n}',
+  lua: 'for _, n in ipairs({"Ada", "Linus"}) do\n  print("Hello, " .. n .. "!")\nend',
+  r: 'names <- c("Ada", "Linus")\nfor (n in names) {\n  cat("Hello,", n, "\\n")\n}',
+  powershell: '"Ada", "Linus" | ForEach-Object {\n    Write-Host "Hello, $_!"\n}',
+  default: 'print("Hello, world!")',
+};
+
 export function useNext(c: CourseSummary) {
   const app = useApp();
   const start = app.state.profile.recommendedCourse === c.id ? app.state.profile.recommendedLesson : undefined;
@@ -60,7 +83,11 @@ export function Home() {
 
       <div className="hero">
         {current && stats ? (
-          <div className="continue-card">
+          <div className="continue-card" style={{ ['--lc' as any]: app.language(current.language)!.color }}>
+            <div className="continue-art" aria-hidden="true">
+              <span className="continue-abbr">{app.language(current.language)!.abbr}</span>
+              <pre className="continue-code">{SNIPPETS[current.language] ?? SNIPPETS.default}</pre>
+            </div>
             <div className="row"><LangBadge l={app.language(current.language)!} /><div><div className="muted small" style={{ textTransform: 'uppercase', letterSpacing: '.1em', fontWeight: 700, fontSize: 11 }}>{stats.done ? 'Continue where you left off' : 'Your recommended course'}</div><h2 style={{ margin: 0, color: '#fff' }}>{current.title}</h2></div></div>
             {next ? (
               <div>
@@ -77,23 +104,23 @@ export function Home() {
         ) : (
           <div className="continue-card"><h2>Pick your first course</h2><p className="sub">Choose a language to see its roadmap.</p><button className="btn primary" onClick={() => app.go({ name: 'catalog' })}>Browse courses <IconArrowRight size={15} /></button></div>
         )}
-        <div className="card row" style={{ gap: 20, alignItems: 'center' }}>
+        <div className={`card row goal-card ${st > 0 ? 'lit' : ''}`} style={{ gap: 20, alignItems: 'center' }}>
           {goal > 0 ? (
             <Ring value={doneToday / goal} size={104}><b style={{ fontSize: 22 }}>{doneToday}</b><div className="muted small">of {goal}</div></Ring>
           ) : <Ring value={0} size={104}><span className="muted small">No goal</span></Ring>}
           <div className="stack" style={{ gap: 10 }}>
             <div><div className="row" style={{ gap: 6 }}><IconTarget size={16} /><b>Daily goal</b></div><div className="muted small">{goal ? (doneToday >= goal ? 'Goal reached today 🎉' : `${goal - doneToday} more task${goal - doneToday === 1 ? '' : 's'} today`) : 'Set one in Settings'}</div></div>
-            <div><div className="row" style={{ gap: 6 }}><IconFlame size={16} /><b>{st}-day streak</b></div><div className="muted small">Complete a task each day to grow it.</div></div>
+            <div><div className="row" style={{ gap: 6 }}><span className={`flame ${st > 0 ? 'on' : ''}`}><IconFlame size={16} /></span><b>{st}-day streak</b></div><div className="muted small">Complete a task each day to grow it.</div></div>
             <div className="heat" style={{ gridTemplateColumns: 'repeat(14, 12px)' }} aria-label="Activity in the last 28 days">{days.map((n, i) => <i key={i} className={n >= 5 ? 'l3' : n >= 2 ? 'l2' : n >= 1 ? 'l1' : ''} title={`${n} task(s)`} />)}</div>
           </div>
         </div>
       </div>
 
       <div className="grid cols-4" style={{ marginBottom: 16 }}>
-        <div className="card stat-card"><span className="stat-ico ok"><IconCheck /></span><div className="stat"><b>{total}</b><span>tasks completed</span></div></div>
-        <div className="card stat-card"><span className="stat-ico warn"><IconFlame /></span><div className="stat"><b>{st} day{st === 1 ? '' : 's'}</b><span>current streak</span></div></div>
-        <div className="card stat-card"><span className="stat-ico"><IconCode /></span><div className="stat"><b>{checks}</b><span>code checks run</span></div></div>
-        <div className="card stat-card"><span className="stat-ico cyan"><IconTrophy /></span><div className="stat"><b>{achieved}/{ACHIEVEMENTS.length}</b><span>achievements</span></div></div>
+        <div className="card stat-card tint-ok"><span className="stat-ico ok"><IconCheck /></span><div className="stat"><b>{total}</b><span>tasks completed</span></div></div>
+        <div className="card stat-card tint-warn"><span className="stat-ico warn"><IconFlame /></span><div className="stat"><b>{st} day{st === 1 ? '' : 's'}</b><span>current streak</span></div></div>
+        <div className="card stat-card tint-accent"><span className="stat-ico"><IconCode /></span><div className="stat"><b>{checks}</b><span>code checks run</span></div></div>
+        <div className="card stat-card tint-cyan"><span className="stat-ico cyan"><IconTrophy /></span><div className="stat"><b>{achieved}/{ACHIEVEMENTS.length}</b><span>achievements</span></div></div>
       </div>
 
       <ReviewNudge />
@@ -119,7 +146,7 @@ export function Home() {
             {(started.length ? started : app.catalog.courses.slice(0, 3)).map(c => {
               const cs = courseStats(c, s.courses[c.id]);
               return (
-                <button key={c.id} className="row" style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left' }} onClick={() => app.go({ name: 'course', courseId: c.id })}>
+                <button key={c.id} className="row home-course" style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', textAlign: 'left', ['--lc' as any]: app.language(c.language)!.color }} onClick={() => app.go({ name: 'course', courseId: c.id })}>
                   <LangBadge l={app.language(c.language)!} sm />
                   <div style={{ flex: 1 }}><div>{c.title}</div><Bar value={cs.pct} /></div>
                   <span className="muted small">{Math.round(cs.pct * 100)}%</span>

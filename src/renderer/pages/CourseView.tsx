@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useApp } from '../lib/store';
 import type { Course } from '../../shared/types';
 import { LangBadge, STATUS_LABEL } from '../components/LangDropdown';
-import { Bar } from '../components/Ring';
+import { Bar, Ring } from '../components/Ring';
 import { courseStats, nextLesson } from '../lib/progress';
 import { IconCheck, IconChevron, IconDownload, IconPlay, IconReset } from '../components/Icons';
 import { fmtMinutes } from '../lib/text';
@@ -53,7 +53,8 @@ export function CourseView({ courseId }: { courseId: string }) {
 
   return (
     <div className="page"><div className="page-inner">
-      <div className="course-hero">
+      <div className="course-hero" style={{ ['--lc' as any]: lang.color }}>
+        <div className="course-hero-art" aria-hidden="true">{lang.abbr}</div>
         <div className="row" style={{ alignItems: 'flex-start', gap: 16 }}>
           <LangBadge l={lang} />
           <div style={{ flex: 1 }}>
@@ -68,7 +69,10 @@ export function CourseView({ courseId }: { courseId: string }) {
             <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--text-2)' }}>{course.outcomes.map(o => <li key={o}>{o}</li>)}</ul>
           </div>
           <div className="stack">
-            <div className="row"><div style={{ flex: 1 }}><Bar value={st.pct} lg /></div><span className="muted small">{st.done} / {st.total} complete · {Math.round(st.pct * 100)}%</span></div>
+            <div className="row" style={{ gap: 16 }}>
+              <Ring value={st.pct} size={76} stroke={7} color={lang.color}><b style={{ fontSize: 18 }}>{Math.round(st.pct * 100)}%</b></Ring>
+              <div style={{ flex: 1 }}><div className="muted small" style={{ marginBottom: 6 }}>{st.done} of {st.total} complete</div><Bar value={st.pct} lg /></div>
+            </div>
             <div className="row wrap">
               {next && <button className="btn primary lg" onClick={startOrContinue}><IconPlay size={15} /> {st.done ? 'Continue' : 'Start course'}</button>}
               <button className="btn" onClick={exportProjects}><IconDownload size={15} /> Export my code</button>
@@ -86,7 +90,7 @@ export function CourseView({ courseId }: { courseId: string }) {
           const done = m.lessons.filter(l => cp?.lessons[l.id]?.status === 'completed').length;
           const complete = done === m.lessons.length;
           return (
-            <div className="module" key={m.id}>
+            <div className={`module ${complete ? 'complete' : ''} ${next && m.lessons.some(l => l.id === next) ? 'current' : ''}`} key={m.id} style={{ ['--lc' as any]: lang.color }}>
               <button className="module-head" onClick={() => setOpen(o => ({ ...o, [m.id]: !isOpen(m.id) }))} aria-expanded={isOpen(m.id)}>
                 <span className={`module-num ${complete ? 'done' : ''}`}>{complete ? <IconCheck size={16} /> : mi + 1}</span>
                 <div style={{ flex: 1 }}>

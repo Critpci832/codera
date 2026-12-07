@@ -15,6 +15,8 @@ import { Playground } from './pages/Playground';
 import { Onboarding } from './pages/Onboarding';
 import { RuntimeModal } from './components/RuntimeModal';
 import { LangBadge } from './components/LangDropdown';
+import { Ring } from './components/Ring';
+import { courseStats } from './lib/progress';
 import { TitleBar } from './components/TitleBar';
 import { UpdateScreen } from './components/UpdateScreen';
 import type { UpdateStatus } from './api';
@@ -55,7 +57,8 @@ function Shell() {
         {myCourses.map(c => {
           const l = app.language(c.language)!;
           const active = (r.name === 'course' || r.name === 'lesson') && r.courseId === c.id;
-          return <button key={c.id} className={`nav-btn ${active ? 'active' : ''}`} onClick={() => app.go({ name: 'course', courseId: c.id })} title={c.title}><LangBadge l={l} sm /><span className="label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{l.name}</span></button>;
+          const pct = courseStats(c, app.state.courses[c.id]).pct;
+          return <button key={c.id} className={`nav-btn course-nav ${active ? 'active' : ''}`} style={{ ['--lc' as any]: l.color }} onClick={() => app.go({ name: 'course', courseId: c.id })} title={`${c.title} · ${Math.round(pct * 100)}%`}><LangBadge l={l} sm /><span className="label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{l.name}</span><span className="label course-nav-ring"><Ring value={pct} size={18} stroke={3} color={l.color} /></span></button>;
         })}
         <div className="side-foot">
           <button className="level-chip" onClick={() => app.go({ name: 'progress' })} title={`Level ${app.level.level} · ${app.level.title} · ${app.level.into}/${app.level.need} XP to the next level`}>
