@@ -8,7 +8,7 @@ import { Editor } from '../components/Editor';
 import { LogoMark } from '../components/Logo';
 import { GOALS, LEVELS } from './Onboarding';
 import { AdminSection } from './Admin';
-import { completedCount, today } from '../lib/progress';
+import { completedCount, placementStart, today } from '../lib/progress';
 import {
   IconUser, IconPalette, IconCode, IconTarget, IconBox, IconShield, IconFolder, IconInfo, IconCheck,
   IconDownload, IconUpload, IconReset, IconKeyboard, IconAward, IconCards, IconBulb, IconFlame, IconLock,
@@ -84,6 +84,13 @@ function ProfileSection() {
   const app = useApp();
   const p = app.state.profile;
   const setProfile = (patch: Partial<typeof p>) => app.update(st => ({ ...st, profile: { ...st.profile, ...patch } }));
+  // A new experience level moves the suggested starting lesson, but only while nothing in that course is finished.
+  // Once a lesson has been opened, "Continue" follows the learner's own place, so nobody is moved.
+  const changeExperience = (exp: string) => app.update(st => {
+    const c = app.catalog.courses.find(x => x.id === st.profile.recommendedCourse);
+    const untouched = c && completedCount(st.courses[c.id]) === 0;
+    return { ...st, profile: { ...st.profile, experience: exp as any, ...(c && untouched ? { recommendedLesson: placementStart(c, exp) } : {}) } };
+  });
   const goals = p.goals ?? (p.goal ? [p.goal] : []);
   const done = Object.values(app.state.courses).reduce((a, c) => a + completedCount(c), 0);
   const since = Object.values(app.state.courses).map(c => c.startedAt).sort()[0];
@@ -109,7 +116,7 @@ function ProfileSection() {
       <h3 className="settings-sub">Experience</h3>
       <div className="choice-cards">
         {LEVELS.map(l => (
-          <button key={l.id} className={`choice-card ${p.experience === l.id ? 'on' : ''}`} onClick={() => setProfile({ experience: l.id as any })} aria-pressed={p.experience === l.id}>
+          <button key={l.id} className={`choice-card ${p.experience === l.id ? 'on' : ''}`} onClick={() => changeExperience(l.id)} aria-pressed={p.experience === l.id}>
             <span className="tick">{p.experience === l.id && <IconCheck size={12} />}</span><b>{l.title}</b><span className="muted small">{l.desc}</span>
           </button>
         ))}

@@ -2,10 +2,10 @@ import { usePool } from './Review';
 import { reviewSummary } from '../lib/review';
 import React from 'react';
 import { useApp } from '../lib/store';
-import { courseStats, nextLesson, streak, today, ACHIEVEMENTS, dayKey } from '../lib/progress';
+import { courseStats, nextLesson, placementInfo, streak, today, ACHIEVEMENTS, dayKey } from '../lib/progress';
 import { Ring, Bar } from '../components/Ring';
 import { LangBadge, LangDropdown } from '../components/LangDropdown';
-import { IconArrowRight, IconFlame, IconTrophy, IconPlay, IconCheck, IconBolt } from '../components/Icons';
+import { IconArrowRight, IconFlame, IconTrophy, IconPlay, IconCheck, IconBolt, IconAward } from '../components/Icons';
 import type { CourseSummary } from '../../shared/types';
 
 /** A few lines of each language, drawn faintly behind the Continue card. */
@@ -61,6 +61,9 @@ export function Home() {
   const total = Object.values(s.courses).reduce((a, c) => a + Object.values(c.lessons).filter(l => l.status === 'completed').length, 0);
   const next = current ? (current.id === s.profile.recommendedCourse ? nextLesson(current, s.courses[current.id], s.profile.recommendedLesson) : nextLesson(current, s.courses[current.id])) : null;
   const stats = current ? courseStats(current, s.courses[current.id]) : null;
+  const placed = current ? placementInfo(current, s.courses[current.id], s.profile) : null;
+  const finished = !!current && !next;
+  const cert = current ? s.certificates?.[current.id] : undefined;
   const upcoming = (() => {
     if (!current || !next) return [] as string[];
     const ids = current.modules.flatMap(m => m.lessonIds);
@@ -102,20 +105,27 @@ export function Home() {
             </div>
             <div className="tc-top">
               <LangBadge l={lang} />
-              <div><div className="tile-label">{stats.done ? 'Continue where you left off' : 'Your recommended course'}</div><b className="tc-course">{current.title}</b></div>
+              <div><div className="tile-label">{finished ? 'Course finished' : stats.done ? 'Continue where you left off' : 'Your recommended course'}</div><b className="tc-course">{current.title}</b></div>
             </div>
             <div className="tc-mid">
               {next ? (<>
                 <div className="tc-module">{titles[`${current.id}:${next}:module`] ?? ''}</div>
                 <h2 className="tc-lesson">{titles[`${current.id}:${next}`] ?? <span className="skeleton" style={{ display: 'inline-block', width: 260, height: 34, opacity: .4 }} />}</h2>
-              </>) : <h2 className="tc-lesson">Course complete 🎓</h2>}
+                {placed && <p className="tc-placed">Lesson {placed.lessonNo} of {stats.total}. You start here because {placed.why}; the earlier lessons cover the basics.</p>}
+              </>) : (<>
+                <h2 className="tc-lesson">Course complete 🎓</h2>
+                <p className="tc-placed">You finished all {stats.total} lessons{cert ? ' and earned your certificate' : ''}. Your code and progress stay saved.</p>
+              </>)}
             </div>
             <div className="tc-bottom">
               <Ring value={stats.pct} size={78} stroke={7} color={lang.color}><b className="tc-pct">{Math.round(stats.pct * 100)}<small>%</small></b></Ring>
               <div className="tc-meta"><b>{stats.done} of {stats.total}</b><span>lessons done</span></div>
               <div className="tc-actions">
-                {next && <button className="btn primary lg tc-go" onClick={() => app.go({ name: 'lesson', courseId: current.id, lessonId: next })} autoFocus><IconPlay size={15} /> {stats.done ? 'Continue' : 'Start'}</button>}
-                <button className="btn tc-ghost" onClick={() => app.go({ name: 'course', courseId: current.id })}>Roadmap</button>
+                {next && <button className="btn primary lg tc-go" onClick={() => app.go({ name: 'lesson', courseId: current.id, lessonId: next })} autoFocus><IconPlay size={15} /> {stats.done ? 'Continue' : placed ? `Start at lesson ${placed.lessonNo}` : 'Start'}</button>}
+                {placed && <button className="btn tc-ghost" onClick={() => app.go({ name: 'lesson', courseId: current.id, lessonId: placed.firstId })}>Start from lesson 1</button>}
+                {finished && cert && <button className="btn primary lg tc-go" onClick={() => app.go({ name: 'certificates', courseId: current.id })} autoFocus><IconAward size={15} /> View certificate</button>}
+                {finished && <button className={cert ? 'btn tc-ghost' : 'btn primary lg tc-go'} onClick={() => app.go({ name: 'catalog' })}>Start another course <IconArrowRight size={14} /></button>}
+                <button className={finished || placed ? 'tc-link' : 'btn tc-ghost'} onClick={() => app.go({ name: 'course', courseId: current.id })}>Roadmap</button>
               </div>
             </div>
             {upcoming.length > 0 && (
@@ -192,6 +202,8 @@ export function Home() {
                 </button></li>
               ))}
             </ol>
+          ) : finished ? (
+            <div className="next-done"><b>All done in {current!.title}</b><span className="muted small">Pick a new language to keep your streak going.</span><button className="btn sm" onClick={() => app.go({ name: 'catalog' })}>Browse courses <IconArrowRight size={13} /></button></div>
           ) : <div className="muted small">Start a course to see your path.</div>}
         </section>
 

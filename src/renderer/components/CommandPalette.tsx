@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useApp, type Route } from '../lib/store';
 import type { Course } from '../../shared/types';
 import { LangBadge } from './LangDropdown';
+import { courseStats } from '../lib/progress';
 import { IconHome, IconGrid, IconCode, IconCards, IconChart, IconAward, IconSettings, IconSearch, IconPlay, IconPalette, IconArrowRight, IconBook } from './Icons';
 
 type Item = {
@@ -73,7 +74,10 @@ export function CommandPalette() {
       const l = app.language(c.language);
       if (!l) continue;
       const started = !!app.state.courses[c.id];
-      out.push({ id: `c-${c.id}`, group: 'Courses', boost: started ? 10 : 0, title: c.title, sub: `${l.name} · ${c.lessonCount} lessons${started ? ' · in progress' : ''}`, icon: <LangBadge l={l} sm />, keywords: `${l.name} ${l.tagline}`, run: go({ name: 'course', courseId: c.id }) });
+      // Same numbers as Home and the roadmap, so all three always agree.
+      const cs = courseStats(c, app.state.courses[c.id]);
+      const status = cs.total > 0 && cs.done >= cs.total ? ' · complete' : started ? ` · ${cs.done} of ${cs.total} done` : '';
+      out.push({ id: `c-${c.id}`, group: 'Courses', boost: started ? 10 : 0, title: c.title, sub: `${l.name} · ${c.lessonCount} lessons${status}`, icon: <LangBadge l={l} sm />, keywords: `${l.name} ${l.tagline}`, run: go({ name: 'course', courseId: c.id }) });
       out.push({ id: `pg-${c.id}`, group: 'Actions', title: `Open ${l.name} in the Playground`, icon: <IconPlay size={16} />, keywords: `${l.name} playground run`, run: go({ name: 'playground', language: l.id }) });
     }
     for (const c of courses) {

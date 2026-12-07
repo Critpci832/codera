@@ -428,7 +428,7 @@ lessons:
 
   - id: debug-loop
     kind: debug
-    title: "Debug: the average that never ends"
+    title: "Debug: the sum that never ends"
     objective: Fix an infinite loop and an off-by-one error.
     minutes: 10
     body: |

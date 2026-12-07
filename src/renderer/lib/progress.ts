@@ -30,6 +30,25 @@ export function nextLesson(c: CourseSummary, cp?: CourseProgress, startAt?: stri
   return ids.find(id => !done(id)) ?? null;
 }
 
+/** Where a new learner starts, by experience: beginners at lesson 1, some experience at module 2, experienced at the first intermediate module. */
+export function placementStart(c: CourseSummary, experience?: string): string | undefined {
+  if (!c.modules.length) return undefined;
+  if (experience === 'experienced') return (c.modules.find(m => m.level === 'intermediate') ?? c.modules[0]).lessonIds[0];
+  if (experience === 'some') return (c.modules[1] ?? c.modules[0]).lessonIds[0];
+  return c.modules[0].lessonIds[0];
+}
+
+/** When a learner was placed past lesson 1 and hasn't finished anything yet, say so and offer lesson 1. */
+export function placementInfo(c: CourseSummary, cp: CourseProgress | undefined, profile: { recommendedCourse?: string; recommendedLesson?: string; experience?: string }) {
+  if (profile.recommendedCourse !== c.id || !profile.recommendedLesson) return null;
+  const ids = allLessonIds(c);
+  const at = ids.indexOf(profile.recommendedLesson);
+  if (at <= 0 || completedCount(cp) > 0) return null;
+  if (nextLesson(c, cp, profile.recommendedLesson) !== profile.recommendedLesson) return null;
+  const why = profile.experience === 'experienced' ? 'you already code in another language' : profile.experience === 'some' ? 'you’ve written small programs before' : 'of your answers at the start';
+  return { lessonNo: at + 1, firstId: ids[0], why };
+}
+
 export function streak(activity: Record<string, number>): number {
   let n = 0;
   const d = new Date();

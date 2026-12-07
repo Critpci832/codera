@@ -5,6 +5,7 @@ import { LogoMark } from '../components/Logo';
 import { LangBadge, STATUS_LABEL } from '../components/LangDropdown';
 import { IconArrowRight, IconArrowLeft, IconCheck } from '../components/Icons';
 import { fmtMinutes } from '../lib/text';
+import { placementStart } from '../lib/progress';
 
 export const LEVELS = [
   { id: 'beginner', title: 'Complete beginner', desc: "I've never written code, or only copied a few lines." },
@@ -51,13 +52,7 @@ export function Onboarding() {
   const lang = app.language(choice || recs[0]);
   const course = app.catalog.courses.find(c => c.language === lang?.id);
 
-  const startLesson = () => {
-    if (!course) return null;
-    // Place learners sensibly: experienced learners skip ahead to the first intermediate module.
-    if (exp === 'experienced') return (course.modules.find(m => m.level === 'intermediate') ?? course.modules[0]).lessonIds[0];
-    if (exp === 'some') return (course.modules[1] ?? course.modules[0]).lessonIds[0];
-    return course.modules[0].lessonIds[0];
-  };
+  const startLesson = () => course ? placementStart(course, exp) ?? null : null;
   const finish = async () => {
     if (!course) return;
     const first = startLesson()!;

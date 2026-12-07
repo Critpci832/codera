@@ -76,6 +76,24 @@ export function CodeWorkspace(p: WorkspaceProps) {
   useEffect(() => { if (p.showChecks) setTab('checks'); }, [p.showChecks]);
   useEffect(() => { consoleRef.current?.scrollTo({ top: consoleRef.current.scrollHeight }); }, [lines]);
 
+  // Is the program waiting for input? A prompt printed without a newline (Python's input("n: ")) is a clear sign;
+  // a quiet pause is a likely one (input() with no prompt).
+  const last = lines[lines.length - 1];
+  const prompted = running && !!last && last.stream === 'stdout' && !last.text.endsWith('\n');
+  const [quiet, setQuiet] = useState(false);
+  useEffect(() => {
+    setQuiet(false);
+    if (!running) return;
+    const t = setTimeout(() => setQuiet(true), 700);
+    return () => clearTimeout(t);
+  }, [running, lines]);
+  const waiting: 'prompt' | 'quiet' | null = prompted ? 'prompt' : running && quiet ? 'quiet' : null;
+  useEffect(() => {
+    if (!waiting) return;
+    const el = inputRef.current;
+    if (el && document.activeElement !== el) el.focus({ preventScroll: true });
+  }, [waiting]);
+
   // Stream output for the current process run.
   useEffect(() => {
     if (!runId) return;
@@ -277,9 +295,18 @@ export function CodeWorkspace(p: WorkspaceProps) {
               )}
             </div>
             {runtime !== 'sqljs' && runtime !== 'browser' && (
-              <form className="console-input" onSubmit={(e) => { e.preventDefault(); sendInput(); }}>
-                <input ref={inputRef} className="input" placeholder={running ? 'Type input for your program and press Enter' : 'Input is enabled while your program runs'} value={stdinText} onChange={e => setStdinText(e.target.value)} disabled={!running} aria-label="Program input" />
-                <button className="btn sm" disabled={!running}>Send</button>
+              <form className={`console-input ${running ? 'live' : ''} ${waiting ? 'waiting' : ''}`} onSubmit={(e) => { e.preventDefault(); sendInput(); }}>
+                <label className="console-input-label" htmlFor={`stdin-${p.sessionKey ?? 'pg'}`} aria-live="polite">
+                  <i aria-hidden="true" />
+                  {waiting === 'prompt' ? 'Your program is waiting for input: type below and press Enter'
+                    : waiting === 'quiet' ? 'If your program is waiting for input, type it below and press Enter'
+                    : running ? 'Program input' : 'Program input (available while your program runs)'}
+                </label>
+                <div className="console-input-row">
+                  <span className="console-input-caret" aria-hidden="true">›</span>
+                  <input id={`stdin-${p.sessionKey ?? 'pg'}`} ref={inputRef} className="input" placeholder={running ? 'Type here, then press Enter' : 'Press Run first'} value={stdinText} onChange={e => setStdinText(e.target.value)} disabled={!running} autoComplete="off" spellCheck={false} />
+                  <button className="btn sm" disabled={!running}>Send</button>
+                </div>
               </form>
             )}
           </>

@@ -4,8 +4,8 @@ import { useApp } from '../lib/store';
 import type { Course } from '../../shared/types';
 import { LangBadge, STATUS_LABEL } from '../components/LangDropdown';
 import { Bar, Ring } from '../components/Ring';
-import { courseStats, nextLesson } from '../lib/progress';
-import { IconCheck, IconChevron, IconDownload, IconPlay, IconReset } from '../components/Icons';
+import { courseStats, nextLesson, placementInfo } from '../lib/progress';
+import { IconAward, IconCheck, IconChevron, IconDownload, IconPlay, IconReset } from '../components/Icons';
 import { fmtMinutes } from '../lib/text';
 import { api } from '../api';
 
@@ -25,6 +25,8 @@ export function CourseView({ courseId }: { courseId: string }) {
   const start = app.state.profile.recommendedCourse === course.id ? app.state.profile.recommendedLesson : undefined;
   const next = nextLesson(summary, cp, start);
   const nextModule = course.modules.find(m => m.lessons.some(l => l.id === next))?.id;
+  const placed = placementInfo(summary, cp, app.state.profile);
+  const cert = app.state.certificates?.[course.id];
   const isOpen = (id: string) => open[id] ?? id === nextModule;
 
   const exportProjects = async () => {
@@ -73,8 +75,11 @@ export function CourseView({ courseId }: { courseId: string }) {
               <Ring value={st.pct} size={76} stroke={7} color={lang.color}><b style={{ fontSize: 18 }}>{Math.round(st.pct * 100)}%</b></Ring>
               <div style={{ flex: 1 }}><div className="muted small" style={{ marginBottom: 6 }}>{st.done} of {st.total} complete</div><Bar value={st.pct} lg /></div>
             </div>
+            {placed && <div className="placed-note">Recommended start: lesson {placed.lessonNo}, because {placed.why}. Lessons 1–{placed.lessonNo - 1} cover the basics if you want them.</div>}
             <div className="row wrap">
-              {next && <button className="btn primary lg" onClick={startOrContinue}><IconPlay size={15} /> {st.done ? 'Continue' : 'Start course'}</button>}
+              {next && <button className="btn primary lg" onClick={startOrContinue}><IconPlay size={15} /> {st.done ? 'Continue' : placed ? `Start at lesson ${placed.lessonNo}` : 'Start course'}</button>}
+              {placed && <button className="btn" onClick={() => app.go({ name: 'lesson', courseId: course.id, lessonId: placed.firstId })}>Start from lesson 1</button>}
+              {!next && cert && <button className="btn primary lg" onClick={() => app.go({ name: 'certificates', courseId: course.id })}><IconAward size={15} /> View certificate</button>}
               <button className="btn" onClick={exportProjects}><IconDownload size={15} /> Export my code</button>
               {cp && (!confirmReset
                 ? <button className="btn ghost" onClick={() => setConfirmReset(true)}><IconReset size={15} /> Reset course</button>

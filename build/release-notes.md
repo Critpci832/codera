@@ -1,3 +1,12 @@
+## CODERA 2.2.1
+
+- **Clearer starting point:** if you said you're experienced, Home and the course page now say which lesson you start at and why, with a **Start from lesson 1** button beside it. Beginners still start at lesson 1, and your place is never moved once you've begun.
+- **After finishing a course,** Home shows **View certificate**, **Start another course** and a Roadmap link.
+- **Search (Ctrl+K)** now shows a finished course as complete, the same as Home and the roadmap.
+- **Ctrl+Shift+Enter** now runs checks in projects and the final assessment too, not just regular lessons, even while you're typing in the editor.
+- Python lesson 24 is now called **Debug: the sum that never ends**, to match the exercise.
+- **Easier to read:** smaller grey text has more contrast. When a program is waiting for you to type, the input box is labelled, highlighted and selected for you.
+
 ## CODERA 2.2.0
 
 - **New Settings:** a cleaner side menu and settings grouped into rounded cards. The Code editor page no longer runs off the edge.

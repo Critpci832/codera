@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isCheckShortcut } from '../lib/keys';
 import { useApp } from '../lib/store';
 import type { CheckReport, Course, Exercise, FileMap, Language, Lesson, Module, ProjectStep } from '../../shared/types';
 import { Markdown } from '../components/Markdown';
@@ -282,10 +283,7 @@ function ExerciseLesson(p: InnerProps) {
       setJustPassed(true);
     } else setJustPassed(false);   // a later failing check must not keep showing "All checks passed"
   };
-  useEffect(() => {
-    const h = (ev: KeyboardEvent) => { if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key === 'Enter') { ev.preventDefault(); doCheck(); } };
-    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h);
-  });
+  useCheckShortcut(doCheck, e.checking);
 
   const left = (
     <>
@@ -490,6 +488,7 @@ function ProjectLesson(p: InnerProps) {
       }
     }
   };
+  useCheckShortcut(doCheck, e.checking);
   const left = (
     <>
       <TopBar {...p} />
@@ -514,7 +513,7 @@ function ProjectLesson(p: InnerProps) {
           <div className="section-title">Step {viewStep + 1}: {step.title}</div>
           <div className="exercise-box">
             <Markdown text={step.instructions} />
-            <button className="btn ok" onClick={doCheck} disabled={e.checking}><IconCheck size={15} /> {e.checking ? 'Checking…' : 'Check this step'}</button>
+            <button className="btn ok" onClick={doCheck} disabled={e.checking}><IconCheck size={15} /> {e.checking ? 'Checking…' : 'Check this step'} <kbd>Ctrl+⇧+↵</kbd></button>
             {allDone && <div className="success-banner" style={{ marginTop: 14 }}><Celebrate /><div style={{ flex: 1 }}><b>Project complete.</b> <span className="muted">Keep improving it — your files are saved.</span></div><NextButton course={p.course} nav={p.nav} /></div>}
             <div style={{ marginTop: 14 }}><CheckResults report={e.report} error={e.error} lang={p.lang} files={e.files} /></div>
             <Hints hints={step.hints} used={hintsUsed} lang={p.lang} onUse={() => { setHintsUsed(h => h + 1); app.patchLesson(p.course.id, p.lesson.id, { hintsUsed: (lp?.hintsUsed ?? 0) + 1 }); }}
@@ -529,6 +528,27 @@ function ProjectLesson(p: InnerProps) {
     checksPanel={<CheckResults report={e.report} error={e.error} lang={p.lang} files={e.files} />}
     toolbarExtra={<><span className="chip">Project</span><button className="btn sm ok" onClick={doCheck} disabled={e.checking}><IconCheck size={14} /> Check step</button></>} />;
   return <Layout left={left} right={right} />;
+}
+
+/**
+ * Ctrl+Shift+Enter (Cmd+Shift+Enter on a Mac) runs the same check as the Check button, from anywhere on the
+ * page, including inside the code editor. Listens in the capture phase so the editor can't swallow it, ignores
+ * key-repeat and does nothing while a check is already running.
+ */
+function useCheckShortcut(run: () => unknown, busy: boolean) {
+  const ref = useRef({ run, busy });
+  ref.current = { run, busy };
+  useEffect(() => {
+    const h = (ev: KeyboardEvent) => {
+      if (!isCheckShortcut(ev)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (ev.repeat || ref.current.busy) return;
+      ref.current.run();
+    };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }, []);
 }
 
 // ---------------------------------------------------------------- assessment
@@ -584,6 +604,7 @@ function AssessmentTask({ p, task, ti, total, passed, setPhase, onPassed }: { p:
   const [hints, setHints] = useState(0);
   const [sol, setSol] = useState(false);
   const doCheck = async () => { if (await e.check()) onPassed(); };
+  useCheckShortcut(doCheck, e.checking);
   const done = lp?.status === 'completed';
   const left = (
     <>
@@ -597,7 +618,7 @@ function AssessmentTask({ p, task, ti, total, passed, setPhase, onPassed }: { p:
         </div>
         <div className="exercise-box">
           <Markdown text={task.prompt} />
-          <button className="btn ok" onClick={doCheck} disabled={e.checking}><IconCheck size={15} /> {e.checking ? 'Checking…' : 'Check'}</button>
+          <button className="btn ok" onClick={doCheck} disabled={e.checking}><IconCheck size={15} /> {e.checking ? 'Checking…' : 'Check'} <kbd>Ctrl+⇧+↵</kbd></button>
           {passed.has(ti) && <div className="success-banner" style={{ marginTop: 12 }}><IconCheck size={18} /><div style={{ flex: 1 }}>Task passed.</div>{ti < total - 1 ? <button className="btn primary" onClick={() => setPhase(ti + 1)}>Next task <IconArrowRight size={15} /></button> : done ? <NextButton course={p.course} nav={p.nav} /> : null}</div>}
           {done && ti === total - 1 && <div className="success-banner" style={{ marginTop: 12 }}><b>🎓 Assessment passed. Congratulations!</b></div>}
           <div style={{ marginTop: 14 }}><CheckResults report={e.report} error={e.error} lang={p.lang} files={e.files} /></div>

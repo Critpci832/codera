@@ -24,7 +24,7 @@
   --border-strong: #34343E;
   --text: #F4F4F6;
   --text-2: #A6A6B1;
-  --text-3: #73737E;
+  --text-3: #8E8E9A;
   --accent: #5B8CFF;
   --accent-2: #8DB0FF;
   --accent-strong: #3F6FF0;
@@ -60,7 +60,7 @@
   --border-strong: #D4D4DB;
   --text: #0A0A0D;
   --text-2: #3F3F48;
-  --text-3: #6E6E79;
+  --text-3: #5E5E69;
   --accent: #3F6FF0;
   --accent-2: #2F5BD8;
   --accent-strong: #2F5BD8;
@@ -1583,3 +1583,35 @@ h1, .page-head h1 { color: var(--text); background: none; -webkit-background-cli
 .admin-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
 .admin-seen { font-size: 12.5px; color: var(--text-3); margin-left: 4px; }
 .admin-user-head .admin-avatar.lg { width: 64px; height: 64px; border-radius: 18px; font-size: 22px; }
+
+/* =====================================================================
+   2.2.1 readability: stronger secondary text, clear program input
+   ===================================================================== */
+.console .system { color: var(--text-2); }
+.settings-content .setting .muted, .settings-content .setting .small, .settings-content-head p, .settings-sub { color: var(--text-2); }
+.settings-tab-text b { color: var(--text-2); }
+.settings-tab.active .settings-tab-text b, .settings-tab:hover .settings-tab-text b { color: var(--text); }
+
+.console-input { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px 10px; }
+.console-input-label { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.console-input-label i { width: 7px; height: 7px; border-radius: 50%; background: var(--panel-3); flex: none; }
+.console-input.live .console-input-label i { background: var(--ok); }
+.console-input-row { display: flex; align-items: center; gap: 8px; }
+.console-input-caret { font: 600 15px 'JetBrains Mono Variable', monospace; color: var(--text-3); }
+.console-input .input:disabled { opacity: .55; }
+.console-input.live .input { border-color: var(--border); background: var(--panel); }
+.console-input.waiting { background: color-mix(in srgb, var(--accent) 9%, var(--bg)); border-top-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.console-input.waiting .console-input-label { color: var(--text); }
+.console-input.waiting .console-input-label i { background: var(--accent); box-shadow: 0 0 0 0 var(--accent); animation: stdin-pulse 1.4s ease-out infinite; }
+.console-input.waiting .console-input-caret { color: var(--accent-2); }
+.console-input.waiting .input { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+@keyframes stdin-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 7px transparent; } }
+@media (prefers-reduced-motion: reduce) { .console-input.waiting .console-input-label i { animation: none; } }
+[data-motion="reduce"] .console-input.waiting .console-input-label i { animation: none; }
+
+.tc-placed { margin: 8px 0 0; max-width: 520px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+.tc-link { background: none; border: 0; padding: 0 4px; color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); }
+.tc-link:hover { color: var(--text); text-decoration-color: currentColor; }
+.tc-actions { flex-wrap: wrap; }
+.placed-note { margin-bottom: 10px; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; color: var(--text-2); background: var(--panel-2); border: 1px solid var(--border-soft); }
+.next-done { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 4px; }
